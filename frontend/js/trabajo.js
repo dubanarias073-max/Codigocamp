@@ -1,6 +1,7 @@
 // Trabajo: espacio de trabajo con aspecto y comportamiento de VS Code.
 // Este archivo solo conecta las piezas (js/trabajo/*): guardado, explorador, editor, terminal, vista previa y asistente.
 import { api, aviso as avisoSimple, iniciar } from "/js/app.js";
+import { ventanaEscudo } from "/js/escudo-ventana.js";
 import { apiEnVivo } from "/js/auth.js";
 import { sonar } from "/js/sonidos.js";
 import { Almacen } from "/js/trabajo/almacen.js";
@@ -39,6 +40,8 @@ import { ClienteBD } from "/js/trabajo/bd.js";
 import { claveCuenta } from "/js/trabajo/cuenta.js";
 import { cargarGitReal } from "/js/trabajo/cargargit.js";
 import { SesionGitHub } from "/js/trabajo/sesiongithub.js";
+import { abrirHistorial, abrirPlantillas, pintarPareja } from "/js/trabajo/extras.js";
+import { abrirEquipos, contarEquipo } from "/js/trabajo/equipos-hub.js";
 import { PanelExtensiones, faltantesPython } from "/js/trabajo/extensiones.js";
 import { almacenDeVenv, listarVenvs } from "/js/trabajo/venv.js";
 import { crearPaquetesServidor } from "/js/trabajo/pyservidor.js";
@@ -57,7 +60,15 @@ const $ = (id) => document.getElementById(id);
 const VISTA = "::vista";
 const CUENTA = claveCuenta(user);   // cada cuenta, su propio espacio en este navegador (ver trabajo/cuenta.js)
 const STORAGE = `cc_trabajo_${CUENTA}`;
-const UI_STORAGE = `cc_trabajo_ui_${CUENTA}`;
+// Equipo (repositorio del equipo) o Pareja (sala en vivo) abiertos DENTRO de Trabajo: misma interfaz, otros archivos
+const MODO_COMP = (() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("sala")) return { tipo: "pareja", sala: q.get("sala") };
+  if (/^\d+$/.test(q.get("equipo") || "") && /^\d+$/.test(q.get("repo") || "")) return { tipo: "repo", equipo: Number(q.get("equipo")), repo: Number(q.get("repo")), rama: q.get("rama") || "" };
+  return null;
+})();
+let nombreCompartido = "";   // nombre del repositorio o de la sala abiertos (explorador y ruta de arriba)
+const UI_STORAGE = MODO_COMP ? `cc_trabajo_ui_${CUENTA}_${MODO_COMP.tipo}` : `cc_trabajo_ui_${CUENTA}`;
 const CHAT_STORAGE = `cc_trabajo_chat_${CUENTA}`;
 const HIST_STORAGE = `cc_trabajo_hist_${CUENTA}`;
 const PIP_STORAGE = `cc_trabajo_pip_${CUENTA}`;
@@ -96,6 +107,7 @@ const textoEstado = {
   error: ["⚠ No se pudo guardar", "problema", "El servidor rechazó el guardado."],
   errorLocal: ["⚠ Sin espacio local", "problema", "No hay espacio para guardar en este navegador."],
   equipo: ["🖥 En tu equipo", "", "Trabajas directamente en tu computador o celular: lo que guardas se escribe allá, no en la nube. Tu proyecto de la nube sigue en tu cuenta."],
+  compartido: ["👥 Compartido", "", "Trabajas en archivos compartidos (equipo o sala en vivo). Tu proyecto personal sigue intacto en tu cuenta."],
 };
 // Con el guardado automático apagado, el texto escrito en los editores NO pasa al proyecto hasta que se guarda (Ctrl+S).
 // Aquí se anotan los archivos con texto sin guardar.
@@ -103,6 +115,7 @@ const sucios = new Set();
 let ultimoEstado = ["iniciando", ""];
 const avisosEstado = new Set();
 function pintarEstado(estado, mensaje) {
+  if (MODO_COMP && estado === "equipo") estado = "compartido";
   ultimoEstado = [estado, mensaje];
   mostrarEstado();
 }
@@ -119,8 +132,8 @@ function mostrarEstado() {
   el.textContent = texto;
   el.className = `estado-item ${clase}`.trim();
   el.title = mensaje || ayuda;
-  if (estado !== "guardado" && estado !== "equipo") avisarProblema(estado, mensaje, ayuda);
-  $("expNube").textContent = estado === "equipo" ? "EQUIPO" : estado === "guardado" ? "CUENTA" : estado === "guardando" || estado === "iniciando" ? "…" : "LOCAL";
+  if (estado !== "guardado" && estado !== "equipo" && estado !== "compartido") avisarProblema(estado, mensaje, ayuda);
+  $("expNube").textContent = estado === "compartido" ? (MODO_COMP?.tipo === "pareja" ? "EN VIVO" : "EQUIPO") : estado === "equipo" ? "EQUIPO" : estado === "guardado" ? "CUENTA" : estado === "guardando" || estado === "iniciando" ? "…" : "LOCAL";
   if (estado === "guardado") avisosEstado.clear();
 }
 function avisarProblema(estado, mensaje, ayuda) {
@@ -138,11 +151,7 @@ const almacen = new Almacen({
   alRemoto: () => { proyectoCambio({ origen: "remoto" }); entradas?.alCambiarProyecto({ origen: "remoto" }); },
   alBloqueados: (lista) => {
     proyectoCambio({ origen: "remoto" }); entradas?.alCambiarProyecto({ origen: "remoto" });
-    dialogo({
-      titulo: "🛡️ El antivirus de CódigoCamp bloqueó un archivo",
-      mensaje: `${lista.map((b) => `• ${b.ruta}: ${b.motivo}.`).join("\n")}\n\nNo se guardó en el servidor y se quitó de tu proyecto. Te enviamos un correo con el detalle.`,
-      botones: [{ texto: "Entendido", valor: "ok" }],
-    });
+    ventanaEscudo(lista, { origen: "Trabajo · al guardar" });
   },
   resolverConflicto: ({ local, nube }) => dialogo({
     titulo: "Hay dos versiones de tu proyecto",
@@ -151,6 +160,17 @@ const almacen = new Almacen({
   }),
 });
 await almacen.iniciar();
+// Archivos compartidos: el proyecto personal queda guardado aparte (como al abrir la carpeta de tu computador)
+if (MODO_COMP) { await almacen.entrarModoEquipo(); FS.sinLimites(true); document.body.classList.add("modo-comp", `modo-${MODO_COMP.tipo}`); }
+const oyentesCambio = [], oyentesActivar = [];
+// Un archivo que subías lo detuvo el escudo: la ventana del detector deja escribirle al administrador.
+const subidasDetenidas = [];
+let relojEscudo = 0;
+addEventListener("cc-escudo", (e) => {
+  subidasDetenidas.push({ ruta: e.detail.nombre || "archivo subido", motivo: String(e.detail.motivo || "").replace(/^🛡️\s*Bloqueamos este archivo:\s*/, "").split(". Quedó")[0], incidente: e.detail.incidente });
+  clearTimeout(relojEscudo);
+  relojEscudo = setTimeout(() => ventanaEscudo(subidasDetenidas.splice(0), { origen: "Trabajo · al subir" }), 300);
+});
 const proyecto = () => almacen.proyecto;
 const archivos = new ClienteArchivos();
 // Se declara antes de usarse: proyectoCambio puede llamarse durante el arranque, antes de crear Entradas.
@@ -448,7 +468,7 @@ function pintarPestanas() {
 function pintarMigas() {
   const r = ui.activo;
   if (!r) { $("migas").innerHTML = ""; return; }
-  const raizMigas = equipoAbierto ? nombreProyectoVisible() : "mi-proyecto";
+  const raizMigas = equipoAbierto || nombreCompartido ? nombreProyectoVisible() : "mi-proyecto";
   const partes = r === VISTA ? [raizMigas, paginaVista || "Vista previa"] : [raizMigas, ...r.split("/")];
   if (r === VISTA) { $("migas").innerHTML = partes.map((p, i) => `<span class="${i === partes.length - 1 ? "ultima" : ""}">${escH(p)}</span>`).join(""); return; }
   // Como VS Code: cada parte de la ruta es un botón que abre la lista de esa carpeta para navegar o abrir archivos
@@ -522,7 +542,7 @@ function contenidoProyecto(carpeta) {
   for (const f of py.folders) agregar(f, true);
   for (const r of Object.keys(py.files)) agregar(r, false);
   const items = [...hijos.values()].sort((a, b) => (b.carpeta - a.carpeta) || a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
-  const raiz = equipoAbierto ? nombreProyectoVisible() : "mi-proyecto";
+  const raiz = equipoAbierto || nombreCompartido ? nombreProyectoVisible() : "mi-proyecto";
   return { titulo: carpeta ? carpeta.split("/").pop() : raiz, ruta: carpeta, arriba: carpeta ? carpeta.split("/").slice(0, -1).join("/") : null, items };
 }
 $("migas").addEventListener("click", (e) => {
@@ -567,6 +587,7 @@ function activar(ruta, { enfocar = true } = {}) {
   pintarPestanas();
   pintarMigas();
   guardarUI();
+  for (const f of oyentesActivar) { try { f(ruta); } catch (e) { console.warn(e); } }
 }
 
 function abrir(ruta, { enfocar = true } = {}) {
@@ -1515,6 +1536,7 @@ function proyectoCambio(info = {}) {
   entradas?.alCambiarProyecto(info);
   programarVivo();
   guardarUI();
+  for (const f of oyentesCambio) { try { f(info); } catch (e) { console.warn(e); } }
 }
 
 /** Pasa el texto de los editores (con cambios sin guardar) al proyecto. */
@@ -1906,12 +1928,13 @@ $("preguntar").onsubmit = async (event) => {
       cancelAnimationFrame(pinta);
       pinta = requestAnimationFrame(() => {
         const c = $("chat"), cerca = c.scrollHeight - c.scrollTop - c.clientHeight < 120;
-        formato(espera, parcial);
+        // copiloto: se ve la explicación mientras llega; los cambios aparecen como tarjeta al final
+        const i = parcial.indexOf("```cc-cambios");
+        formato(espera, i >= 0 ? `${parcial.slice(0, i).trim()}\n\n✍️ Escribiendo los cambios…` : parcial);
         if (cerca) c.scrollTop = c.scrollHeight;
       });
     };
-    const r = copiloto ? await api("/api/tutor/", { mensaje: pregunta, adjuntos, historial: historial.slice(-12), contexto })
-      : await apiEnVivo("/api/tutor/", { mensaje: pregunta, adjuntos, historial: historial.slice(-12), contexto }, enVivo);
+    const r = await apiEnVivo("/api/tutor/", { mensaje: pregunta, adjuntos, historial: historial.slice(-12), contexto }, enVivo);
     cancelAnimationFrame(pinta);
     globalThis.__ccIAOcupada = false;
     if (r.desafios_completados?.length) import("/js/cofres.js").then((m) => m.avisarPremios(r.desafios_completados)).catch(() => {});
@@ -2049,7 +2072,102 @@ function abrirEnLinea(ruta, linea, col = 1, largo = 0) {
   else ed.irALinea?.(linea, col);
 }
 
+// ---- Plantillas, historial de versiones y programar en pareja (trabajo/extras.js)
+const textoPlano = (t) => typeof t === "string" && !esMarcador(t);
+const puenteExtras = {
+  archivos: () => ({ ...proyecto().files }),
+  carpetas: () => ["", ...[...new Set(Object.keys(proyecto().files).filter((r) => r.includes("/")).map((r) => r.split("/").slice(0, -1).join("/")))].filter((c) => !/(^|\/)(node_modules|\.git|__pycache__)(\/|$)/.test(c)).sort()].slice(0, 300),
+  archivosDe: (carpeta) => Object.fromEntries(Object.entries(proyecto().files).filter(([r, t]) => textoPlano(t) && (!carpeta || r.startsWith(carpeta + "/")) && !/(^|\/)(node_modules|\.git|__pycache__)\//.test(r)).map(([r, t]) => [carpeta ? r.slice(carpeta.length + 1) : r, t]).slice(0, 300)),
+  nombreLibre: (nombre) => { let n = nombre, k = 2; while (proyecto().folders?.includes?.(n) || Object.keys(proyecto().files).some((r) => r.startsWith(n + "/"))) n = `${nombre}-${k++}`; return n; },
+  ponerArchivos(files, carpeta = "", { sobrescribir = true } = {}) {
+    guardarArchivos();
+    for (const [r, t] of Object.entries(files)) {
+      const ruta = carpeta ? `${carpeta}/${r}` : r;
+      if (FS.tieneArchivo(proyecto(), ruta)) { if (sobrescribir) proyecto().files[ruta] = t; }
+      else { const x = FS.crearArchivo(proyecto(), ruta, t, { padres: true }); if (!x.ok) { aviso(x.error, { tipo: "error" }); return false; } }
+      const ed = editores.get(ruta);
+      if (ed) { sucios.delete(ruta); ed.establecer(t); }
+    }
+    proyectoCambio({ origen: "explorador" });
+    return true;
+  },
+  reemplazarTodo(files, folders) {
+    guardarArchivos();
+    const py = proyecto();
+    py.files = { ...files };
+    if (Array.isArray(folders) && Array.isArray(py.folders)) py.folders = [...folders];
+    for (const [ruta, ed] of editores) { sucios.delete(ruta); if (ruta in py.files) ed.establecer(py.files[ruta]); }
+    proyectoCambio({ origen: "explorador" });
+  },
+  abrir: (ruta) => abrir(ruta),
+  aviso: (texto, error = false) => aviso(texto, { tipo: error ? "error" : "info", ms: 3500 }),
+  guardarAhora: async () => { guardarArchivos(); try { await almacen.guardarAhora(); } catch { /* sin conexión */ } },
+  diff: async (contenedor, ruta, antes, despues) => { await cargarMonaco(); return crearDiff(contenedor, ruta, antes, despues); },
+  cargarMonaco: () => cargarMonaco(),
+  // ---- Equipo (repositorios Git del equipo, sesión en vivo) ----
+  pintarPareja: (contenedor) => pintarPareja(contenedor, puenteExtras),
+  alContarEquipo: (n) => ponerNumEquipo(n),
+  /** Archivos de texto de una carpeta para subirlos a un repositorio (sin dependencias ni carpetas de compilación). */
+  async archivosParaSubir(carpeta = "") {
+    guardarArchivos();
+    const archivos = {};
+    let omitidos = 0, total = 0;
+    for (const [r, t] of Object.entries(proyecto().files)) {
+      if (carpeta && !r.startsWith(carpeta + "/")) continue;
+      if (/(^|\/)(node_modules|\.git|__pycache__|\.venv|venv|env|dist|build|\.next|target|\.gradle)\//.test(r)) { omitidos++; continue; }
+      if (!textoPlano(t) || t.length > 2 * 1024 * 1024 || total > 50 * 1024 * 1024 || Object.keys(archivos).length >= 3000) { omitidos++; continue; }
+      archivos[carpeta ? r.slice(carpeta.length + 1) : r] = t;
+      total += t.length;
+    }
+    return { archivos, omitidos };
+  },
+  /** «Abrir en Trabajo»: git clone con el Git de Trabajo (o el de tu PC si tienes abierta una carpeta suya). */
+  clonar(url, nombre) {
+    if (equipoAbierto) return puenteExtras.clonarEnPc(url, nombre);
+    panel.abrir({ enfocar: false }); panel.mostrarPestana("terminal");
+    const t = panel.terminales.find((x) => !x.remota && !x.cerrada) || panel.nueva(null);
+    panel.activar(t);
+    t.lanzar(`git clone ${url}`);
+    aviso(`⬇ Clonando «${nombre}»: aparecerá la carpeta en tus archivos. Usa el panel Git (Ctrl+Shift+G) para commit, pull y push.`, { tipo: "info", ms: 9000 });
+  },
+  /** «En mi PC»: git clone en la terminal de tu computador o celular (Conector). */
+  async clonarEnPc(url, nombre) {
+    let eq = equipoAbierto;
+    if (!eq) {
+      const vivos = (await Conector.listarEquipos().catch(() => [])).filter((e) => e.en_linea);
+      if (!vivos.length) {
+        aviso("🖥 Abre el Conector en tu computador para clonar allá (o copia la dirección y usa git clone en tu PC).", { tipo: "info", ms: 9000 });
+        return abrirConector();
+      }
+      eq = vivos[0];
+    }
+    const t = equipoAbierto ? terminalEquipo(eq) : terminalReal(eq);
+    panel.abrir({ enfocar: false }); panel.mostrarPestana("terminal"); panel.activar(t);
+    t.lanzar(t.real ? paraShellDe(eq, `git clone ${url}`) : `git clone ${url}`);
+    aviso(`🖥 Clonando «${nombre}» en ${eq.equipo}. Si Git pide usuario y contraseña: tu correo y una clave de Git (👥 Equipo → 🔑 Git en tu computador). Al terminar: ⋯ → Abrir carpeta → ${nombre}.`, { tipo: "info", ms: 14000 });
+  },
+};
+
+// ------------------------------------------------------------------------------------------- 👥 Equipo ----
+function ponerNumEquipo(n) {
+  const el = $("numEquipo");
+  if (!el) return;
+  el.hidden = !n;
+  el.textContent = n > 9 ? "9+" : String(n || 0);
+  $("abrirEquipo").title = n ? `Equipo: ${n} pendiente${n === 1 ? "" : "s"} (invitaciones o tareas tuyas)` : "Equipo: repositorios Git, tareas, solicitudes de cambio y sesión en vivo con tus compañeros";
+}
+const abrirEquipo = (inicio = {}) => abrirEquipos(puenteExtras, inicio).catch((e) => aviso(e.message, { tipo: "error" }));
+const refrescarNumEquipo = () => contarEquipo().then(ponerNumEquipo);
+setTimeout(refrescarNumEquipo, 2500);
+setInterval(() => { if (!document.hidden) refrescarNumEquipo(); }, 120000);
+if (/^#equipo/.test(location.hash)) setTimeout(() => abrirEquipo(), 600);
+
 const COMANDOS_PALETA = () => [
+  { etiqueta: "🧩 Proyecto nuevo desde una plantilla (web, Python, Flask, FastAPI, React, Express, juego…)", accion: () => abrirPlantillas(puenteExtras) },
+  { etiqueta: "🕓 Historial de versiones del proyecto (recuperar archivos)", accion: () => abrirHistorial(puenteExtras) },
+  { etiqueta: "👥 Equipo: repositorios Git, tareas y solicitudes de cambio (como GitHub)", accion: () => abrirEquipo() },
+  { etiqueta: "🔴 Sesión en vivo: editar a la vez con un enlace (como Live Share)", accion: () => abrirEquipo({ seccion: "vivo" }) },
+  { etiqueta: "🔑 Git en tu computador: clonar y enviar los repositorios del equipo", accion: () => abrirEquipo({ seccion: "git" }) },
   { etiqueta: "Terminal: conectar mi computador o celular (terminal real)", accion: () => abrirConector() },
   { etiqueta: "Ver: problemas", atajo: "Ctrl+Shift+M", accion: () => verProblemas() },
   { etiqueta: "Archivo: nuevo archivo", accion: () => explorador.nuevo("archivo") },
@@ -2332,6 +2450,10 @@ function paraShellDe(eq, linea) {
 
 /** Antes de abrir la carpeta del equipo: se avisa que desde ahora se trabaja directo en el equipo (no en la nube). */
 async function entrarAlEquipo({ equipo, silencioso = false }) {
+  if (MODO_COMP) {
+    if (!silencioso) aviso("Estás en archivos compartidos (equipo o sala en vivo). Sal con «Salir» de la barra de arriba para abrir una carpeta de tu computador.", { tipo: "info", ms: 7000 });
+    return false;
+  }
   if (!silencioso && !almacen.modoEquipo) {   // cambiar de carpeta en el mismo equipo no vuelve a preguntar
     const ok = await dialogo({
       titulo: `🖥 Vas a trabajar directo en ${equipo.equipo}`,
@@ -2559,6 +2681,7 @@ function itemsCarpetaEquipo() {
 }
 
 function nombreProyectoVisible() {
+  if (nombreCompartido && !equipoAbierto) return nombreCompartido;
   return equipoAbierto ? (equipoAbierto.carpeta.replace(/\\/g, "/").split("/").filter(Boolean).pop() || "Mi proyecto") : "Mi proyecto";
 }
 
@@ -2938,6 +3061,22 @@ $("verArchivos").onclick = () => vistaLateral("archivos");
 $("verExtensiones").onclick = () => alternarExt();
 $("buscarArchivos").onclick = () => manejarAtajo("buscar-archivos");
 $("abrirHttp").onclick = () => alternarClienteHttp();
+$("abrirPlantillas").onclick = () => abrirPlantillas(puenteExtras);
+$("abrirHistorial").onclick = () => abrirHistorial(puenteExtras);
+$("abrirEquipo").onclick = () => abrirEquipo();
+$("masHerr").onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  menuContextual(r.left - 180, r.bottom + 4, [
+    { texto: "🧩 Proyecto desde una plantilla", fn: () => abrirPlantillas(puenteExtras) },
+    { texto: "🕓 Historial de versiones", fn: () => abrirHistorial(puenteExtras) },
+    { texto: "⚡ Cliente HTTP (probar APIs)", fn: () => alternarClienteHttp() },
+    "-",
+    { texto: "👁 Vista previa", fn: () => $("vistaPrevia").click() },
+    { texto: "💾 Guardar ahora", atajo: "Ctrl+S", fn: () => $("guardar").click() },
+    "-",
+    { texto: "🔴 Sesión en vivo", fn: () => abrirEquipo({ seccion: "vivo" }) },
+  ]);
+};
 $("importarHttp").addEventListener("change", async (e) => {
   const f = e.target.files?.[0];
   e.target.value = "";
@@ -3002,3 +3141,47 @@ void entradas.iniciar();
 })();
 
 entradas.itemsEquipo = () => itemsCarpetaEquipo();
+
+// ------------------------------------------------ 👥 Equipo / Pareja dentro de Trabajo (trabajo/compartido.js) ----
+if (MODO_COMP) {
+  const textoPlanoC = (t) => typeof t === "string" && !esMarcador(t);
+  const puenteComp = {
+    user, api, aviso: (t, o = {}) => aviso(t, o), dialogo, escH, ide: $("ide"), MOVIL, seccionMovil,
+    archivos: () => Object.fromEntries(Object.entries(proyecto().files).filter(([, t]) => textoPlanoC(t))),
+    /** Pone TODOS los archivos (al abrir, al traer cambios del equipo): las pestañas abiertas siguen si el archivo existe. */
+    ponerTodo(files, { abrirInicial = false } = {}) {
+      const py = proyecto();
+      py.files = {};
+      py.folders = [];
+      for (const [r, t] of Object.entries(files)) FS.crearArchivo(py, r, t, { padres: true });
+      for (const [ruta, ed] of editores) { sucios.delete(ruta); if (ruta in py.files) ed.establecer(py.files[ruta]); }
+      proyectoCambio({ origen: "remoto" });
+      if (abrirInicial && !ui.abiertos.some((r) => r !== VISTA && FS.tieneArchivo(py, r))) {
+        const r = Object.keys(py.files).sort();
+        const inicial = r.find((x) => /(^|\/)readme\.md$/i.test(x) && r.length < 3) || r.find((x) => /(^|\/)(index\.html|main\.py|app\.py|main\.js|index\.js|App\.jsx?)$/.test(x)) || r.find((x) => !x.includes("/")) || r[0];
+        if (inicial) abrir(inicial, { enfocar: false });
+      }
+    },
+    /** Un archivo que cambió fuera (otra persona): texto null = se borró. Llamar refrescar() después. */
+    ponerArchivo(ruta, texto) {
+      const py = proyecto();
+      if (texto === null) { if (FS.tieneArchivo(py, ruta)) FS.borrar(py, ruta); return; }
+      if (FS.tieneArchivo(py, ruta)) py.files[ruta] = texto;
+      else FS.crearArchivo(py, ruta, texto, { padres: true });
+    },
+    refrescar: () => proyectoCambio({ origen: "remoto" }),
+    abrir: (ruta) => abrir(ruta),
+    activo: () => ui.activo,
+    guardarArchivos: () => guardarArchivos(),
+    alCambiar: (f) => oyentesCambio.push(f),
+    alActivar: (f) => oyentesActivar.push(f),
+    editorDe: (ruta) => editores.get(ruta) || null,
+    monaco: usarMonaco ? monacoVivo : null,
+    forzarAutoguardado() { if (!ui.autoguardado) { guardarArchivos(); ui.autoguardado = true; guardarUI(); $("autoGuardado").textContent = "Autoguardado: Sí"; $("autoGuardado").setAttribute("aria-pressed", "true"); } },
+    abrirHubEquipo: (inicio) => abrirEquipo(inicio),
+    nombre(t) { nombreCompartido = t; if (!vistaGit && !vistaExt) $("expTituloSeccion").textContent = t; pintarMigas(); },
+    cuerpo: document.querySelector(".ide-cuerpo"),
+  };
+  import("/js/trabajo/compartido.js").then((m) => m.iniciarCompartido(MODO_COMP, puenteComp))
+    .catch((e) => { console.error(e); aviso(`No se pudo abrir: ${e.message}`, { tipo: "error", ms: 9000 }); });
+}

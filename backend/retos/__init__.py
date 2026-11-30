@@ -25,12 +25,9 @@ ORDEN_ADMIN = 500
 
 
 def _marcas_admin(session):
-    from models import RetoAdmin
-    try:
-        return {r.reto_id for r in session.query(RetoAdmin).filter_by(editado=True).all()}
-    except Exception:  # noqa: BLE001 - tabla aún no creada
-        session.rollback()
-        return set()
+    """Antes el panel podía editar retos del código y la sincronización los respetaba. Ya no: el código manda y
+    `sync-retos` deja cada reto como está en backend/retos (así un reto mal editado vuelve a estar correcto)."""
+    return set()
 
 
 # Cursos que se crean solos en la tabla `cursos` si faltan (los demás vienen de codigocamp.sql).

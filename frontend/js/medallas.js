@@ -2,6 +2,7 @@
 // svgMedalla(numeroDelMes, { tam, ganada }) devuelve el dibujo; las que no tienes se ven en gris con candado.
 
 import { codiSVG } from "/js/codi.js";
+import { medallaSVG } from "/js/medalla-especial.js";
 import { logo } from "/js/logos.js";
 
 // Insignias estilo Duolingo con Codi disfrazado o logos de programación. Cada MES de cada AÑO tiene la suya:
@@ -47,7 +48,9 @@ export function disenoMedalla(anio, mes) {
 }
 
 /** Insignia de la medalla (HTML): escudo con brillo, el arte de ese mes y año, y la cinta con el mes. */
-export function svgMedalla(mes, { anio = new Date().getFullYear(), tam = 84, ganada = true, titulo = "" } = {}) {
+export function svgMedalla(mes, { anio = new Date().getFullYear(), tam = 84, ganada = true, titulo = "", especial = null } = {}) {
+  // Medalla del mes diseñada por el administrador en el panel
+  if (especial) return `<span class="cc-ins-esp${ganada ? "" : " bloqueada"}" style="--t:${tam}px" role="img" aria-label="${especial.nombre || titulo}${ganada ? "" : " (aún no la tienes)"}">${medallaSVG(especial, tam)}${ganada ? "" : '<span class="ins-candado">🔒</span>'}</span>`;
   const d = disenoMedalla(anio, mes);
   const arte = d.arte.codi ? codiSVG(d.arte.codi, { tam: Math.round(tam * 0.78), animado: false, titulo: "", accesorio: d.arte.acc })
     : logo(d.arte.logo, Math.round(tam * 0.5));
@@ -75,11 +78,11 @@ export function vitrinaMedallas(medallas, { anio = null, tam = 64, desde = DESDE
     const del = new Map(separarMedallas(medallas, anio, desde).delAnio.map((m) => [m.numero, m]));
     return `<div class="medallas-vitrina">${Array.from({ length: 13 - primero }, (_, k) => primero - 1 + k).map((i) => {
       const m = del.get(i + 1);
-      return `<figure class="md-fig${m ? " ganada" : ""}" title="${m ? `${m.nombre} · ${MESES[i]} ${anio}` : `${MESES[i]} ${anio}: todavía no`}">${svgMedalla(i + 1, { anio, tam, ganada: Boolean(m) })}<figcaption>${MESES[i].slice(0, 3)}</figcaption></figure>`;
+      return `<figure class="md-fig${m ? " ganada" : ""}" title="${m ? `${m.nombre} · ${MESES[i]} ${anio}` : `${MESES[i]} ${anio}: todavía no`}">${svgMedalla(i + 1, { anio, tam, ganada: Boolean(m), especial: m?.especial })}<figcaption>${MESES[i].slice(0, 3)}</figcaption></figure>`;
     }).join("")}</div>`;
   }
   if (!medallas.length) return '<p class="nota medallas-vacio">Todavía no tiene medallas. Se ganan completando las experiencias del mes en Recompensas → Temporada.</p>';
-  return `<div class="medallas-vitrina">${medallas.map((m) => `<figure class="md-fig ganada" title="${m.nombre} · ${m.mes} ${m.anio}">${svgMedalla(m.numero, { anio: m.anio, tam })}<figcaption>${m.mes.slice(0, 3)} ${String(m.anio).slice(2)}</figcaption></figure>`).join("")}</div>`;
+  return `<div class="medallas-vitrina">${medallas.map((m) => `<figure class="md-fig ganada" title="${m.nombre} · ${m.mes} ${m.anio}">${svgMedalla(m.numero, { anio: m.anio, tam, especial: m.especial })}<figcaption>${m.mes.slice(0, 3)} ${String(m.anio).slice(2)}</figcaption></figure>`).join("")}</div>`;
 }
 
 export const CSS_MEDALLAS = `
@@ -111,6 +114,8 @@ export const CSS_MEDALLAS = `
 .medallas-vitrina .md-fig.ganada .cc-ins{filter:drop-shadow(0 4px 8px rgba(0,0,0,.25));transition:transform .2s}
 .medallas-vitrina .md-fig.ganada:hover .cc-ins{transform:translateY(-3px) rotate(-4deg)}
 .medallas-vacio{margin:0}
+.cc-ins-esp{position:relative;display:inline-grid;place-items:center;width:var(--t);flex:none}
+.cc-ins-esp.bloqueada svg{filter:grayscale(1) brightness(1.1);opacity:.55}
 @media (prefers-reduced-motion:no-preference){.medalla-nueva .cc-ins{animation:medallaBrilla 1.6s ease-in-out infinite}}
 @keyframes medallaBrilla{50%{filter:drop-shadow(0 0 14px #facc15) brightness(1.15);transform:scale(1.05)}}`;
 export function estilosMedallas() {

@@ -11,3 +11,7 @@ flask-sock>=0.7,<1   # canal WebSocket del Conector (si falta, el Conector usa p
 pg8000>=1.30,<2
 pymongo>=4.6,<5
 redis>=5,<9
+pywebpush>=2.0   # notificaciones push (racha en peligro, repaso, liga)
+reportlab>=4.0     # certificados en PDF
+dulwich>=0.22       # repositorios Git de los equipos (Git puro en Python: no hace falta instalar Git en el servidor)
+merge3>=0.0.15      # fusiones de tres vías de dulwich (solicitudes de cambio del equipo)

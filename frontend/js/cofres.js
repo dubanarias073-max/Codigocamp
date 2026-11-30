@@ -240,7 +240,7 @@ export function avisarPremios(desafios = []) {
     <button type="button" class="btn pri sm" data-a="abrir">Abrir</button><button type="button" class="ap-x" data-a="luego" aria-label="Luego" title="Luego">✕</button>`;
   const medalla = desafios.find((x) => x.medalla);
   if (medalla) {   // ¡medalla del mes! se muestra primero, con su dibujo
-    import("/js/medallas.js").then(({ svgMedalla, estilosMedallas }) => { estilosMedallas(); const ic = d.querySelector(".ap-ic"); ic.classList.add("medalla-nueva"); ic.innerHTML = svgMedalla(medalla.medalla.numero, { anio: Number(String(medalla.medalla.clave).slice(0, 4)), tam: 40 }); }).catch(() => {});
+    import("/js/medallas.js").then(({ svgMedalla, estilosMedallas }) => { estilosMedallas(); const ic = d.querySelector(".ap-ic"); ic.classList.add("medalla-nueva"); ic.innerHTML = svgMedalla(medalla.medalla.numero, { anio: Number(String(medalla.medalla.clave).slice(0, 4)), tam: 40, especial: medalla.medalla.especial }); }).catch(() => {});
     import("/js/mascota.js").then((m) => m.codiReacciona?.("celebra", `¡Medalla de ${medalla.encabezado?.replace("🏅 Medalla de ", "") || "este mes"}! 🏅`, 5000)).catch(() => {});
   }
   d.querySelector("b").textContent = medalla ? medalla.encabezado : desafios.length > 1 ? `¡${desafios.length} premios ganados!` : (uno.encabezado || "¡Encargo cumplido!");

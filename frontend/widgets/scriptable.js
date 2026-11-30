@@ -89,11 +89,11 @@ function crear({ d, viejo, error, codi }) {
   // ---- pantalla de bloqueo ----
   if (fam === "accessoryInline") {
     if (d && VISTA === "reloj" && fin && !d.practicado_hoy) { const t = w.addDate(fin); t.applyTimerStyle(); return w; }
-    w.addText(d ? `🔥 ${d.racha} · ${d.practicado_hoy ? "✓ hoy" : "practica hoy"}` : "CódigoCamp"); return w;
+    w.addText(d ? `🔥 ${d.racha} · ${d.practicado_hoy ? "🔥 hoy" : "practica hoy"}` : "CódigoCamp"); return w;
   }
   if (fam === "accessoryCircular" && d && VISTA === "reloj" && fin) {
     w.addAccessoryWidgetBackground = true;
-    const a = w.addText(d.practicado_hoy ? "✓" : "⏳"); a.font = Font.systemFont(12); a.centerAlignText();
+    const a = w.addText(d.practicado_hoy ? "🔥" : "⏳"); a.font = Font.systemFont(12); a.centerAlignText();
     const t = w.addDate(fin); t.applyTimerStyle(); t.font = Font.boldMonospacedSystemFont(11); t.centerAlignText(); t.minimumScaleFactor = 0.5;
     return w;
   }
@@ -106,7 +106,7 @@ function crear({ d, viejo, error, codi }) {
   if (fam === "accessoryRectangular") {
     texto(w, d ? `🔥 ${d.racha} días de racha` : "CódigoCamp", 14, Color.white(), true);
     texto(w, d ? `${d.xp_hoy}/${d.meta_xp} XP hoy` : "Sin datos", 12, Color.white());
-    texto(w, d ? (d.practicado_hoy ? "✓ Ya practicaste" : "Practica hoy") : (error || ""), 11, Color.white());
+    texto(w, d ? (d.practicado_hoy ? "🔥 Ya practicaste" : "Practica hoy") : (error || ""), 11, Color.white());
     return w;
   }
 

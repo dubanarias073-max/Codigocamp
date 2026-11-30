@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Lecciones sin conexión · CódigoCamp</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b1a">
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/tema.css">
+  <style>
+    .sc { max-width: 680px; margin: 0 auto; padding: 22px 16px 60px; }
+    .sc-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .sc-cab h1 { flex: 1; margin: 0; font-size: 24px; }
+    .sc-volver { color: var(--cy); font-weight: 800; text-decoration: none; }
+    .sc-estado { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; }
+    .sc-estado.si { background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--acc); }
+    .sc-estado.no { background: color-mix(in srgb, var(--oro) 20%, transparent); color: var(--oro); }
+    .sc-sub { color: var(--sub); font-size: 14px; }
+    .sc-caja { margin: 14px 0; padding: 14px 16px; border: 2px solid var(--borde); border-radius: 18px; background: var(--panel); }
+    .sc-caja.aviso-oro { border-color: color-mix(in srgb, var(--oro) 60%, var(--borde)); }
+    .sc-lista { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .sc-lista a, .sc-lista span.l { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--borde); border-bottom-width: 4px; border-radius: 16px; background: var(--panel); color: var(--txt); text-decoration: none; }
+    .sc-lista a:hover { border-color: var(--cy); }
+    .sc-lista .n { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--cy) 18%, transparent); font-weight: 900; }
+    .sc-lista .t { display: grid; flex: 1; min-width: 0; }
+    .sc-lista small { color: var(--sub); }
+    .sc-lista .hecha { opacity: .7; }
+    .sc-lista .hecha .n { background: color-mix(in srgb, var(--acc) 25%, transparent); }
+    .sc-bt { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .sc-vacio { text-align: center; padding: 30px 10px; color: var(--sub); }
+    .sc-vacio b { display: block; font-size: 44px; }
+    .sc-completo { border-color: color-mix(in srgb, #a855f7 55%, var(--borde)); background: color-mix(in srgb, #a855f7 7%, var(--panel)); }
+    .sc-completo.on { border-color: color-mix(in srgb, var(--acc) 60%, var(--borde)); }
+    .sc-pm { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, #a855f7 20%, transparent); font-size: 12px; }
+    .sc-prog { position: relative; height: 22px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--txt) 10%, transparent); }
+    .sc-prog i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #a855f7, var(--acc)); transition: width .2s; }
+    .sc-tit { display: flex; align-items: center; gap: 12px; }
+    .sc-tit > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sc-tit b { font-size: 16px; }
+    .sc-ico { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; font-size: 21px; background: color-mix(in srgb, #a855f7 18%, transparent); }
+    .sc-completo.on .sc-ico { background: color-mix(in srgb, var(--acc) 22%, transparent); }
+    .sc-pm { margin-left: 0 !important; }
+    .sc-cuadros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sc-cuadros .bj { width: 100%; padding-inline: 6px; font-size: 13px; }
+    .sc-cab h1 { font-size: 22px; }
+    @media (max-width: 520px) { .sc { padding: 14px 12px 50px; } .sc-cuadros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-caja { padding: 12px 14px; } }
+    .sc-prog span { position: relative; display: block; font-size: 12px; font-weight: 800; line-height: 22px; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="sc" id="sc"><p class="sc-sub">Cargando…</p></main>
+  <script type="module" src="/js/sin-conexion-pagina.js"></script>
+</body>
+</html>

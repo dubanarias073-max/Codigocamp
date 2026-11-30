@@ -36,12 +36,12 @@ const CONFIG = {
   terminal:   { k: "terminal", n: "Terminales", c: "#4ade80", run: "srv" },
   git:        { k: "git", n: "Git", c: "#f97316", run: "srv" },
   docker:     { k: "docker", n: "Docker", c: "#38bdf8", run: "srv" },
-  node:       { k: "node", n: "Node.js", c: "#84cc16", run: "srv" },
+  node:       { k: "node", n: "Node.js", c: "#84cc16", run: "node" },
   github:     { k: "github", n: "GitHub", c: "#a78bfa", run: "srv" },
   nosql:      { k: "nosql", n: "NoSQL", c: "#22c55e", run: "srv" },
   react:      { k: "react", n: "React", c: "#61dafb", run: "react" },
   reactnative: { k: "reactnative", n: "React Native", c: "#38bdf8", run: "rn" },
-  lua:        { k: "lua", n: "Lua", c: "#818cf8", run: "srv" },
+  lua:        { k: "lua", n: "Lua", c: "#818cf8", run: "lua" },
   r:          { k: "r", n: "R", c: "#60a5fa", run: "srv" },
 };
 
@@ -382,13 +382,47 @@ const RUN = {
   // JavaScript: en un iframe aislado, sin acceso a la página
   js: (code) => correrJS(code),
 
-  // TypeScript: se compila en el navegador y luego corre como JavaScript
+  // TypeScript: se compila en el navegador (compilador incluido en CódigoCamp, sin CDN) y corre como JavaScript
   async ts(code) {
-    if (!window.ts) await cargar('https://cdnjs.cloudflare.com/ajax/libs/typescript/5.4.5/typescript.min.js');
-    const r = window.ts.transpileModule(code, { reportDiagnostics: true, compilerOptions: { target: 'ES2020', module: 'None' } });
-    const errs = (r.diagnostics || []).filter((d) => d.category === 1);
-    if (errs.length) return [errs.map((d) => window.ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n'), 1];
-    return correrJS(r.outputText);
+    const { transpilarTS } = await import('/js/trabajo/ejecucion.js');
+    let js;
+    try { js = await transpilarTS(code); } catch (x) { return [x.message, 1]; }
+    return correrJS('var exports = {}, module = { exports: exports }, require = function (m) { throw new Error("En las lecciones no se usa require(\'" + m + "\')"); };\n' + js);
+  },
+
+  // Node.js: corre en el navegador con el mismo Node simulado de Trabajo (require, fs, process, http…)
+  async node(code) {
+    const { ejecutarNode } = await import('/js/trabajo/ejecucion.js');
+    let t = '';
+    const ctl = new AbortController();
+    const quieto = setTimeout(() => { t += '\n(El programa sigue corriendo, por ejemplo un servidor: se detuvo a los 5 s. Pruébalo completo en Trabajo.)'; ctl.abort(); }, 5000);
+    const codigo = await ejecutarNode({ proyecto: { files: { 'index.js': code }, folders: [] }, ruta: 'index.js', codigo: code,
+      out: (s) => { t += s; }, err: (s) => { t += s; }, leerLinea: async () => '', senal: ctl.signal, comando: 'node index.js' }).catch((x) => { t += x.message; return 1; });
+    clearTimeout(quieto);
+    return [t.replace(/\x1b\[[0-9;]*m/g, ''), codigo && codigo !== 130 ? 1 : 0];
+  },
+
+  // Lua: Fengari (Lua escrito en JavaScript, incluido en CódigoCamp): corre aquí mismo, sin servidor
+  async lua(code) {
+    if (!window.fengari) { const { cargarScript } = await import('/js/trabajo/ejecucion.js'); await cargarScript('/vendor/fengari/fengari-web.js'); }
+    const { lua, lauxlib, lualib, to_luastring, to_jsstring } = window.fengari;
+    const L = lauxlib.luaL_newstate();
+    lualib.luaL_openlibs(L);
+    let t = '';
+    const lineas = ($('entradaCaja').hidden ? '' : $('entrada').value).split('\n');
+    const texto = (i) => { const s = to_jsstring(lauxlib.luaL_tolstring(L, i)); lua.lua_pop(L, 1); return s; };
+    lua.lua_register(L, to_luastring('print'), (S) => { const n = lua.lua_gettop(S); const p = []; for (let i = 1; i <= n; i++) p.push(texto(i)); t += p.join('\t') + '\n'; return 0; });
+    lua.lua_register(L, to_luastring('__cc_escribir'), (S) => { const n = lua.lua_gettop(S); for (let i = 1; i <= n; i++) t += texto(i); return 0; });
+    lua.lua_register(L, to_luastring('__cc_leer'), (S) => { const l = lineas.shift(); if (l === undefined) lua.lua_pushnil(S); else lua.lua_pushstring(S, to_luastring(l)); return 1; });
+    lauxlib.luaL_dostring(L, to_luastring('io.write = function(...) __cc_escribir(...) return io end\nio.read = function() return __cc_leer() end'));
+    const limite = Date.now() + 4000;   // sin congelar la página con un bucle infinito
+    lua.lua_sethook(L, (S) => { if (Date.now() > limite) lauxlib.luaL_error(S, to_luastring('Tiempo agotado: ¿hay un bucle infinito?')); }, lua.LUA_MASKCOUNT, 20000);
+    let e = 0;
+    if (lauxlib.luaL_loadstring(L, to_luastring(code)) !== lua.LUA_OK || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {
+      t += String(to_jsstring(lua.lua_tostring(L, -1)) || 'Error').replace(/^\[string "[^"]*"\]:/, 'línea ');
+      e = 1;
+    }
+    return [t, e];
   },
 
   _js: (code) => new Promise((ok) => {
@@ -404,9 +438,9 @@ const RUN = {
     document.body.appendChild(f);
   }),
 
-  // Python: Pyodide (se descarga la primera vez)
+  // Python: Pyodide incluido en CódigoCamp (sin depender de un CDN)
   async py(code) {
-    if (!pyo) { await cargar('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js'); pyo = await loadPyodide(); }
+    if (!pyo) { const { cargarPyodide } = await import('/js/trabajo/ejecucion.js'); pyo = await cargarPyodide(); }
     let t = '', e = 0;
     pyo.setStdout({ batched: (s) => (t += s + '\n') });
     pyo.setStderr({ batched: (s) => (t += s + '\n') });
@@ -417,10 +451,7 @@ const RUN = {
 
   // SQL: SQLite en el navegador con una tabla de práctica
   async sql(code) {
-    if (!SQL) {
-      await cargar('https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js');
-      SQL = await initSqlJs({ locateFile: (f) => 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/' + f });
-    }
+    if (!SQL) { const { cargarSQL } = await import('/js/trabajo/ejecucion.js'); SQL = await cargarSQL(); }
     const db = new SQL.Database();
     db.run("CREATE TABLE alumnos(id INTEGER PRIMARY KEY,nombre TEXT,curso TEXT,nota REAL);INSERT INTO alumnos VALUES(1,'Ana','HTML',9.1),(2,'Luis','Python',6.4),(3,'Marta','SQL',8.2),(4,'Pablo','Python',7.5),(5,'Sara','HTML',5.8);"
       + "CREATE TABLE instructores(id INTEGER PRIMARY KEY,nombre TEXT);INSERT INTO instructores VALUES(1,'Carla'),(2,'Diego');"
@@ -443,9 +474,20 @@ const RUN = {
     const sal = SAL?.[L.f]?.[idx];
     const entrada = $('entradaCaja').hidden ? '' : $('entrada').value;
     if (sal != null && code.trim() === L.l[idx][3].trim() && !entrada) return [sal, 0];
-    if (!SERVIDOR.has(L.f)) return ['Estos ejemplos se practican en Trabajo → Terminal (o en tu propio equipo). Pulsa «Restablecer» para ver el resultado esperado de la lección.', 0];
+    if (!SERVIDOR.has(L.f)) return [`Estos comandos se practican en la terminal de Trabajo (o en tu propio equipo).\n\n▶ Abre Trabajo → Terminal y escríbelos ahí: /pages/trabajo.html\n\nPulsa «Restablecer» para ver el resultado esperado de la lección.`, 0];
     try {
-      const d = await api('/api/run', { lenguaje: L.f, codigo: code, entrada });
+      const d = await api('/api/run', { lenguaje: L.f, codigo: code, entrada }).catch((x) => {
+        // Sin compilador en el servidor ni servicio en línea: al menos se muestra lo que da el ejemplo original
+        if (sal != null) return { salida: `${sal}\n\n(Este es el resultado del ejemplo original: ahora no se pudo compilar tu versión de ${L.n}. ${x.message})`, error: false };
+        throw x;
+      });
+      // R: si el servidor no lo tiene, webR (R en WebAssembly, oficial del proyecto R) lo corre en el navegador
+      if (d.error && L.f === 'r' && /no respondieron|no est[áa] instalado|no se pudo ejecutar/i.test(d.salida || '')) {
+        try { return await correrRWeb(code); } catch (x) { if (sal == null) return [`No se pudo ejecutar R: el servidor no lo tiene instalado y R en el navegador no cargó (${x.message}).`, 1]; }
+      }
+      if (d.error && sal != null && /no respondieron|no est[áa] instalado|no se pudo ejecutar/i.test(d.salida || '')) {
+        return [`${sal}\n\n(Este es el resultado del ejemplo original: el servidor de CódigoCamp no tiene ${L.n} instalado y el compilador en línea no respondió, así que no se pudo correr tu versión. Pídele al administrador instalarlo o prueba más tarde.)`, 0];
+      }
       let texto = d.salida || '';
       if (d.donde === 'en_linea' && !avisoEnLinea.has(L.f)) { avisoEnLinea.add(L.f); texto += '\n\n(Compilado en línea porque el servidor no tiene ' + L.n + ' instalado. No pongas contraseñas en el código.)'; }
       return [texto, !!d.error];
@@ -453,6 +495,22 @@ const RUN = {
   }
 };
 
+
+/** R en el navegador con webR (se descarga la primera vez, unos segundos). */
+let webR = null;
+async function correrRWeb(code) {
+  if (!webR) {
+    const { WebR, ChannelType } = await import('https://webr.r-wasm.org/v0.4.2/webr.mjs');
+    webR = new WebR({ channelType: ChannelType.PostMessage, baseUrl: 'https://webr.r-wasm.org/v0.4.2/' });
+    await webR.init();
+  }
+  const refugio = await new webR.Shelter();
+  try {
+    const r = await refugio.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: false });
+    return [r.output.map((o) => o.data).join('\n'), r.output.some((o) => o.type === 'stderr') ? 1 : 0];
+  } catch (x) { return [String(x.message || x), 1]; }
+  finally { refugio.purge(); }
+}
 
 function mostrarEntrada() {
   const L = LEC[lang];

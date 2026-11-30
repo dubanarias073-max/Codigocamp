@@ -8,8 +8,8 @@ from sqlalchemy import func
 
 from models import Challenge, CompletedLevel, Course, Level, Profile, Section, Stage, db
 from servicios.perfil import award_xp, get_profile, lose_life, progress, refresh_lives
-from servicios.retos import allowed_level, challenge_item, estados_niveles, level_challenges
-from utilidades import api_error, json_body, normalize, parse_integer
+from servicios.retos import allowed_level, challenge_item, estados_niveles, evaluar_respuesta, level_challenges
+from utilidades import api_error, json_body, parse_integer
 
 bp = Blueprint("retos", __name__)
 
@@ -82,8 +82,13 @@ def nivel_detalle(level_id):
         nivel={"id": level.id, "titulo": level.titulo, "xp": level.xp, "seccion": level.seccion.titulo,
                "etapa": level.seccion.etapa.titulo},
         curso={"slug": course.slug, "nombre": course.nombre, "color": course.color},
-        retos=challenges, vidas=refresh_lives(get_profile(current_user)),
+        retos=challenges, vidas=refresh_lives(get_profile(current_user)), infinitas=_infinitas(),
     )
+
+
+def _infinitas():
+    from servicios.premium import vidas_infinitas
+    return vidas_infinitas(current_user.id)
 
 
 @bp.post("/api/reto/<int:challenge_id>/responder/")
@@ -96,55 +101,32 @@ def reto_responder(challenge_id):
     profile = Profile.query.filter_by(usuario_id=current_user.id).with_for_update().one()
     refresh_lives(profile)
     from rutas.salto import anotar, en_examen
+    from servicios.enganche import anotar_repaso, en_repaso
     examen = request.args.get("salto") == "1" and en_examen(challenge_id)   # examen para saltar: sin vidas ni bloqueo
-    if profile.vidas <= 0 and not examen:
+    repaso = request.args.get("repaso") == "1" and en_repaso(current_user.id, challenge_id)   # repaso: no gasta vidas
+    from servicios.premium import vidas_infinitas
+    infinitas = vidas_infinitas(current_user.id)
+    if infinitas and profile.vidas <= 0:
+        profile.vidas = MAX_VIDAS_REGEN
+    if profile.vidas <= 0 and not examen and not repaso:
         db.session.commit()
         return api_error("Te quedaste sin vidas.", 403)
-    if not examen and not allowed_level(current_user, challenge.nivel):
+    if not examen and not repaso and not allowed_level(current_user, challenge.nivel):
         return api_error("Nivel bloqueado.", 403)
     data = json_body()
     if isinstance(data, tuple):
         return data
-    extra = challenge.datos or {}
-    if challenge.tipo == "opcion":
-        correct, answer = str(data.get("respuesta", "")) == challenge.respuesta, challenge.respuesta
-    elif challenge.tipo == "completar":
-        accepted = challenge.respuesta.split("|")
-        correct = normalize(data.get("respuesta", "")) in {normalize(item) for item in accepted}
-        answer = accepted[0]
-    elif challenge.tipo == "error":
-        correct = str(data.get("respuesta", "")).strip() == challenge.respuesta.strip()
-        answer = f"la línea {challenge.respuesta}"
-    elif challenge.tipo == "ordenar":
-        pieces = extra.get("piezas", [])
-        given = data.get("respuesta")
-        correct = isinstance(given, list) and [str(item) for item in given] == pieces
-        answer = "  →  ".join(pieces)
-    elif challenge.tipo == "parejas":
-        from servicios.retos import id_pareja, tolerancia_parejas
-        pares = extra.get("pares", [])
-        dada = data.get("respuesta") if isinstance(data.get("respuesta"), dict) else {}
-        unidas = dada.get("pares") if isinstance(dada.get("pares"), list) else []
-        fallos = max(0, min(parse_integer(dada.get("fallos"), 99), 99))
-        bien = {(i, id_pareja(challenge.id, i)) for i in range(len(pares))}
-        try:
-            puestas = {(int(p[0]), str(p[1])) for p in unidas if isinstance(p, list) and len(p) == 2}
-        except (TypeError, ValueError):
-            puestas = set()
-        correct = puestas == bien and fallos <= tolerancia_parejas(len(pares))
-        answer = "; ".join(f"{a} → {b}" for a, b in pares)
-    elif challenge.tipo == "armar":
-        sol = [str(x) for x in extra.get("solucion", [])]
-        given = data.get("respuesta")
-        junto = lambda fichas: "".join("".join(str(x).split()) for x in fichas)
-        correct = isinstance(given, list) and len(given) <= 40 and junto(given) == junto(sol)
-        answer = " ".join(sol)
-    else:
-        correct, answer = bool(data.get("correcto")), ""
+    correct, answer = evaluar_respuesta(challenge, data)
     if examen:
         anotar(challenge_id, correct)
-    elif not correct:
-        lose_life(profile)
+    else:
+        from servicios.zona import hoy_de
+        dominado = anotar_repaso(profile, challenge, correct, hoy_de(profile))   # lo fallado vuelve en el repaso inteligente
+        if dominado:
+            from servicios.enganche import dar_logro
+            dar_logro(profile, "memoria")
+        if not correct and not repaso:
+            lose_life(profile)
     db.session.commit()
     return jsonify(
         correcto=correct, correcta=answer, explicacion=challenge.explicacion, vidas=profile.vidas,
@@ -162,7 +144,8 @@ def _premios_de_cofre(profile, level):
         gemas *= 2
     profile.diamante += gemas
     premios = [{"tipo": "diamante", "cantidad": gemas, "texto": f"+{gemas} diamantes"}]
-    if profile.salvarrachas < MAX_SALVARRACHAS and suerte.random() < 0.4:
+    from servicios.premium import tope_salvarrachas
+    if profile.salvarrachas < tope_salvarrachas(profile.usuario_id, MAX_SALVARRACHAS) and suerte.random() < 0.4:
         profile.salvarrachas += 1
         premios.append({"tipo": "salvarrachas", "cantidad": 1, "texto": "+1 salvarrachas"})
     elif profile.vidas < MAX_VIDAS_REGEN:
@@ -189,13 +172,19 @@ def nivel_completar(level_id):
     if isinstance(data, tuple):
         return data
     failures = max(0, min(parse_integer(data.get("fallos"), 0), 1000))
-    profile = get_profile(current_user)
+    return jsonify(completar_nivel(current_user, level, failures))
+
+
+def completar_nivel(usuario, level, failures, commit=True):
+    """Marca un nivel como completado y da XP, diamantes y desafíos. Lo usan la lección normal y las lecciones
+    hechas sin conexión (al sincronizar)."""
+    profile = get_profile(usuario)
     chest = level.tipo == "cofre"
     stars = 3 if failures == 0 else 2 if failures <= 2 else 1
-    completed = CompletedLevel.query.filter_by(usuario_id=current_user.id, nivel_id=level.id).first()
+    completed = CompletedLevel.query.filter_by(usuario_id=usuario.id, nivel_id=level.id).first()
     new = completed is None
     if new:
-        completed = CompletedLevel(usuario_id=current_user.id, nivel_id=level.id, estrellas=stars)
+        completed = CompletedLevel(usuario_id=usuario.id, nivel_id=level.id, estrellas=stars)
         db.session.add(completed)
         db.session.flush()
     else:
@@ -212,15 +201,16 @@ def nivel_completar(level_id):
         premios = _premios_de_cofre(profile, level)
         minerals["diamante"] = sum(p["cantidad"] for p in premios if p["tipo"] == "diamante")
     if new and not chest:
-        completed_count = CompletedLevel.query.filter_by(usuario_id=current_user.id).count()
+        completed_count = CompletedLevel.query.filter_by(usuario_id=usuario.id).count()
         ganados = 5 + (10 if failures == 0 else 0)          # cada nivel nuevo da diamantes; sin fallos, más
         if completed_count and completed_count % 5 == 0:   # y cada cinco niveles nuevos, un bono
             ganados += 25
         profile.diamante += ganados
         minerals["diamante"] = ganados
-    db.session.commit()
-    return jsonify(
+    if commit:
+        db.session.commit()
+    return dict(
         xp_ganado=xp, minerales_ganados=minerals, estrellas=completed.estrellas, nueva=new, premios=premios,
         racha_hoy=bool(racha_hoy), racha_antes=racha_antes,
-        desafios_completados=rewards, **progress(current_user),
+        desafios_completados=rewards, **progress(usuario),
     )

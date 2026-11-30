@@ -109,11 +109,11 @@ def impacto_de(usuario_id):
     return min(100, int(total or 0))
 
 
-def registrar(usuario, tipo, motivo, *, evidencia="", origen="", gravedad=None, explicacion=None):
+def registrar(usuario, tipo, motivo, *, evidencia="", origen="", gravedad=None, explicacion=None, cuarentena=None, archivo_nombre=None):
     """Guarda el incidente, manda el correo con la justificación y lo deja pendiente en el panel. Nunca lanza ni impide
     que la ruta responda (el bloqueo ya ocurrió antes)."""
     try:
-        return _registrar(usuario, tipo, motivo, evidencia, origen, gravedad, explicacion)
+        return _registrar(usuario, tipo, motivo, evidencia, origen, gravedad, explicacion, cuarentena, archivo_nombre)
     except Exception as e:  # noqa: BLE001
         from models import db
         db.session.rollback()
@@ -121,7 +121,7 @@ def registrar(usuario, tipo, motivo, *, evidencia="", origen="", gravedad=None, 
         return None
 
 
-def _registrar(usuario, tipo, motivo, evidencia, origen, gravedad, explicacion):
+def _registrar(usuario, tipo, motivo, evidencia, origen, gravedad, explicacion, cuarentena=None, archivo_nombre=None):
     from models import Incidente, db, utcnow
     from utilidades import client_ip
     if usuario is None or not getattr(usuario, "id", None):
@@ -134,7 +134,8 @@ def _registrar(usuario, tipo, motivo, evidencia, origen, gravedad, explicacion):
         nivel = _subir(nivel, 1)
     inc = Incidente(usuario_id=usuario.id, tipo=tipo[:20], gravedad=nivel, puntos=PUNTOS[nivel], motivo=str(motivo or "")[:300],
                     explicacion=(explicacion or justificar(tipo, motivo))[:400], evidencia=str(evidencia or "")[:400],
-                    origen=origen[:60], ip=(client_ip() if has_request_context() else "")[:45])
+                    origen=origen[:60], ip=(client_ip() if has_request_context() else "")[:45],
+                    cuarentena=cuarentena, archivo_nombre=(str(archivo_nombre)[:300] if archivo_nombre else None))
     db.session.add(inc)
     db.session.commit()
     enviados_hora = Incidente.query.filter(Incidente.usuario_id == usuario.id, Incidente.correo_estado.in_(("enviado", "sin_smtp", "pendiente")),
@@ -225,13 +226,40 @@ def correo_infraccion(usuario, inc=None, mensaje=None):
         ]
         if mensaje:
             parrafos.append(f"<b>Mensaje del administrador:</b> «{e(mensaje)}»")
-    parrafos.append("¿Fue un error (por ejemplo, un archivo de una tarea o un ejemplo de clase)? <b>Responde a este correo explicando qué pasó</b> "
-                    "y el administrador lo tendrá en cuenta.")
+    if inc is not None and inc.cuarentena:
+        parrafos.append("<b>Tu archivo no se perdió:</b> quedó en cuarentena (guardado aparte, sin que nadie pueda abrirlo). Si el "
+                        "administrador confirma que no es peligroso, te lo devuelve a tu proyecto.")
+    parrafos.append("¿Fue un error (por ejemplo, un archivo de una tarea o un ejemplo de clase)? <b>Responde a este correo</b> o pulsa el botón "
+                    "<b>Escribirle al administrador</b> y explica qué pasó: tu mensaje le llega directo a su panel.")
     url = _config(current_app)["url"]
-    asunto = f"⚠️ Infracción de seguridad en tu cuenta de CódigoCamp ({ETIQUETAS[inc.gravedad]})" if inc else "⚠️ Advertencia del administrador de CódigoCamp"
-    return asunto, plantilla("Aviso de infracción", parrafos, ("Leer las normas de CódigoCamp", f"{url}/pages/terminos.html"),
+    etiqueta = f" [Aviso #{inc.id}]" if inc is not None and inc.id else ""
+    asunto = (f"⚠️ Infracción de seguridad en tu cuenta de CódigoCamp ({ETIQUETAS[inc.gravedad]}){etiqueta}" if inc
+              else "⚠️ Advertencia del administrador de CódigoCamp")
+    boton = ("Escribirle al administrador", f"{url}/pages/avisos.html?i={inc.id}") if inc is not None and inc.id else ("Leer las normas de CódigoCamp", f"{url}/pages/terminos.html")
+    return asunto, plantilla("Aviso de infracción", parrafos, boton,
                              pie="Este es un aviso de seguridad obligatorio de tu cuenta de CódigoCamp: no se puede desactivar.",
                              animo="preocupado", etiqueta="seguridad.log", frase="Ojo con eso… 🛡️")
+
+
+def correo_respuesta_admin(usuario, inc, texto):
+    """El administrador contestó en la conversación de un aviso: le llega por correo (y queda en su página de avisos)."""
+    try:
+        from servicios.correo import _config, enviar, plantilla
+        e = html.escape
+        if usuario is None:
+            return False
+        nombre = e((usuario.nombre or "").split(" ")[0] or "hola")
+        url = _config(current_app)["url"]
+        parrafos = [f"Hola {nombre}, el administrador de CódigoCamp respondió sobre tu aviso de seguridad"
+                    f"{f' (archivo «{e(inc.archivo_nombre)}»)' if inc.archivo_nombre else ''}:",
+                    f'<div style="padding:12px 14px;border-left:4px solid #22d3ee;background:#0b1224;border-radius:8px;white-space:pre-wrap">{e(texto)}</div>',
+                    "Puedes contestarle respondiendo a este correo o desde tu página de avisos."]
+        return bool(enviar(usuario.email, f"💬 El administrador de CódigoCamp te respondió [Aviso #{inc.id}]",
+                           plantilla("Respuesta del administrador", parrafos, ("Ver la conversación", f"{url}/pages/avisos.html?i={inc.id}"),
+                                     animo="feliz", etiqueta="avisos.log", frase="¡Te respondieron! 💬")))
+    except Exception as x:  # noqa: BLE001 - el correo nunca debe romper la respuesta del panel
+        current_app.logger.warning("No se pudo enviar la respuesta del administrador: %s", x)
+        return False
 
 
 def correo_bloqueo(usuario, motivo, incidente=None):
@@ -245,7 +273,7 @@ def correo_bloqueo(usuario, motivo, incidente=None):
         parrafos.append(f"<b>Por qué es una infracción:</b> {e(incidente.explicacion or justificar(incidente.tipo, incidente.motivo))}")
     parrafos.append(f"<b>Norma incumplida:</b> {REGLA}")
     parrafos.append("Si crees que es un error, <b>responde a este correo</b> explicando lo que pasó para pedir una revisión.")
-    return bool(enviar(usuario.email, "⛔ Tu cuenta de CódigoCamp fue bloqueada", plantilla(
+    return bool(enviar(usuario.email, "⛔ Tu cuenta de CódigoCamp fue bloqueada" + (f" [Aviso #{incidente.id}]" if incidente is not None else ""), plantilla(
         "Cuenta bloqueada", parrafos, pie="Aviso de seguridad obligatorio de tu cuenta de CódigoCamp.", animo="triste", etiqueta="cuenta.log", frase="")))
 
 

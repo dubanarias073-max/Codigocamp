@@ -65,6 +65,7 @@ button.c-fila:hover { background: var(--panel2); }
 .c-menu[hidden] { display: none; }
 .c-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--rojo); font: inherit; font-size: 15px; cursor: pointer; }
 .c-menu button:hover { background: var(--panel2); }
+.c-menu #verPerfil { color: var(--txt); }
 
 .c-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 3px; padding: 14px max(14px, calc((100% - 820px) / 2)) 10px; scrollbar-width: thin; }
 .c-log[hidden] { display: none; }
@@ -217,3 +218,4 @@ button.c-fila:hover { background: var(--panel2); }
 .pf-logro.c-diamante { border-left-color: #22d3ee; }
 .pf-logro.c-legendario { border-left-color: #a855f7; }
 .pf-medallas .medallas-vitrina { gap: 6px; }
+.pf-reportar{display:block;margin:8px auto 0;opacity:.8}

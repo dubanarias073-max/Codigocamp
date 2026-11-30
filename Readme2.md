@@ -176,55 +176,79 @@ nano .env
 Pega esto y cambia lo que está entre `< >`:
 
 ```env
-# --- Producción ---
+# ===================== CódigoCamp · Máquina virtual (Linux + Tailscale) =====================
+
 DEBUG=0
-SECRET_KEY="12345"
-# Va detrás del túnel de Tailscale: así cada persona tiene su propia IP
+# 👉 PON AQUÍ: una clave aleatoria. Sácala en la terminal de la máquina con:
+#    python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+SECRET_KEY="<pega aquí la clave generada>"
 PROXY_CONFIABLE=1
-# Trabajo no abre bases de datos de la máquina virtual (seguridad)
 BD_EXTERNAS=0
 
-# --- Base de datos ---
+# Base de datos (contenedor codigocamp-mysql de Readme2.md, sección 3)
 DB_HOST=127.0.0.1
-# opción B (codigocamp-mysql) = 3307
 DB_PORT=3307
 DB_NAME=codigocamp
 DB_USER=codigocamp
-DB_PASSWORD="12345"
+# 👉 PON AQUÍ: la contraseña que escribiste al crear el contenedor de MySQL (paso 3.B.1 de Readme2.md)
+DB_PASSWORD="<la contraseña del contenedor de MySQL>"
 
-# --- Direcciones del proyecto: el túnel (sección 6) y localhost, separadas por coma ---
-# CódigoCamp usa la misma por la que entró cada persona. La primera va en los avisos automáticos de racha.
+# 👉 REVISA: tu dirección del túnel. La ves en → https://login.tailscale.com/admin/machines  (termina en .ts.net)
 APP_URL="https://codigocamp.taila41f89.ts.net,http://localhost:5000"
-GOOGLE_REDIRECT_URI="https://codigocamp.taila41f89.ts.net/auth/google/callback/,http://localhost:5000/auth/google/callback/"
 
-# --- IA ---
-GEMINI_API_KEY="<TU_API_KEY_DE_GEMINI>"
-GEMINI_MODEL=gemini-3.5-flash-lite
+# Panel de administrador
+ADMIN_EMAIL="dubanarias073@gmail.com"
+# 👉 PON AQUÍ: una clave que tú inventes (larga, distinta a tu contraseña)
+ADMIN_CLAVE="<una clave larga solo tuya>"
 
+# 👉 PON AQUÍ: tu API key de Gemini → https://aistudio.google.com/apikey
+GEMINI_API_KEY="<tu API key de Google AI Studio>"
+GEMINI_MODEL="gemini-3.5-flash-lite"
+# Opcional, IA de respaldo gratis → https://console.groq.com/keys
+# IA_RESPALDO="groq"
+# GROQ_API_KEY=""
 
-# --Panel administrador ---
-ADMIN_EMAIL="correo@gmail.com"
-ADMIN_CLAVE="clave"
-
-# --- Correo (Gmail con contraseña de aplicación) ---
+# Correo con Gmail
 SMTP_PORT="587"
-SMTP_USERNAME="finanbot.sena@gmail.com"
+# 👉 PON AQUÍ: tu correo de Gmail
+SMTP_USERNAME="<tu_correo>@gmail.com"
+# 👉 PON AQUÍ: contraseña de aplicación → https://myaccount.google.com/apppasswords
+#    (necesita la verificación en 2 pasos → https://myaccount.google.com/signinoptions/twosv)
 SMTP_APP_PASSWORD="<contraseña de aplicación de Gmail>"
-SMTP_FROM="finanbot.sena@gmail.com"
+# 👉 PON AQUÍ: el mismo correo de arriba
+SMTP_FROM="<tu_correo>@gmail.com"
 
-# --- Iniciar sesión con Google (opcional) ---
-GOOGLE_CLIENT_ID="<ID_DE_CLIENTE>.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET="<SECRETO_DE_CLIENTE>"
+# Opcional: iniciar sesión con Google → https://console.cloud.google.com/apis/credentials
+#   Registra LAS DOS direcciones de abajo en «URI de redireccionamiento autorizados»
+# GOOGLE_CLIENT_ID="<id>.apps.googleusercontent.com"
+# GOOGLE_CLIENT_SECRET="<secreto>"
+# GOOGLE_REDIRECT_URI="https://codigocamp.taila41f89.ts.net/auth/google/callback/,http://localhost:5000/auth/google/callback/"
 
-# --- Iniciar sesión con GitHub para git push en Trabajo (opcional; Readme.md sección 6.1) ---
-GITHUB_CLIENT_ID="<CLIENT_ID_DE_LA_OAUTH_APP>"
-GITHUB_CLIENT_SECRET="<CLIENT_SECRET>"
-GITHUB_REDIRECT_URI="https://codigocamp.taila41f89.ts.net/auth/github/callback/"
+# Opcional: git push a GitHub desde Trabajo → https://github.com/settings/developers  (OAuth Apps)
+#   «Authorization callback URL» = la misma dirección de GITHUB_REDIRECT_URI
+# GITHUB_CLIENT_ID=""
+# GITHUB_CLIENT_SECRET=""
+# GITHUB_REDIRECT_URI="https://codigocamp.taila41f89.ts.net/auth/github/callback/"
 
-# Direcciones del proyecto: localhost y el túnel, separadas por coma.
-# CódigoCamp usa la misma por la que entró cada persona (la primera, en los avisos automáticos).
-APP_URL="https://codigocamp.taila41f89.ts.net,http://localhost:5000"
-GOOGLE_REDIRECT_URI="http://localhost:5000/auth/google/callback/,https://codigocamp.taila41f89.ts.net/auth/google/callback/"
+# Espacio de cada cuenta (no cambiar)
+ESPACIO_GRATIS_GB=1
+ESPACIO_PREMIUM_GB=5
+
+# Premium
+PREMIUM_PLANES="mensual:15000:30,trimestral:39000:90,anual:129000:365"
+PREMIUM_MONEDA="COP"
+PREMIUM_IA_GRATIS=50
+PREMIUM_IA_HORAS=5
+# 👉 PON AQUÍ (cuando los tengas): tus datos de pago. Deja vacío lo que no uses.
+PAGO_TITULAR=""
+PAGO_DAVIPLATA=""
+PAGO_NEQUI=""
+PAGO_LLAVE_BREB=""
+PAGO_BANCO=""
+PAGO_TIPO_CUENTA="Ahorros"
+PAGO_CUENTA=""
+# PayPal → https://www.paypal.com/paypalme
+PAGO_PAYPAL=""
 ```
 
 Guarda con `Ctrl+O`, `Enter` y sal con `Ctrl+X`. Luego protege el archivo para que solo tu usuario lo lea:

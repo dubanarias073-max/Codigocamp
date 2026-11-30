@@ -2,7 +2,9 @@
 // El resto de personas nunca ve esto (el servidor solo marca «admin» en la cuenta de ADMIN_EMAIL).
 import { api } from "./auth.js";
 
-const destinoUsuario = (u) => (u.onboarding ? "/pages/inicio.html" : "/pages/onboarding.html");
+// Desde la app del celular (?app=1) se conserva la marca para que la app conecte su sesión y su widget
+const app = new URLSearchParams(location.search).get("app") === "1" ? "?app=1" : "";
+const destinoUsuario = (u) => (u.onboarding ? "/pages/inicio.html" : "/pages/onboarding.html") + app;
 
 export function mostrarEleccion(user) {
   document.body.classList.remove("cargando");

@@ -223,6 +223,22 @@ function mostrarError(espera, mensaje, reintentar) {
   btn.onclick = () => { if (enviando) return; btn.remove(); espera.classList.remove("error"); espera.textContent = ""; msg.classList.add("pensando"); reintentar(); };
   espera.append(btn);
 }
+/** Cuentas gratis (con Premium encendido): cuántas preguntas quedan y cuándo se renuevan. */
+async function pintarCupo() {
+  const el = document.getElementById("iaCupo");
+  if (!el) return;
+  try {
+    const c = await api("/api/premium/cupo-ia");
+    if (c.ilimitado) { el.hidden = true; return; }
+    const hora = c.renueva ? new Date(c.renueva).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" }) : "";
+    el.hidden = false;
+    el.classList.toggle("agotado", !c.restantes);
+    el.innerHTML = c.restantes ? `🤖 Te quedan <b>${c.restantes}</b> de ${c.total} preguntas${c.renueva ? ` · se renuevan a las ${hora}` : ""} · <a href="/pages/premium.html">Sin límite con Premium 👑</a>`
+      : `⏳ Usaste tus ${c.total} preguntas. Se renuevan a las <b>${hora}</b> · <a href="/pages/premium.html">Pregunta sin límite con Premium 👑</a>`;
+  } catch { el.hidden = true; }
+}
+pintarCupo();
+
 async function preguntar(t, { reintento = false, adjuntos = [], archivos = [], espera = null } = {}) {
   if (enviando) return;
   if (!espera) $("log").querySelectorAll(".ia-reintentar").forEach((b) => b.remove());   // una pregunta nueva deja atrás los «Reintentar» viejos
@@ -246,7 +262,9 @@ async function preguntar(t, { reintento = false, adjuntos = [], archivos = [], e
     if (!reintento) mensajes.push({ rol: "yo", texto: t || "(archivos)", archivos: archivos.map((a) => a.nombre) });
     mensajes.push({ rol: "tutor", texto: r.respuesta });
     if (r.conversacion) fijarConversacion(r.conversacion);
+    pintarCupo();
   } catch (x) {
+    if (x.estado === 429) pintarCupo();
     // Errores «de verdad» (límite, cuota, pregunta muy larga): se explican. Si solo se cortó la conexión, el servidor
     // sigue y guarda la respuesta: se busca un momento antes de mostrar nada en rojo.
     // Con respuesta del servidor (estado o error explicado) es definitivo; sin ella (red caída, respuesta cortada) se recupera.

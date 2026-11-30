@@ -37,6 +37,9 @@ const firma = (v) => (esMarcador(v) ? `#${leerMarcador(v).hash}` : `t${huella(v)
 const sha256 = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 const corto = (oid) => oid.slice(0, 7);
+const esDeEsteServidor = (url) => { try { return !!url && new URL(url).host === globalThis.location?.host && /\/git\/\d+\//.test(new URL(url).pathname); } catch { return false; } };
+// https:// siempre; http:// solo para los repositorios de equipo de este mismo servidor de CódigoCamp (localhost, la red de casa)
+const urlRemotaValida = (url) => /^https:\/\/\S+$/.test(url || "") || (/^http:\/\/\S+$/.test(url || "") && (() => { try { return new URL(url).host === globalThis.location?.host; } catch { return false; } })());
 const primera = (m) => (m || "").split("\n")[0];
 
 function fechaGit(ts, tz) {
@@ -432,6 +435,15 @@ export class MotorGit {
   /** Ejecuta una operación de red; si pide autenticación, pide el token y la repite una vez. */
   async conRed(io, fn, { siempreToken = false, url = "" } = {}) {
     this.urlRed = url || "";
+    if (esDeEsteServidor(url)) {
+      // Repositorio de un equipo de CódigoCamp: entra con tu sesión, sin tokens de GitHub
+      try { return await fn(); }
+      catch (e) {
+        const s = e.data?.statusCode;
+        if (e.code === "HttpError" && (s === 401 || s === 403 || s === 404)) throw Object.assign(new Error(s === 401 ? "tu sesión de CódigoCamp venció: recarga la página." : "no encontramos ese repositorio o no eres parte del equipo (👥 Equipo)."), { code: "x" });
+        throw e;
+      }
+    }
     if (siempreToken && !this.tokenPara(url) && !(await this.pedirToken(io, "", url))) throw Object.assign(new Error("Authentication failed: hace falta iniciar sesión en GitHub."), { code: "x" });
     try { return await fn(); }
     catch (e) {
@@ -554,7 +566,7 @@ export class MotorGit {
     if (!urlDada) { err("usage: git clone <url> [carpeta]\n  ej.: git clone https://github.com/usuario/repositorio.git\n"); return 129; }
     let url = urlDada.trim();
     if (/^[\w.-]+\/[\w.-]+$/.test(url)) url = `https://github.com/${url}`;
-    const m = /^https:\/\/([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(url);
+    const m = urlRemotaValida(url) ? /^https?:\/\/([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(url) : null;
     if (!m) { err(`fatal: '${urlDada}' no es una URL https:// de un repositorio (ej.: https://github.com/usuario/repo.git)\n`); return 128; }
     if (rama !== undefined && !NOMBRE_RAMA.test(rama)) { err(`fatal: '${rama}' no es un nombre de rama válido.\n`); return 128; }
     const nombre = m[2].split("/").pop();
@@ -1088,7 +1100,7 @@ export class MotorGit {
         if (sub === "add") {
           const [nombre, url] = r;
           if (!nombre || !url) { err("usage: git remote add <name> <url>\n"); return 129; }
-          if (!/^https:\/\/\S+$/.test(url)) { err("fatal: en CódigoCamp los remotos deben ser https:// (ej.: https://github.com/usuario/repo.git)\n"); return 128; }
+          if (!urlRemotaValida(url)) { err("fatal: en CódigoCamp los remotos deben ser https:// (ej.: https://github.com/usuario/repo.git)\n"); return 128; }
           if ((await g.listRemotes({ fs, dir: d })).some((x) => x.remote === nombre)) { err(`error: remote ${nombre} already exists.\n`); return 3; }
           await g.addRemote({ fs, dir: d, remote: nombre, url });
         } else if (sub === "remove" || sub === "rm") {
@@ -1096,7 +1108,7 @@ export class MotorGit {
           await g.deleteRemote({ fs, dir: d, remote: r[0] });
         } else if (sub === "set-url") {
           const [nombre, url] = r;
-          if (!/^https:\/\/\S+$/.test(url || "")) { err("fatal: la URL debe ser https://\n"); return 128; }
+          if (!urlRemotaValida(url)) { err("fatal: la URL debe ser https://\n"); return 128; }
           await g.addRemote({ fs, dir: d, remote: nombre, url, force: true });
         } else if (sub === "get-url") {
           const x = (await g.listRemotes({ fs, dir: d })).find((y) => y.remote === r[0]);

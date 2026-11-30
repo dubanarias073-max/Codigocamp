@@ -9,7 +9,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user, login_required
 from sqlalchemy import func, or_, select
 
-from models import (ArticuloExtra, Bloqueo, Incidente, MedallaEspecial, MedallaOtorgada, Profile, Purchase, StoreItem, User,
+from models import (ArticuloExtra, Bloqueo, Incidente, MensajeIncidente, MedallaEspecial, MedallaOtorgada, Profile, Purchase, StoreItem, User,
                     UserSession, db, utcnow)
 from seguridad import cerrar_sesiones
 from servicios import admin as adm
@@ -26,6 +26,11 @@ def _sin_tildes(texto):
 
 bp = Blueprint("admin", __name__)
 requiere_admin = adm.requiere_admin
+
+
+def _cuarentena_existe(i):
+    from servicios.cuarentena import existe
+    return existe(i.usuario_id, i.cuarentena)
 
 
 def _iso(d):
@@ -109,7 +114,20 @@ def resumen():
         pendientes=sum(por_gravedad.values()),
         por_gravedad={g: por_gravedad.get(g, 0) for g in ("critica", "alta", "media", "baja")},
         incidentes=[_incidente(i) for i in Incidente.query.filter_by(estado="pendiente").order_by(Incidente.id.desc()).limit(8)],
+        pagos_por_revisar=_pagos_por_revisar(),
+        reportes_comunidad=_reportes_comunidad(),
+        reportes_usuarios=__import__("rutas.reportes", fromlist=["pendientes"]).pendientes(),
     )
+
+
+def _reportes_comunidad():
+    from rutas.comunidad import reportes_pendientes
+    return reportes_pendientes()
+
+
+def _pagos_por_revisar():
+    from models import PagoPremium
+    return PagoPremium.query.filter((PagoPremium.estado == "pendiente") | ((PagoPremium.estado == "aprobado") & (PagoPremium.verificado.is_(False)))).count()
 
 
 # ------------------------------------------------------------------------------------------------ incidentes ----
@@ -119,7 +137,102 @@ def _incidente(i, usuario=None):
             "motivo": i.motivo, "evidencia": i.evidencia, "origen": i.origen, "ip": i.ip, "estado": i.estado,
             "correo_enviado": i.correo_enviado, "correo_estado": i.correo_estado, "correo_detalle": i.correo_detalle,
             "explicacion": i.explicacion, "creado": _iso(i.creado_en), "recomendacion": RECOMENDACION.get(i.gravedad, ""),
+            "archivo": i.archivo_nombre, "en_cuarentena": bool(i.cuarentena) and not i.restaurado_en and _cuarentena_existe(i), "restaurado": _iso(i.restaurado_en),
+            "mensajes": MensajeIncidente.query.filter_by(incidente_id=i.id).count(),
+            "sin_leer": MensajeIncidente.query.filter_by(incidente_id=i.id, autor="usuario", leido=False).count(),
             "usuario": {"id": u.id, "nombre": u.nombre, "email": u.email, "activo": u.activo, "impacto": impacto_de(u.id)} if u else None}
+
+
+def _mensaje(m, uid=None):
+    from rutas.avisos import mensaje_json
+    return {"id": m.id, "leido": m.leido, **mensaje_json(m, uid or 0)}
+
+
+@bp.get("/api/admin/incidentes/<int:iid>/mensajes")
+@requiere_admin
+def mensajes_incidente(iid):
+    inc = db.session.get(Incidente, iid)
+    if not inc:
+        return api_error("Ese aviso no existe.", 404)
+    filas = MensajeIncidente.query.filter_by(incidente_id=iid).order_by(MensajeIncidente.id).all()
+    for m in filas:
+        if m.autor == "usuario":
+            m.leido = True
+    db.session.commit()
+    return jsonify(mensajes=[_mensaje(m, inc.usuario_id) for m in filas], incidente=_incidente(inc))
+
+
+@bp.get("/api/admin/incidentes/<int:iid>/analisis")
+@requiere_admin
+def analizar_incidente(iid):
+    """Examina el archivo en cuarentena (sin ejecutarlo) para decidir si es un virus o un falso positivo."""
+    from servicios import cuarentena
+    from servicios.analisis_archivo import analizar
+    inc = db.session.get(Incidente, iid)
+    if not inc:
+        return api_error("Ese aviso no existe.", 404)
+    if not inc.cuarentena or not cuarentena.existe(inc.usuario_id, inc.cuarentena):
+        return api_error("Este aviso no tiene un archivo en cuarentena (venció a las 24 h, ya se restauró o no era un archivo).", 404)
+    meta = cuarentena.info(inc.usuario_id, inc.cuarentena) or {}
+    return jsonify(analizar(str(cuarentena.ruta_bin(inc.usuario_id, inc.cuarentena)), meta.get("nombre") or inc.archivo_nombre or "archivo",
+                            meta.get("sha256", ""), virustotal=request.args.get("vt", "1") != "0"))
+
+
+@bp.post("/api/admin/incidentes/<int:iid>/analisis/ia")
+@requiere_admin
+def analisis_con_ia(iid):
+    """Segunda opinión de la IA (Gemini): ¿virus o falso positivo?, qué líneas preocupan y por qué."""
+    from servicios import cuarentena
+    from servicios.analisis_archivo import analizar, opinion_ia
+    from rutas.tutor import _texto_gemini
+    inc = db.session.get(Incidente, iid)
+    if not inc or not inc.cuarentena or not cuarentena.existe(inc.usuario_id, inc.cuarentena):
+        return api_error("No hay archivo en cuarentena para analizar.", 404)
+    meta = cuarentena.info(inc.usuario_id, inc.cuarentena) or {}
+    a = analizar(str(cuarentena.ruta_bin(inc.usuario_id, inc.cuarentena)), meta.get("nombre") or inc.archivo_nombre or "archivo",
+                 meta.get("sha256", ""), virustotal=True)
+    try:
+        return jsonify(opinion_ia(a, lambda p, sis: _texto_gemini(p, sis, tokens=2500, temperatura=0.1, timeout=60)))
+    except ValueError as e:
+        return api_error(str(e), 503)
+    except Exception:  # noqa: BLE001
+        current_app.logger.exception("La IA no pudo analizar el archivo")
+        return api_error("La IA no respondió ahora. Inténtalo en un momento.", 503)
+
+
+@bp.post("/api/admin/incidentes/<int:iid>/virustotal")
+@requiere_admin
+def subir_virustotal(iid):
+    from servicios import cuarentena
+    from servicios.analisis_archivo import subir_a_virustotal
+    inc = db.session.get(Incidente, iid)
+    if not inc or not inc.cuarentena or not cuarentena.existe(inc.usuario_id, inc.cuarentena):
+        return api_error("No hay archivo en cuarentena para subir.", 404)
+    try:
+        subir_a_virustotal(str(cuarentena.ruta_bin(inc.usuario_id, inc.cuarentena)), inc.archivo_nombre or "archivo")
+    except ValueError as e:
+        return api_error(str(e), 422)
+    return jsonify(ok=True, mensaje="Enviado a VirusTotal. El análisis tarda 1 o 2 minutos: vuelve a abrir el análisis.")
+
+
+@bp.post("/api/admin/incidentes/<int:iid>/mensajes")
+@requiere_admin
+def responder_incidente(iid):
+    data = json_body()
+    if isinstance(data, tuple):
+        return data
+    inc = db.session.get(Incidente, iid)
+    if not inc:
+        return api_error("Ese aviso no existe.", 404)
+    texto = str(data.get("texto") or "").strip()
+    if not 1 <= len(texto) <= 2000:
+        return api_error("Escribe un mensaje (máximo 2000 caracteres).")
+    m = MensajeIncidente(incidente_id=iid, autor="admin", texto=texto)
+    db.session.add(m)
+    db.session.commit()
+    from servicios.moderacion import correo_respuesta_admin
+    correo_respuesta_admin(db.session.get(User, inc.usuario_id), inc, texto)
+    return jsonify(ok=True, mensaje=_mensaje(m))
 
 
 @bp.get("/api/admin/incidentes")
@@ -147,8 +260,23 @@ def decidir(iid):
         return api_error("Ese incidente no existe.", 404)
     decision = str(data.get("decision", ""))
     u = db.session.get(User, inc.usuario_id)
-    if decision == "ignorar":
+    if decision in ("ignorar", "restaurar"):
+        # «Ignorar» = no era peligroso: si el archivo quedó en cuarentena, vuelve al proyecto de la persona.
         inc.estado = "ignorado"
+        if inc.cuarentena and not inc.restaurado_en and u is not None:
+            from servicios import cuarentena
+            try:
+                ruta = cuarentena.restaurar(u, inc.cuarentena)
+            except (ValueError, OSError) as e:
+                return api_error(str(e), 409)
+            inc.restaurado_en = utcnow()
+            aviso = str(data.get("mensaje", "")).strip()[:1500]
+            texto = (f"Revisé tu archivo «{inc.archivo_nombre or ruta}» y no es peligroso: lo restauré en tu proyecto"
+                     f"{'' if ruta == inc.archivo_nombre else f' como «{ruta}»'}. Ya no se volverá a bloquear. Recarga Trabajo para verlo.")
+            db.session.add(MensajeIncidente(incidente_id=inc.id, autor="admin", texto=(aviso + "\n\n" + texto) if aviso else texto))
+            from servicios.moderacion import correo_respuesta_admin
+            db.session.commit()
+            correo_respuesta_admin(u, inc, texto if not aviso else aviso + "\n\n" + texto)
     elif decision == "advertir":
         inc.estado = "advertido"
         enviar_aviso(u, inc, mensaje=str(data.get("mensaje", "")).strip()[:500] or None)
@@ -243,7 +371,7 @@ EDITABLES = {"diamante": (0, 10_000_000), "xp_total": (0, 100_000_000), "vidas":
 @bp.patch("/api/admin/usuarios/<int:uid>")
 @requiere_admin
 def editar_usuario(uid):
-    """Edita la cuenta: nombre, alias, diamantes, XP, vidas, salvarrachas y rachas. Si «avisar», le llega un correo
+    """Edita diamantes, XP, vidas, salvarrachas y rachas (nunca el nombre ni el alias que puso la persona). Si «avisar», le llega un correo
     contando qué cambió («🎁 Recibiste 500 diamantes»…)."""
     from servicios.avisos_admin import correo_cambios, lineas_cambios
     data = json_body()
@@ -254,19 +382,9 @@ def editar_usuario(uid):
         return api_error("Esa cuenta no existe.", 404)
     p = Profile.query.filter_by(usuario_id=uid).first()
     antes = {"nombre": u.nombre, "alias": p.alias if p else None, **({k: getattr(p, k) for k in EDITABLES} if p else {})}
-    if "nombre" in data:
-        nombre = " ".join(str(data["nombre"]).split())[:80]
-        if len(nombre) < 2:
-            return api_error("El nombre debe tener al menos 2 letras.")
-        u.nombre = nombre
+    # El nombre y el alias los escribe la persona: el administrador no los toca.
+    data.pop("nombre", None); data.pop("alias", None)
     if p is not None:
-        if "alias" in data:
-            alias = str(data["alias"] or "").strip().lower()
-            if alias and not re.fullmatch(r"[a-z0-9_.]{3,20}", alias):
-                return api_error("El alias debe tener de 3 a 20 letras, números, punto o guion bajo.")
-            if alias and Profile.query.filter(Profile.alias == alias, Profile.usuario_id != uid).first():
-                return api_error("Ese alias ya lo usa otra persona.")
-            p.alias = alias or None
         for campo, (minimo, maximo) in EDITABLES.items():
             if campo not in data or data[campo] in ("", None):
                 continue
@@ -285,6 +403,23 @@ def editar_usuario(uid):
     lineas, regalo = lineas_cambios(antes, despues)
     correo = bool(data.get("avisar", True)) and correo_cambios(u, lineas, nota=str(data.get("nota", "")).strip()[:500], regalo=regalo)
     return jsonify(ok=True, usuario=_fila_usuario(u, p), cambios=len(lineas), correo=bool(correo))
+
+
+def advertir_usuario(u, mensaje, gravedad="media", origen="advertencia del administrador"):
+    """Advertencia formal: queda en su historial (suma puntos de falta), le llega por correo y como notificación."""
+    gravedad = gravedad if gravedad in ETIQUETAS else "media"
+    inc = Incidente(usuario_id=u.id, tipo="manual", gravedad=gravedad, puntos=PUNTOS[gravedad], motivo=mensaje[:300],
+                    explicacion="Advertencia escrita por el administrador.", origen=origen[:120],
+                    estado="advertido", revisado_en=utcnow())
+    db.session.add(inc)
+    db.session.flush()
+    enviar_aviso(u, inc)
+    try:
+        from rutas.social import avisar
+        avisar(u.id, "⚠️ Advertencia del administrador", mensaje[:140], "/pages/avisos.html")
+    except Exception:  # noqa: BLE001
+        pass
+    return inc
 
 
 @bp.post("/api/admin/usuarios/<int:uid>/<accion>")
@@ -314,13 +449,7 @@ def accion_usuario(uid, accion):
         mensaje = str(data.get("mensaje", "")).strip()[:500]
         if not mensaje:
             return api_error("Escribe el mensaje de la advertencia.")
-        gravedad = data.get("gravedad") if data.get("gravedad") in ETIQUETAS else "media"
-        inc = Incidente(usuario_id=uid, tipo="manual", gravedad=gravedad, puntos=PUNTOS[gravedad], motivo=mensaje[:300],
-                        explicacion="Advertencia escrita por el administrador.", origen="advertencia del administrador",
-                        estado="advertido", revisado_en=utcnow())
-        db.session.add(inc)
-        db.session.flush()
-        enviar_aviso(u, inc)
+        advertir_usuario(u, mensaje, data.get("gravedad"))
     elif accion == "limpiar-faltas":
         n = Incidente.query.filter_by(usuario_id=uid).delete()
         db.session.commit()
@@ -332,6 +461,13 @@ def accion_usuario(uid, accion):
         m = db.session.get(MedallaEspecial, int(data.get("medalla_id") or 0))
         if not m:
             return api_error("Esa medalla no existe.", 404)
+        if m.mes:   # medalla del mes: se entrega como la del mes (queda en su vitrina de ese mes)
+            from models import Medal
+            if Medal.query.filter_by(usuario_id=uid, clave=m.mes).first():
+                return api_error("Esa persona ya tiene la medalla de ese mes.")
+            db.session.add(Medal(usuario_id=uid, clave=m.mes))
+            db.session.commit()
+            return jsonify(ok=True)
         if MedallaOtorgada.query.filter_by(usuario_id=uid, medalla_id=m.id).first():
             return api_error("Esa persona ya tiene esa medalla.")
         db.session.add(MedallaOtorgada(usuario_id=uid, medalla_id=m.id, motivo=str(data.get("motivo", "")).strip()[:160]))
@@ -689,6 +825,7 @@ def restaurar_articulo(aid):
 # ------------------------------------------------------------------------------------------------ medallas ----
 def _medalla(m):
     return {"id": m.id, "nombre": m.nombre, "descripcion": m.descripcion, "icono": m.icono, "color": m.color, "activa": m.activa,
+            "mes": m.mes or None, "experiencias": m.experiencias or [],
             "diseno": m.diseno or None, "otorgadas": MedallaOtorgada.query.filter_by(medalla_id=m.id).count(), "creada": _iso(m.creada_en)}
 
 
@@ -702,6 +839,18 @@ def _datos_medalla(data):
     from servicios.catalogo_admin import limpiar_medalla
     campos = {"nombre": nombre, "descripcion": str(data.get("descripcion", "")).strip()[:160], "icono": (str(data.get("icono", "")).strip() or "🏅")[:8],
               "color": color, "activa": bool(data.get("activa", True))}
+    # ¿Medalla del mes? «AAAA-MM» (vacío = medalla especial que se entrega a mano)
+    mes = str(data.get("mes") or "").strip()
+    if mes:
+        if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", mes):
+            return None, "Elige el mes de la medalla (año y mes)."
+        from servicios.medallas import limpiar_experiencias
+        campos["mes"] = mes
+        campos["experiencias"] = limpiar_experiencias(data.get("experiencias"))
+        if not campos["experiencias"]:
+            return None, "Agrega al menos una experiencia para ganar la medalla del mes."
+    else:
+        campos["mes"], campos["experiencias"] = None, None
     if isinstance(data.get("diseno"), dict):
         campos["diseno"] = limpiar_medalla(data["diseno"])
         campos["icono"] = campos["diseno"]["emoji"]   # el ícono y el color de siempre siguen sirviendo (correos, listas)
@@ -724,6 +873,8 @@ def crear_medalla():
     campos, error = _datos_medalla(data)
     if error:
         return api_error(error)
+    if campos.get("mes") and MedallaEspecial.query.filter_by(mes=campos["mes"], activa=True).first():
+        return api_error("Ya hay una medalla para ese mes. Edítala o apágala primero.", 409)
     m = MedallaEspecial(**campos)
     db.session.add(m)
     db.session.commit()
@@ -756,6 +907,8 @@ def editar_medalla(mid):
     campos, error = _datos_medalla({**_medalla(m), **data})
     if error:
         return api_error(error)
+    if campos.get("mes") and campos.get("activa") and MedallaEspecial.query.filter(MedallaEspecial.mes == campos["mes"], MedallaEspecial.activa.is_(True), MedallaEspecial.id != m.id).first():
+        return api_error("Ya hay otra medalla activa para ese mes.", 409)
     for k, v in campos.items():
         setattr(m, k, v)
     db.session.commit()

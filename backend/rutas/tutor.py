@@ -16,7 +16,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 
 from flask import Blueprint, current_app, jsonify
@@ -87,6 +87,34 @@ def en_descanso(modelo):
 
 
 def generar(payload, api_key, modelo, timeout=180, respaldo=True, esperar_max=0):
+    """Pide la respuesta a la IA configurada (Gemini u otro proveedor, ver servicios/ia_proveedores.py). Si el proveedor
+    falla (sin cuota, caído o sin clave), prueba los de IA_RESPALDO en orden. Devuelve (respuesta en formato Gemini, modelo)."""
+    from servicios import ia_proveedores as ia
+    lista = ia.cadena()
+    if lista == ["gemini"]:
+        return _generar_gemini(payload, api_key, modelo, timeout, respaldo, esperar_max)
+    ultimo = None
+    for p in lista:
+        try:
+            if p == "gemini":
+                return _generar_gemini(payload, api_key if ia.activo() == "gemini" else ia.clave("gemini"), modelo if ia.activo() == "gemini" else
+                                       current_app.config.get("GEMINI_MODEL") or MODELOS_RESPALDO[0], timeout, respaldo, esperar_max if p == lista[-1] else 0)
+            _anotar_llamada()
+            return ia.generar(p, payload, timeout), ia.modelo(p)
+        except urllib.error.HTTPError as e:
+            if e.code == 400 or p == lista[-1]:
+                raise
+            current_app.logger.warning("La IA «%s» respondió %s; se prueba la siguiente (%s).", p, e.code, ", ".join(lista))
+            ultimo = e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if p == lista[-1]:
+                raise
+            current_app.logger.warning("La IA «%s» no respondió (%s); se prueba la siguiente.", p, e)
+            ultimo = e
+    raise ultimo or urllib.error.HTTPError(API, 503, "Sin IA", None, io.BytesIO(b"{}"))
+
+
+def _generar_gemini(payload, api_key, modelo, timeout=180, respaldo=True, esperar_max=0):
     """Llama a generateContent. Si el modelo no existe (404) o se le acabó la cuota del minuto (429), prueba los de respaldo.
     esperar_max: segundos que vale la pena esperar si TODOS están sin cuota (el chat espera un poco; el autocompletado no)."""
     modelo = normalizar_modelo(modelo)
@@ -324,8 +352,29 @@ Si solo pregunta o no hace falta cambiar archivos, NO incluyas el bloque."""
 def _limite(usuario):
     since = utcnow() - timedelta(minutes=1)
     if usuario:
-        return TutorUsage.query.filter(TutorUsage.usuario_id == usuario.id, TutorUsage.creado_en >= since).count() >= 20
+        from servicios.premium import premium_real
+        tope = 60 if premium_real(usuario.id) else 20      # solo contra abusos (bots); Premium casi no lo nota
+        return TutorUsage.query.filter(TutorUsage.usuario_id == usuario.id, TutorUsage.creado_en >= since).count() >= tope
     return TutorUsage.query.filter(TutorUsage.usuario_id.is_(None), TutorUsage.ip == client_ip(), TutorUsage.creado_en >= since).count() >= 6
+
+
+def _gastar_cupo(usuario):
+    """Con Premium encendido, las cuentas gratis tienen 50 preguntas; al acabarse se renuevan 5 horas después de
+    empezar la tanda. Premium no tiene límite. Devuelve la respuesta de error si ya no quedan."""
+    from servicios import premium
+    if premium.es_premium(usuario.id):
+        return None
+    from servicios.perfil import get_profile
+    c = premium.cupo_ia(get_profile(usuario), gastar=True)
+    db.session.commit()
+    if c["permitido"]:
+        return None
+    falta = datetime.fromisoformat(c["renueva"]) - utcnow()
+    minutos = max(1, int(falta.total_seconds() // 60))
+    cuando = f"{minutos // 60} h {minutos % 60} min" if minutos >= 60 else f"{minutos} min"
+    r = api_error(f"Usaste tus {c['total']} preguntas con Codi. Se renuevan en {cuando}. Con Premium 👑 preguntas sin límite.", 429)
+    r[0].headers["X-Cupo-Renueva"] = c["renueva"]
+    return r
 
 
 def _contexto_alumno():
@@ -434,7 +483,12 @@ def _partes_adjuntos(adjuntos, clave):
                 corte = " (recortado)" if a.tamano > TEXTO_MAX else ""
                 partes.append({"text": f"Archivo adjunto «{a.nombre}»{corte}:\n```{ext}\n{texto}\n```"})
             elif a.tipo in MIME_IA:
-                if a.tamano <= EN_LINEA_MAX:
+                from servicios import ia_proveedores as ia
+                if not ia.admite_archivo(ia.activo(), a.tipo):
+                    avisos.append(f"(Adjuntó «{a.nombre}» ({a.tipo}): la IA configurada ({ia.nombre()}) no puede abrir ese tipo de archivo; solo imágenes. "
+                                  "Responde con lo que se sabe por su nombre y explícale que con Gemini sí se puede.)")
+                    continue
+                if a.tamano <= EN_LINEA_MAX or ia.activo() != "gemini":
                     partes.append({"text": f"Archivo adjunto «{a.nombre}»:"})
                     partes.append({"inline_data": {"mime_type": a.tipo, "data": base64.b64encode(ruta.read_bytes()).decode()}})
                 else:
@@ -452,6 +506,9 @@ def _partes_adjuntos(adjuntos, clave):
 
 
 def explicar_error_gemini(codigo, cuerpo, modelo, *, tecnico=False):
+    from servicios import ia_proveedores as ia
+    if ia.activo() != "gemini":
+        return explicar_error_otro(codigo, cuerpo, ia)
     """Mensaje según lo que respondió Gemini. Al estudiante se le muestra un mensaje amable;
     el detalle técnico (qué corregir en backend/.env) queda en el registro del servidor y en `flask probar-ia`."""
     if not tecnico:
@@ -479,6 +536,20 @@ def explicar_error_gemini(codigo, cuerpo, modelo, *, tecnico=False):
     return f"El tutor no pudo responder (Gemini respondió {codigo}). Inténtalo de nuevo."
 
 
+def explicar_error_otro(codigo, cuerpo, ia):
+    n, var = ia.nombre(), ia.PROVEEDORES[ia.activo()][2] or "IA_URL"
+    texto = (cuerpo or "").lower()
+    if codigo in (401, 403) or "api key" in texto or "authentication" in texto:
+        return f"La clave de {n} no es válida o falta (revisa {var} en backend/.env y reinicia Flask)."
+    if codigo == 429:
+        return f"{n} está muy ocupada o se acabó la cuota de tu clave. Inténtalo en un minuto (o pon IA_RESPALDO en backend/.env)."
+    if codigo == 404 or "model" in texto and "not" in texto:
+        return f"{n} no encontró el modelo «{ia.modelo(ia.activo())}». Revisa IA_MODELO en backend/.env."
+    if codigo == 402 or "credit" in texto or "billing" in texto or "insufficient" in texto:
+        return f"Tu cuenta de {n} no tiene saldo o créditos."
+    return f"El tutor no pudo responder ({n} respondió {codigo}). Inténtalo de nuevo."
+
+
 @bp.post("/api/tutor/")
 def tutor():
     data = json_body()
@@ -496,6 +567,10 @@ def tutor():
         return api_error("Inicia sesión para enviar archivos a la IA.", 401)
     if _limite(usuario):
         return api_error("Has hecho muchas preguntas seguidas. Espera un minuto.", 429)
+    if usuario:
+        agotado = _gastar_cupo(usuario)
+        if agotado:
+            return agotado
     adjuntos = []
     if ids:
         try:
@@ -544,18 +619,21 @@ def tutor():
     copiloto = bool(ctx.get("copiloto")) and usuario is not None
     sistema = _con_idioma(SISTEMA + (_contexto_alumno() if usuario else "") + _contexto_trabajo(ctx) + (COPILOTO if copiloto else ""))
     modelo = current_app.config["GEMINI_MODEL"]
+    facil = es_facil(message, len(adjuntos or []), copiloto)
+    if facil:
+        modelo = current_app.config.get("GEMINI_MODEL_RAPIDO") or modelo
     payload = json.dumps({
         "systemInstruction": {"parts": [{"text": sistema}]}, "contents": contents,
         # Rápido e inteligente: piensa poco en preguntas simples y más en errores, código y cambios grandes
-        "generationConfig": {"temperature": 0.15 if copiloto else 0.6, "maxOutputTokens": 16384 if copiloto else 8192,
+        "generationConfig": {"temperature": 0.15 if copiloto else 0.6, "maxOutputTokens": 16384 if copiloto else 2048 if facil else 8192,
                              "thinkingConfig": {"thinkingLevel": nivel_pensar(message, copiloto, len(adjuntos or []),
                                                                               len(ctx.get("archivos") or []) if isinstance(ctx.get("archivos"), (list, dict)) else 0)}},
     }).encode()
-    if data.get("stream") and not copiloto:
+    if data.get("stream"):
         # Al generador se le pasa solo el id: la sesión de la base de esta petición se cierra cuando la vista termina
         # (en el servidor real), así que el objeto conv ya no sirve dentro de la respuesta en vivo.
         info = {"id": conv.id, "titulo": conv.titulo} if conv is not None else None
-        return _responder_en_vivo(payload, api_key, modelo, info, message, adjuntos, premios)
+        return _responder_en_vivo(payload, api_key, modelo, info, message, adjuntos, premios, copiloto)
     try:
         result, modelo = generar(payload, api_key, modelo, esperar_max=12)
         cand = result["candidates"][0]
@@ -598,7 +676,12 @@ def _respuesta_guardada(conv, texto, premios, stream):
 
 
 def _trozos_gemini(payload, api_key, modelo):
-    """Pide la respuesta a Gemini EN VIVO (streamGenerateContent): devuelve los trozos de texto según llegan."""
+    """Pide la respuesta EN VIVO (streamGenerateContent en Gemini; en otros proveedores, su modo «stream»)."""
+    from servicios import ia_proveedores as ia
+    if ia.activo() != "gemini":
+        _anotar_llamada()
+        yield from ia.trozos(ia.activo(), payload)
+        return
     m = _modelo_que_funciona.get(modelo, modelo)
     if _descanso.get(m, 0) > time.monotonic():
         raise urllib.error.URLError("modelo en descanso")
@@ -632,7 +715,7 @@ def _guardar_respuesta_id(conv_id, texto):
         raise
 
 
-def _responder_en_vivo(payload, api_key, modelo, conv, message, adjuntos, premios):
+def _responder_en_vivo(payload, api_key, modelo, conv, message, adjuntos, premios, copiloto=False):
     """conv: {"id", "titulo"} de la conversación guardada (o None)."""
     """La respuesta llega palabra por palabra (como en las apps de chat): se siente instantánea aunque Gemini tarde.
     Si el modelo principal falla antes de empezar, se usan los de respaldo (respuesta completa de una vez)."""
@@ -669,7 +752,7 @@ def _responder_en_vivo(payload, api_key, modelo, conv, message, adjuntos, premio
             texto = texto.strip()
             if not texto:
                 raise ValueError("respuesta vacía")
-            fin = {"fin": True, "respuesta": texto, "copiloto": False, "desafios_completados": premios}
+            fin = {"fin": True, "respuesta": texto, "copiloto": copiloto, "desafios_completados": premios}
             if conv is not None:
                 _guardar_respuesta_id(conv["id"], texto)
                 fin["conversacion"] = conv
@@ -707,20 +790,27 @@ def _responder_en_vivo(payload, api_key, modelo, conv, message, adjuntos, premio
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-_PIENSA = re.compile(r"```|traceback|error|exception|bug|falla|no funciona|no sirve|por ?qu[eé]|arregl|optimiz|refactor|algoritm|complejidad|"
-                     r"diferencia entre|compar|dise[ñn]a|arquitect|seguridad|migr|base de datos|consulta|regex|recursi", re.I)
+_PIENSA = re.compile(r"```|traceback|exception|no funciona|no sirve|optimiz|refactor|complejidad|arquitect|migra", re.I)
+# Preguntas fáciles («qué es una variable», «hola», «cómo hago un for»): modelo rápido, sin pensar, respuesta al instante
+_FACIL = re.compile(r"^\s*(hola|buenas|gracias|ok|vale|listo|qu[eé] es|qu[eé] significa|para qu[eé] sirve|c[oó]mo (se )?(hago|hace|uso|usa|escribo|declaro|creo)|"
+                    r"cu[aá]l es la diferencia|dame un ejemplo|explica|expl[ií]came|define|ejemplo de)\b", re.I)
 
 
 def nivel_pensar(mensaje, copiloto=False, adjuntos=0, archivos_ctx=0):
     """Cuánto «piensa» la IA: poco en preguntas simples (responde al instante) y más en errores, código y diseño."""
     m = mensaje or ""
-    if copiloto:
-        return "high" if len(m) > 400 or archivos_ctx > 6 or re.search(r"todo el proyecto|refactor|migra|arquitect", m, re.I) else "medium"
-    if adjuntos or len(m) > 600 or _PIENSA.search(m):
-        return "medium"
-    if len(m) < 80 and "\n" not in m:
-        return "minimal"
-    return "low"
+    if copiloto:   # piensa lo justo: más solo en cambios grandes de verdad
+        return "medium" if len(m) > 500 or re.search(r"todo el proyecto|refactor|migra|arquitect", m, re.I) else "low"
+    if adjuntos or len(m) > 1200 or _PIENSA.search(m):
+        return "low"
+    return "minimal"
+
+
+def es_facil(mensaje, adjuntos=0, copiloto=False):
+    """Pregunta corta y conceptual: la responde el modelo rápido (segundos en vez de decenas de segundos)."""
+    m = (mensaje or "").strip()
+    return (not copiloto and not adjuntos and len(m) <= 220 and "\n" not in m and "```" not in m
+            and not _PIENSA.search(m) and (bool(_FACIL.search(m)) or len(m) <= 60))
 
 
 COMPLETAR = """Eres un motor de autocompletado de código como GitHub Copilot, dentro del editor de CódigoCamp.
@@ -880,13 +970,16 @@ COMMIT = """Escribe UN mensaje de commit de git en español para estos cambios: 
 imperativo («Agrega…», «Corrige…»), y si hace falta una línea en blanco y 1 a 3 viñetas cortas con «- ». Solo el mensaje."""
 
 
-def _texto_gemini(prompt, sistema, tokens=1500, temperatura=0.2, timeout=40):
+def _texto_gemini(prompt, sistema, tokens=1500, temperatura=0.2, timeout=40, rapido=False, pensar="low"):
+    """Texto de la IA para tareas internas. rapido=True usa el modelo rápido sin pensar (respuestas en 1-3 s)."""
     api_key = current_app.config["GEMINI_API_KEY"]
     if not api_key:
         raise ValueError("La IA no está configurada en este servidor (falta GEMINI_API_KEY en backend/.env).")
+    modelo = (current_app.config.get("GEMINI_MODEL_RAPIDO") if rapido else None) or current_app.config["GEMINI_MODEL"]
     payload = json.dumps({"systemInstruction": {"parts": [{"text": sistema}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                          "generationConfig": {"temperature": temperatura, "maxOutputTokens": tokens}}).encode()
-    result, _ = generar(payload, api_key, current_app.config["GEMINI_MODEL"], timeout=timeout, esperar_max=8)
+                          "generationConfig": {"temperature": temperatura, "maxOutputTokens": tokens,
+                                               "thinkingConfig": {"thinkingLevel": "minimal" if rapido else pensar}}}).encode()
+    result, _ = generar(payload, api_key, modelo, timeout=timeout, esperar_max=0 if rapido else 8)
     return "".join(p.get("text", "") for p in result["candidates"][0].get("content", {}).get("parts", []) if not p.get("thought"))
 
 
@@ -998,8 +1091,8 @@ def codi_pensar():
     api_key = current_app.config.get("GEMINI_API_KEY")
     usuario = current_user if current_user.is_authenticated else None
     quien = f"u{usuario.id}" if usuario else f"ip{client_ip()}"
-    if not api_key:
-        return api_error("Codi está pensando en silencio.", 503)
+    if not api_key:   # sin IA: respuesta normal (sin error en la consola) y el navegador usa sus frases de siempre
+        return jsonify(frase=None, sin_ia=True)
     if too_many(f"codi:{quien}", 20 if usuario else 6, 60):
         return api_error("Codi necesita un respiro.", 429)
     motivo = str(data.get("motivo") or "toque")

@@ -196,6 +196,11 @@ def leer_proyecto(workspace):
 def _escribir_proyecto(usuario_id, proyecto):
     ruta = _archivo_proyecto(usuario_id)
     ruta.parent.mkdir(parents=True, exist_ok=True)
+    try:   # historial de versiones: copia del anterior cada 10 minutos como mucho
+        from servicios.versiones import guardar as guardar_version
+        guardar_version(ruta)
+    except OSError:
+        current_app.logger.warning("No se pudo guardar la versión anterior del proyecto de %s", usuario_id)
     temporal = ruta.with_name(f".proyecto-{secrets.token_hex(6)}.json")
     with open(temporal, "w", encoding="utf-8") as f:
         json.dump(proyecto, f, ensure_ascii=False, separators=(",", ":"))
@@ -241,7 +246,11 @@ def _revisar_archivos_editor(project):
     from servicios.antivirus import revisar_texto
     from servicios.moderacion import registrar
     bloqueados = []
+    import hashlib
+    from servicios import cuarentena
     for ruta, texto in list(project["files"].items()):
+        if isinstance(texto, str) and cuarentena.permitido(current_user.id, hashlib.sha256(texto.encode("utf-8")).hexdigest()):
+            continue   # el administrador lo revisó y lo restauró: no se vuelve a bloquear
         try:
             h = revisar_texto(ruta, texto)
         except Exception:  # noqa: BLE001 - el antivirus nunca debe impedir guardar el resto
@@ -256,12 +265,17 @@ def _revisar_archivos_editor(project):
                 git[k] = [x for x in git[k] if x != ruta]
         if isinstance(git.get("committed"), dict):
             git["committed"].pop(ruta, None)
-        bloqueados.append({"ruta": ruta, "motivo": h["motivo"]})
         ya = Incidente.query.filter(Incidente.usuario_id == current_user.id, Incidente.evidencia == str(h["evidencia"])[:400],
                                     Incidente.creado_en >= utcnow() - timedelta(hours=24)).first()
         if not ya:
-            registrar(current_user, "archivo", h["motivo"], evidencia=h["evidencia"], origen="Trabajo (editor)",
-                      gravedad=h["gravedad"], explicacion=h["explicacion"])
+            # No se pierde: queda en cuarentena hasta que el administrador lo revise («Ignorar» lo devuelve).
+            try:
+                token = cuarentena.guardar(current_user.id, texto, nombre=ruta, origen="editor", tipo="text/plain")
+            except OSError:
+                token = None
+            ya = registrar(current_user, "archivo", h["motivo"], evidencia=h["evidencia"], origen="Trabajo (editor)",
+                           gravedad=h["gravedad"], explicacion=h["explicacion"], cuarentena=token, archivo_nombre=ruta)
+        bloqueados.append({"ruta": ruta, "motivo": h["motivo"], "incidente": ya.id if ya is not None else None})
     return bloqueados
 
 
@@ -276,6 +290,16 @@ def guardar_proyecto():
         return api_error("El proyecto no es válido o supera el límite de almacenamiento.")
 
     bloqueados = _revisar_archivos_editor(project)
+    # Espacio «de todo»: si el proyecto crece y la cuenta ya no tiene espacio, no se guarda lo nuevo (nada se borra)
+    from rutas.archivos import _cuota, _uso, mensaje_sin_espacio, olvidar_uso
+    ruta_p = _archivo_proyecto(current_user.id)
+    antes = ruta_p.stat().st_size if ruta_p.exists() else 0
+    nuevo = len(json.dumps(project, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    if nuevo > antes:
+        uso = _uso(current_user.id)
+        if uso - antes + nuevo > _cuota(current_user.id):
+            return api_error(mensaje_sin_espacio(uso, nuevo - antes, current_user.id), 413)
+    olvidar_uso(current_user.id)
     workspace = UserWorkspace.query.filter_by(usuario_id=current_user.id).first()
     if workspace is None:
         workspace = UserWorkspace(usuario_id=current_user.id)
@@ -314,3 +338,34 @@ def cliente_http():
         return api_error(str(e), 422)
     return jsonify(status=r["status"], razon=r["razon"], cabeceras=r["cabeceras"], cuerpo_b64=base64.b64encode(r["cuerpo"]).decode(),
                    truncado=r["truncado"], ms=r["ms"], url=r["url"])
+
+
+# ------------------------------------------------------------------------------------ historial de versiones ----
+@bp.get("/api/trabajo/versiones")
+@login_required
+def versiones():
+    from servicios.versiones import listar
+    return jsonify(versiones=listar(_archivo_proyecto(current_user.id)))
+
+
+@bp.get("/api/trabajo/versiones/<ident>")
+@login_required
+def version(ident):
+    from servicios.versiones import leer
+    d = leer(_archivo_proyecto(current_user.id), ident)
+    if d is None:
+        return api_error("Esa versión ya no existe.", 404)
+    return jsonify(files=d.get("files") or {}, folders=d.get("folders") or [])
+
+
+@bp.post("/api/trabajo/versiones")
+@login_required
+def guardar_punto():
+    """Guarda a mano un punto del proyecto (como está ahora en el servidor), con un nombre opcional."""
+    from servicios.versiones import guardar
+    data = request.get_json(silent=True) or {}
+    motivo = "restaurar" if data.get("motivo") == "restaurar" else "manual"
+    ident = guardar(_archivo_proyecto(current_user.id), motivo, str(data.get("nombre") or "")[:60], forzar=True)
+    if not ident:
+        return api_error("Todavía no hay proyecto guardado en tu cuenta.")
+    return jsonify(id=ident), 201

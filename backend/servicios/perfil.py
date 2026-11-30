@@ -51,7 +51,16 @@ def _marca_admin(user):
 def _extras(usuario_id):
     from rutas.cosmeticos import equipados_de, foto_url
     from servicios.terminos import acepto_actual
-    return {"foto": foto_url(usuario_id), "cosmeticos": equipados_de(usuario_id), "terminos": acepto_actual(usuario_id)}
+    from servicios.premium import estado
+    cosmeticos = equipados_de(usuario_id)
+    try:   # tu propio fondo de pantalla (Premium) va por delante del fondo de la Tienda
+        from rutas.premium import fondo_para_cosmeticos
+        propio = fondo_para_cosmeticos(usuario_id)
+        if propio:
+            cosmeticos = {**cosmeticos, "fondo": propio}
+    except Exception:   # noqa: BLE001 — el fondo nunca debe romper el inicio de sesión
+        pass
+    return {"foto": foto_url(usuario_id), "cosmeticos": cosmeticos, "terminos": acepto_actual(usuario_id), "premium": estado(usuario_id)}
 
 
 def _user(user):
@@ -59,6 +68,11 @@ def _user(user):
     data = serialize_user(user, profile)
     db.session.commit()
     return data
+
+
+def _infinitas(profile):
+    from servicios.premium import vidas_infinitas
+    return vidas_infinitas(profile.usuario_id)
 
 
 def progress(user):
@@ -76,6 +90,7 @@ def progress(user):
             "segundos_vida": seconds_to_next_life(profile), "salvarrachas": profile.salvarrachas,
             "dias_para_salvarrachas": 10 - (profile.racha_actual % 10),
             "racha_actual": profile.racha_actual, "racha_maxima": profile.racha_maxima,
+            "vidas_infinitas": _infinitas(profile),
             "meta_minutos": profile.meta_minutos,
         },
         "curso_actual": {"slug": profile.curso_actual.slug, "nombre": profile.curso_actual.nombre} if profile.curso_actual else None,
@@ -108,6 +123,9 @@ def seconds_to_next_life(profile):
 
 
 def lose_life(profile):
+    from servicios.premium import vidas_infinitas
+    if vidas_infinitas(profile.usuario_id):
+        return    # Premium: vidas infinitas
     if profile.vidas >= MAX_VIDAS_REGEN:
         profile.vidas_actualizadas = utcnow()
     profile.vidas = max(0, profile.vidas - 1)
@@ -207,11 +225,19 @@ def encargos_del_dia(usuario_id, fecha):
     uno de retos y el resto variados (Aprende, Chats, IA, Trabajo, combos)."""
     import random
     r = random.Random(f"cc-encargos-{usuario_id}-{fecha.isoformat()}")
+    lista = ENCARGOS
+    try:   # sin amigos, no salen encargos de Chats (se pueden superar todos estudiando solo)
+        from models import Friendship
+        tiene = Friendship.query.filter(Friendship.estado == "aceptada", (Friendship.de_usuario_id == usuario_id) | (Friendship.a_usuario_id == usuario_id)).first()
+    except Exception:  # noqa: BLE001
+        tiene = True
+    if not tiene:
+        lista = [e for e in ENCARGOS if e["campo"] != "mensajes"]
     por_campo = {}
-    for e in ENCARGOS:
+    for e in lista:
         por_campo.setdefault(e["campo"], []).append(e)
     elegidos = [r.choice(por_campo["xp"]), r.choice(por_campo["niveles"] + por_campo["perfectos"])]
-    resto = [e for e in ENCARGOS if e not in elegidos]
+    resto = [e for e in lista if e not in elegidos]
     r.shuffle(resto)
     campos = {e["campo"] for e in elegidos}
     for e in resto:                       # primero de campos que aún no salieron, para que sean variados
@@ -282,6 +308,10 @@ def cofre_de(premio):
 
 
 def award_xp(profile, amount, levels=0, perfect=False):
+    from servicios.zona import ahora_de
+    antes = profile.ultima_actividad
+    ahora = ahora_de(profile)
+    dias_fuera = (ahora.date() - antes).days if antes else None
     logros_racha = update_streak(profile)
     profile.xp += amount
     profile.xp_total += amount
@@ -292,7 +322,15 @@ def award_xp(profile, amount, levels=0, perfect=False):
     activity.niveles += levels
     activity.perfectos += int(perfect)
     db.session.flush()
-    return logros_racha + review_challenges(profile, activity)
+    nuevos = logros_racha + review_challenges(profile, activity)
+    try:   # liga, eventos y logros: nunca deben impedir guardar el progreso
+        from servicios.enganche import al_ganar_xp
+        with db.session.begin_nested():
+            nuevos += al_ganar_xp(profile, amount, ahora, dias_fuera)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("enganche falló")
+    return nuevos
 
 
 def actividad_de_hoy(profile):

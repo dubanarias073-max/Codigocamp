@@ -1,260 +1,251 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Racha de CódigoCamp: una ventana de terminal. El borde cambia de color según tu día (cian, ámbar, rojo, lima),
+     la semana es un «commit graph» como el de GitHub y Codi escribe en la terminal cuando lo tocas. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/raiz"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/fondo_widget"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/term_cian"
+    android:orientation="vertical">
 
+    <!-- Barra de la ventana -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/cabecera_term"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="●"
+            android:textColor="#FFFF5F57"
+            android:textSize="10sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:text="●"
+            android:textColor="#FFFEBC2E"
+            android:textSize="10sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:text="●"
+            android:textColor="#FF28C840"
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/titulo"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="monospace"
             android:maxLines="1"
-            android:text="CódigoCamp"
+            android:text="~/codigocamp/racha"
             android:textColor="#FF8B95B8"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/vidas"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="monospace"
             android:maxLines="1"
-            android:text=""
+            android:text="❤ 5  💎 0"
             android:textColor="#FFE5EAFF"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/codi"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:contentDescription="Codi"
-            android:scaleType="fitCenter"
-            android:src="@drawable/codi_feliz" />
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:orientation="vertical">
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/racha"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="—"
-                android:textColor="#FFFF9F1C"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/rachaTxt"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="días de racha"
-                android:textColor="#FF8B95B8"
-                android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/prompt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="$ racha --hoy"
+                    android:textColor="#FF22D3EE"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/fuego"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:includeFontPadding="false"
+                        android:text="🔥"
+                        android:textSize="34sp" />
+
+                    <TextView
+                        android:id="@+id/racha"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:text="0"
+                        android:textColor="#FFB6F23C"
+                        android:textSize="38sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/unidad"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginBottom="5dp"
+                        android:fontFamily="monospace"
+                        android:text="días"
+                        android:textColor="#FFE5EAFF"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Codi en su aro: tócalo y escribe en la terminal -->
+            <ImageView
+                android:id="@+id/codi"
+                android:layout_width="62dp"
+                android:layout_height="62dp"
+                android:background="@drawable/codi_aro"
+                android:contentDescription="Codi"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/codi_saludo" />
         </LinearLayout>
+
+        <!-- Commit graph de los últimos días (hoy al final) -->
+        <LinearLayout
+            android:id="@+id/semana"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <LinearLayout android:id="@+id/c0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i0" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="L" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i1" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="M" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i2" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="M" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i3" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="J" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i4" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="V" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i5" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="S" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/c6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center_horizontal" android:orientation="vertical">
+                <TextView android:id="@+id/i6" android:layout_width="34dp" android:layout_height="30dp"
+                    android:gravity="center" android:includeFontPadding="false" android:text="🔥"
+                    android:textColor="#FF6B7499" android:textSize="22sp" />
+                <TextView android:id="@+id/l6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+                    android:fontFamily="monospace" android:text="D" android:textColor="#FF6B7499" android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/barra"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="8dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/barra_term" />
 
         <TextView
-            android:id="@+id/meta"
-            android:layout_width="0dp"
+            android:id="@+id/mensaje"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="end"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="▸ haz tu commit de hoy"
+            android:textColor="#FFFFB020"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/globo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
             android:maxLines="2"
             android:text=""
-            android:textColor="#FFE5EAFF"
-            android:textSize="12sp" />
+            android:textColor="#FF7DF9FF"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
     </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l0"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="L"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i0"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="M"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="X"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l3"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="J"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i3"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l4"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="V"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i4"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l5"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="S"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i5"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/l6"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="D"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/i6"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="○"
-                android:textColor="#FFE5EAFF"
-                android:textSize="14sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/estado"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:text="Abre CódigoCamp e inicia sesión"
-        android:textColor="#FFCAFF4E"
-        android:textSize="11sp"
-        android:textStyle="bold" />
 </LinearLayout>

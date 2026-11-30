@@ -29,6 +29,16 @@ def _sin_tildes(texto):
 
 bp = Blueprint("contenido_admin", __name__)
 
+# Los cursos, retos y lecciones de Aprende ya no se crean ni se ven desde el panel: los manda el código
+# (backend/retos/*.py y `flask sync-retos`), revisados por lenguaje. Estas rutas quedan cerradas.
+_CONTENIDO_CERRADO = re.compile(r"^/api/admin/(cursos|estructura|niveles|retos|aprende)(/|$)")
+
+
+@bp.before_app_request
+def _contenido_cerrado():
+    if _CONTENIDO_CERRADO.match(request.path):
+        return api_error("No encontrado.", 404)
+
 MOTORES = ("web", "js", "py", "sql", "ts", "srv", "ver", "react")
 TIPOS_CURSO = ("lenguaje", "web", "bd")
 TIPOS_NIVEL = ("leccion", "practica", "cofre", "trofeo")

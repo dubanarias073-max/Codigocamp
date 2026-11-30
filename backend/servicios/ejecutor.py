@@ -62,8 +62,14 @@ def _limites(compilar=False):
 CACHE = os.path.join(tempfile.gettempdir(), "codigocamp_cache")   # caché de Go y Cargo entre ejecuciones
 
 
+_hilo = threading.local()   # modo interactivo de la ejecución en curso (uid de la persona)
+INTERACTIVO = "\x00cc-sesion-interactiva\x00"
+
+
 def _correr(cmd, cwd, tiempo=TIEMPO, entrada=None, compilar=None):
-    """Ejecuta un comando y devuelve (código_salida, texto_salida)."""
+    """Ejecuta un comando y devuelve (código_salida, texto_salida).
+    En modo interactivo, el paso que EJECUTA el programa (el que recibe `entrada`) no espera: queda corriendo en una
+    sesión y devuelve (0, INTERACTIVO); la terminal le irá mandando lo que escribas."""
     env = {k: v for k, v in os.environ.items()
            if not k.upper().endswith(("KEY", "SECRET", "PASSWORD", "TOKEN"))
            and k.upper() not in {"DATABASE_URL"}}
@@ -75,6 +81,15 @@ def _correr(cmd, cwd, tiempo=TIEMPO, entrada=None, compilar=None):
     if compilar is None:
         compilar = tiempo > TIEMPO
     datos = entrada.encode("utf-8") if isinstance(entrada, str) else (entrada or b"")
+    uid = getattr(_hilo, "uid", None)
+    if uid is not None and entrada is not None:
+        from servicios import sesiones_ejecucion
+        env.update({"PYTHONUNBUFFERED": "1", "NODE_DISABLE_COLORS": "1"})
+        try:
+            _hilo.sesion = sesiones_ejecucion.iniciar(uid, cmd, cwd, env, preexec=_limites(compilar), carpeta=getattr(_hilo, "carpeta", None))
+        except OSError as x:
+            return 127, f"No se pudo iniciar el programa: {x}"
+        return 0, INTERACTIVO
     try:
         r = subprocess.run(cmd, cwd=cwd, input=datos, capture_output=True, timeout=tiempo,
                            env=env, preexec_fn=_limites(compilar))
@@ -244,7 +259,13 @@ def _nativo(compilador, ext, extra=()):
         if not cc:
             return None, compilador[0]
         open(os.path.join(d, "main" + ext), "w", encoding="utf-8").write(codigo)
-        rc, o = _correr([cc, "main" + ext, "-o", "main" + EXE, *extra], d, TIEMPO_LENTO)
+        sin_bufer = []
+        if getattr(_hilo, "uid", None) is not None and ext in (".c", ".cpp") and os.path.splitext(os.path.basename(cc))[0].lower() != "cl":
+            # printf("Edad: ") sin salto de línea debe verse ANTES de que el programa lea: salida sin búfer.
+            open(os.path.join(d, "cc_sin_bufer.h"), "w", encoding="utf-8").write(
+                "#include <stdio.h>\nstatic void __attribute__((constructor)) cc_sin_bufer(void) { setvbuf(stdout, NULL, _IONBF, 0); }\n")
+            sin_bufer = ["-include", "cc_sin_bufer.h"]
+        rc, o = _correr([cc, *sin_bufer, "main" + ext, "-o", "main" + EXE, *extra], d, TIEMPO_LENTO)
         if rc:
             return (rc, o), None
         return _correr([os.path.join(d, "main" + EXE)], d, entrada=entrada), None
@@ -640,8 +661,10 @@ def preparar(lenguaje, codigo, archivos=None):
     return codigo
 
 
-def ejecutar(lenguaje, codigo, entrada="", archivos=None):
+def ejecutar(lenguaje, codigo, entrada="", archivos=None, interactivo_uid=None):
     """Devuelve {'salida': texto, 'error': bool, 'donde': 'local'|'piston'|'en_linea'}.
+    Con interactivo_uid: si el lenguaje está instalado aquí, devuelve {'sesion': id, 'salida': lo de la compilación}
+    (el programa queda corriendo); si no, {'interactivo': False} sin ejecutar nada (la terminal pide los datos antes).
     Lanza ValueError si la petición es inválida."""
     if lenguaje not in LENGUAJES:
         raise ValueError("Ese lenguaje no se ejecuta en el servidor.")
@@ -658,8 +681,17 @@ def ejecutar(lenguaje, codigo, entrada="", archivos=None):
 
     d = tempfile.mkdtemp(prefix="cc_run_")
     donde = "local"
+    _hilo.uid, _hilo.carpeta, _hilo.sesion = interactivo_uid, d, None
     try:
         res, falta = LENGUAJES[lenguaje]["f"](codigo, d, entrada)
+        _hilo.uid = None
+        if interactivo_uid is not None:
+            if _hilo.sesion:
+                sid, _hilo.sesion = _hilo.sesion, None
+                d = None   # la carpeta la borra la sesión cuando el programa termina
+                return {"sesion": sid, "donde": "local", "salida": ""}
+            if res is None:
+                return {"interactivo": False}
         if res is None:
             res, donde = _piston(lenguaje, codigo, entrada), "piston"
         if res is None:
@@ -686,4 +718,6 @@ def ejecutar(lenguaje, codigo, entrada="", archivos=None):
             texto = texto[:MAX_SALIDA] + "\n… (salida recortada)"
         return {"salida": texto, "error": rc != 0, "donde": donde}
     finally:
-        shutil.rmtree(d, ignore_errors=True)
+        _hilo.uid = None
+        if d:
+            shutil.rmtree(d, ignore_errors=True)

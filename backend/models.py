@@ -111,6 +111,12 @@ class Profile(db.Model):
     curso_actual_id = db.Column(db.Integer, db.ForeignKey("cursos.id", ondelete="SET NULL", onupdate="CASCADE", name="fk_perfiles_curso_actual"), nullable=True)
     meta_minutos = db.Column(db.SmallInteger, nullable=False, default=10)
     zona_horaria = db.Column(db.String(64), nullable=True)  # la detecta el dispositivo (p. ej. America/Bogota)
+    hora_habitual = db.Column(db.SmallInteger, nullable=True)  # hora local a la que suele practicar (para avisos)
+    ruta_carrera = db.Column(db.String(20), nullable=True)     # «quiero ser…» (web, datos, backend…)
+    premium_hasta = db.Column(db.DateTime(timezone=True), nullable=True)
+    fondo = db.Column(db.String(40), nullable=True)      # fondo de pantalla propio (Premium): nombre del archivo guardado   # Premium pagado hasta esta fecha
+    ia_ventana = db.Column(db.DateTime(timezone=True), nullable=True)      # cupo gratis de Codi: cuándo empezó la tanda
+    ia_usados = db.Column(db.SmallInteger, nullable=True)                  # preguntas usadas en esa tanda
     onboarding_completo = db.Column(db.Boolean, nullable=False, default=False)
     tema = db.Column(db.Enum("auto", "claro", "oscuro", name="tema"), nullable=False, default="auto")
     idioma = db.Column(db.String(2), nullable=False, default="es", server_default="es")   # la app es solo en español (columna conservada por compatibilidad)
@@ -581,6 +587,38 @@ class Incidente(db.Model):
     correo_detalle = db.Column(db.String(300), nullable=False, default="")
     creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
     revisado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Cuarentena: el archivo detectado no se borra; queda guardado aparte (sin acceso para la persona) hasta que el
+    # administrador decida. «Ignorar» lo devuelve al proyecto. Ver servicios/cuarentena.py
+    cuarentena = db.Column(db.String(64), nullable=True)
+    archivo_nombre = db.Column(db.String(300), nullable=True)
+    restaurado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class MensajeIncidente(db.Model):
+    """Conversación de un aviso del escudo: la persona explica (desde la ventana del detector, su página de avisos o
+    respondiendo el correo) y el administrador le contesta desde el panel."""
+    __tablename__ = "incidentes_mensajes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    incidente_id = db.Column(db.Integer, db.ForeignKey("incidentes.id", ondelete="CASCADE", name="fk_incmsg_incidente"), nullable=False, index=True)
+    autor = db.Column(db.String(8), nullable=False)          # usuario | admin
+    via = db.Column(db.String(8), nullable=False, default="web")   # web | correo
+    texto = db.Column(db.Text, nullable=False)
+    adjuntos = db.Column(db.Text, nullable=True)   # JSON: [{"id", "nombre", "tipo", "bytes"}] imágenes o videos de apoyo
+    leido = db.Column(db.Boolean, nullable=False, default=False)   # leído por el otro lado
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+
+
+class ArchivoPermitido(db.Model):
+    """Archivo (por su huella SHA-256) que el administrador revisó y restauró: el antivirus ya no lo vuelve a bloquear
+    para esa persona."""
+    __tablename__ = "archivos_permitidos"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "sha256", name="uq_archivos_permitidos"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_permitidos_usuario"), nullable=False, index=True)
+    sha256 = db.Column(db.String(64), nullable=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 class Bloqueo(db.Model):
@@ -603,6 +641,9 @@ class MedallaEspecial(db.Model):
     color = db.Column(db.String(7), nullable=False, default="#c4ff3d")
     diseno = db.Column(TextoJSON, nullable=True)   # forma, metal, centro (emoji o imagen/GIF), cinta, letrero, animación
     activa = db.Column(db.Boolean, nullable=False, default=True)
+    # Medalla DEL MES creada por el administrador: «AAAA-MM» reemplaza el diseño y las experiencias de ese mes
+    mes = db.Column(db.String(7), nullable=True, index=True)
+    experiencias = db.Column(TextoJSON, nullable=True)   # [{medida, meta, diamante}]
     creada_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
@@ -692,3 +733,423 @@ class LeccionAprende(db.Model):
     oculta = db.Column(db.Boolean, nullable=False, default=False)
     datos = db.Column(TextoJSON, nullable=False, default=dict)   # t, m, x, u, p, c, h, r, e, q, a, f (como lecciones/*.js)
     actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+# ================================================================== Tanda de enganche ==================================
+class RepasoReto(db.Model):
+    """Repaso inteligente (repetición espaciada): cada reto que fallaste vuelve a salir; si lo aciertas, vuelve más
+    tarde (1, 3, 7, 14 y 30 días). Tras acertarlo en la caja 5 queda dominado y se borra."""
+    __tablename__ = "repaso_retos"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "reto_id", name="uq_repaso_reto"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_repaso_usuario"), nullable=False, index=True)
+    reto_id = db.Column(db.Integer, db.ForeignKey("retos.id", ondelete="CASCADE", name="fk_repaso_reto"), nullable=False)
+    caja = db.Column(db.SmallInteger, nullable=False, default=0)
+    proxima = db.Column(db.Date, nullable=False, index=True)
+    fallos = db.Column(db.SmallInteger, nullable=False, default=0)
+    aciertos = db.Column(db.SmallInteger, nullable=False, default=0)
+    actualizado = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class LigaMiembro(db.Model):
+    """Una persona en un grupo de liga durante una semana (lunes a domingo): compite por XP con hasta 30 personas."""
+    __tablename__ = "liga_miembros"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "semana", name="uq_liga_semana"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_liga_usuario"), nullable=False, index=True)
+    semana = db.Column(db.Date, nullable=False, index=True)          # lunes de esa semana
+    division = db.Column(db.SmallInteger, nullable=False, default=0)
+    grupo = db.Column(db.Integer, nullable=False, index=True)
+    xp = db.Column(db.Integer, nullable=False, default=0)
+    puesto = db.Column(db.SmallInteger, nullable=True)                # al cerrar la semana
+    resultado = db.Column(db.String(10), nullable=True)               # subio | bajo | igual
+    visto = db.Column(db.Boolean, nullable=False, default=False)      # ya vio el resultado
+
+
+class LogroObtenido(db.Model):
+    """Logros (muchos secretos hasta que los consigues)."""
+    __tablename__ = "logros_obtenidos"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "clave", name="uq_logro"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_logro_usuario"), nullable=False, index=True)
+    clave = db.Column(db.String(40), nullable=False)
+    visto = db.Column(db.Boolean, nullable=False, default=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class EventoProgreso(db.Model):
+    """XP ganado durante un evento de temporada y si ya recibió su premio exclusivo."""
+    __tablename__ = "eventos_progreso"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "evento", name="uq_evento_usuario"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_evento_usuario"), nullable=False, index=True)
+    evento = db.Column(db.String(40), nullable=False)
+    xp = db.Column(db.Integer, nullable=False, default=0)
+    premio = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class SuscripcionPush(db.Model):
+    """Dónde mandarle notificaciones a una persona (un navegador o celular)."""
+    __tablename__ = "suscripciones_push"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_push_usuario"), nullable=False, index=True)
+    huella = db.Column(db.String(64), nullable=False, unique=True)   # sha256 del endpoint
+    endpoint = db.Column(db.Text, nullable=False)
+    p256dh = db.Column(db.String(200), nullable=False)
+    auth = db.Column(db.String(80), nullable=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class AvisoEnviado(db.Model):
+    """Notificaciones ya enviadas (una de cada tipo por día)."""
+    __tablename__ = "avisos_enviados"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "tipo", "fecha", name="uq_aviso_dia"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_aviso_usuario"), nullable=False, index=True)
+    tipo = db.Column(db.String(20), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+
+
+# ======================================================================= Tanda 2: duelos, retos y comunidad ==========
+class Duelo(db.Model):
+    """Duelo entre amigos (2 a 8 personas): las mismas preguntas para todos, con la dificultad que elige quien lo organiza.
+    Gana quien acierta más (si empatan, el más rápido). `rival_id` es el primer invitado (se conserva por compatibilidad)."""
+    __tablename__ = "duelos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    retador_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_duelo_retador"), nullable=False, index=True)
+    rival_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_duelo_rival"), nullable=False, index=True)
+    curso_id = db.Column(db.Integer, db.ForeignKey("cursos.id", ondelete="SET NULL", name="fk_duelo_curso"), nullable=True)
+    retos = db.Column(TextoJSON, nullable=False, default=list)
+    estado = db.Column(db.String(12), nullable=False, default="pendiente")   # pendiente | jugando | terminado | rechazado
+    ganador_id = db.Column(db.Integer, nullable=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    vence_en = db.Column(db.DateTime(timezone=True), nullable=False)
+    terminado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    dificultad = db.Column(db.String(12), nullable=True)       # facil | media | dificil | progresiva (la elige quien organiza)
+
+
+class DueloJugada(db.Model):
+    __tablename__ = "duelo_jugadas"
+    __table_args__ = (db.UniqueConstraint("duelo_id", "usuario_id", name="uq_duelo_jugada"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    duelo_id = db.Column(db.Integer, db.ForeignKey("duelos.id", ondelete="CASCADE", name="fk_jugada_duelo"), nullable=False, index=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_jugada_usuario"), nullable=False)
+    respuestas = db.Column(TextoJSON, nullable=False, default=list)    # [true/false] en orden
+    aciertos = db.Column(db.SmallInteger, nullable=False, default=0)
+    empezado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    terminado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    ms = db.Column(db.Integer, nullable=True)                              # cuánto tardó en total
+    rechazado = db.Column(db.Boolean, nullable=True, default=False)       # no quiso jugar
+    puesto = db.Column(db.SmallInteger, nullable=True)                     # al terminar el duelo
+
+
+class RetoAmigo(db.Model):
+    """«Te reto a ganar 300 XP antes del domingo»: meta compartida entre dos amigos, con premio para quien la cumpla."""
+    __tablename__ = "retos_amigos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    creador_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_retoamigo_creador"), nullable=False, index=True)
+    amigo_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_retoamigo_amigo"), nullable=False, index=True)
+    tipo = db.Column(db.String(12), nullable=False)        # xp | niveles | dias
+    meta = db.Column(db.Integer, nullable=False)
+    desde = db.Column(db.Date, nullable=False)
+    hasta = db.Column(db.Date, nullable=False)
+    estado = db.Column(db.String(12), nullable=False, default="pendiente")   # pendiente | aceptado | rechazado
+    premio_creador = db.Column(db.Boolean, nullable=False, default=False)
+    premio_amigo = db.Column(db.Boolean, nullable=False, default=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ProyectoPublicado(db.Model):
+    """Proyecto de Trabajo publicado en la Comunidad: una copia fija de sus archivos que otros ven, prueban y copian."""
+    __tablename__ = "proyectos_publicados"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_publicado_usuario"), nullable=False, index=True)
+    titulo = db.Column(db.String(80), nullable=False)
+    descripcion = db.Column(db.String(500), nullable=False, default="")
+    lenguaje = db.Column(db.String(30), nullable=False, default="")
+    archivos = db.Column(TextoJSON, nullable=False, default=dict)
+    web = db.Column(db.Boolean, nullable=False, default=False)          # tiene página para ver en vivo
+    me_gusta = db.Column(db.Integer, nullable=False, default=0)
+    copias = db.Column(db.Integer, nullable=False, default=0)
+    vistas = db.Column(db.Integer, nullable=False, default=0)
+    reportes = db.Column(db.Integer, nullable=False, default=0)
+    oculto = db.Column(db.Boolean, nullable=False, default=False)       # por reportes o por el administrador
+    motivo_oculto = db.Column(db.String(300), nullable=True)            # lo que ve el autor
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class MeGusta(db.Model):
+    __tablename__ = "me_gusta"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "proyecto_id", name="uq_me_gusta"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_megusta_usuario"), nullable=False)
+    proyecto_id = db.Column(db.Integer, db.ForeignKey("proyectos_publicados.id", ondelete="CASCADE", name="fk_megusta_proyecto"), nullable=False, index=True)
+
+
+class ReporteProyecto(db.Model):
+    __tablename__ = "reportes_proyecto"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "proyecto_id", name="uq_reporte_proyecto"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_reporte_usuario"), nullable=False)
+    proyecto_id = db.Column(db.Integer, db.ForeignKey("proyectos_publicados.id", ondelete="CASCADE", name="fk_reporte_proyecto"), nullable=False, index=True)
+    motivo = db.Column(db.String(200), nullable=False, default="")
+    categoria = db.Column(db.String(20), nullable=True)                 # sexual, odio, acoso, spam, copia, virus, datos, otro
+    revisado = db.Column(db.Boolean, nullable=True)                     # el administrador ya decidió
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+# ============================================== Tanda 3: retos de código, proyectos guiados, certificados ============
+class KataResuelta(db.Model):
+    """Reto de código (kata) resuelto: la primera vez por lenguaje da premio."""
+    __tablename__ = "katas_resueltas"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "clave", "lenguaje", name="uq_kata_resuelta"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_kata_usuario"), nullable=False, index=True)
+    clave = db.Column(db.String(40), nullable=False)
+    lenguaje = db.Column(db.String(12), nullable=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ProyectoGuiado(db.Model):
+    """Avance en un proyecto guiado: el código que lleva y en qué paso va."""
+    __tablename__ = "proyectos_guiados"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "proyecto", name="uq_proyecto_guiado"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_guiado_usuario"), nullable=False, index=True)
+    proyecto = db.Column(db.String(40), nullable=False)
+    codigo = db.Column(db.Text, nullable=False, default="")
+    paso = db.Column(db.SmallInteger, nullable=False, default=0)        # pasos ya superados
+    terminado = db.Column(db.Boolean, nullable=False, default=False)
+    actualizado = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Certificado(db.Model):
+    """Certificado de una etapa o de un curso completo, con código para verificarlo en /certificado/<codigo>."""
+    __tablename__ = "certificados"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "curso_id", "etapa_id", name="uq_certificado"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    codigo = db.Column(db.String(16), nullable=False, unique=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_cert_usuario"), nullable=False, index=True)
+    curso_id = db.Column(db.Integer, db.ForeignKey("cursos.id", ondelete="CASCADE", name="fk_cert_curso"), nullable=False)
+    etapa_id = db.Column(db.Integer, db.ForeignKey("etapas.id", ondelete="CASCADE", name="fk_cert_etapa"), nullable=True)
+    titulo = db.Column(db.String(200), nullable=False)
+    nombre = db.Column(db.String(120), nullable=False)        # el nombre de la persona cuando se emitió
+    emitido_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+# ============================================== Equipos: repositorios Git compartidos (como GitHub) ==================
+class Equipo(db.Model):
+    """Grupo de personas que programan juntas: repositorios, tareas, solicitudes de cambio y actividad."""
+    __tablename__ = "equipos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    nombre = db.Column(db.String(60), nullable=False)
+    descripcion = db.Column(db.String(300), nullable=False, default="")
+    emoji = db.Column(db.String(8), nullable=False, default="🚀")
+    dueno_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_equipo_dueno"), nullable=False, index=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class EquipoMiembro(db.Model):
+    __tablename__ = "equipo_miembros"
+    __table_args__ = (db.UniqueConstraint("equipo_id", "usuario_id", name="uq_equipo_miembro"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="CASCADE", name="fk_miembro_equipo"), nullable=False, index=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_miembro_usuario"), nullable=False, index=True)
+    rol = db.Column(db.String(8), nullable=False, default="editor")          # dueno | editor | lector
+    estado = db.Column(db.String(9), nullable=False, default="invitado")     # invitado | activo
+    invitado_por = db.Column(db.Integer, nullable=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RepoEquipo(db.Model):
+    """Repositorio Git alojado en CódigoCamp (carpeta almacen_archivos/_equipos/<equipo>/<id>.git)."""
+    __tablename__ = "repos_equipo"
+    __table_args__ = (db.UniqueConstraint("equipo_id", "nombre", name="uq_repo_equipo"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="CASCADE", name="fk_repo_equipo"), nullable=False, index=True)
+    nombre = db.Column(db.String(60), nullable=False)
+    descripcion = db.Column(db.String(300), nullable=False, default="")
+    protegida = db.Column(db.Boolean, nullable=False, default=False)     # main solo cambia con solicitudes de cambio
+    creado_por = db.Column(db.Integer, nullable=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class TareaEquipo(db.Model):
+    """Tarea del tablero del equipo (como los issues de GitHub)."""
+    __tablename__ = "tareas_equipo"
+
+    id = db.Column(db.Integer, primary_key=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="CASCADE", name="fk_tarea_equipo"), nullable=False, index=True)
+    numero = db.Column(db.Integer, nullable=False)
+    titulo = db.Column(db.String(120), nullable=False)
+    cuerpo = db.Column(db.Text, nullable=False, default="")
+    estado = db.Column(db.String(9), nullable=False, default="pendiente")    # pendiente | en_curso | hecha
+    etiqueta = db.Column(db.String(12), nullable=False, default="")         # error | mejora | idea | duda
+    asignado_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_tarea_asignado"), nullable=True)
+    autor_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_tarea_autor"), nullable=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class SolicitudCambio(db.Model):
+    """Solicitud de cambio (pull request): unir una rama a otra después de revisarla."""
+    __tablename__ = "solicitudes_cambio"
+
+    id = db.Column(db.Integer, primary_key=True)
+    repo_id = db.Column(db.Integer, db.ForeignKey("repos_equipo.id", ondelete="CASCADE", name="fk_solicitud_repo"), nullable=False, index=True)
+    numero = db.Column(db.Integer, nullable=False)
+    titulo = db.Column(db.String(120), nullable=False)
+    cuerpo = db.Column(db.Text, nullable=False, default="")
+    rama_origen = db.Column(db.String(120), nullable=False)
+    rama_destino = db.Column(db.String(120), nullable=False, default="main")
+    estado = db.Column(db.String(9), nullable=False, default="abierta")      # abierta | fusionada | cerrada
+    autor_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_solicitud_autor"), nullable=True)
+    fusionada_por = db.Column(db.Integer, nullable=True)
+    aprobada_por = db.Column(TextoJSON, nullable=False, default=list)       # ids de quienes la aprobaron
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ComentarioEquipo(db.Model):
+    __tablename__ = "comentarios_equipo"
+
+    id = db.Column(db.Integer, primary_key=True)
+    tarea_id = db.Column(db.Integer, db.ForeignKey("tareas_equipo.id", ondelete="CASCADE", name="fk_coment_tarea"), nullable=True, index=True)
+    solicitud_id = db.Column(db.Integer, db.ForeignKey("solicitudes_cambio.id", ondelete="CASCADE", name="fk_coment_solicitud"), nullable=True, index=True)
+    autor_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_coment_autor"), nullable=True)
+    texto = db.Column(db.Text, nullable=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ActividadEquipo(db.Model):
+    __tablename__ = "actividad_equipo"
+
+    id = db.Column(db.Integer, primary_key=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="CASCADE", name="fk_actividad_equipo"), nullable=False, index=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_actividad_usuario"), nullable=True)
+    tipo = db.Column(db.String(12), nullable=False)        # push | repo | tarea | solicitud | miembro | equipo
+    texto = db.Column(db.String(300), nullable=False)
+    datos = db.Column(TextoJSON, nullable=False, default=dict)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+
+
+class Entrevista(db.Model):
+    """Entrevista de trabajo simulada con Codi: plan de preguntas, respuestas e informe final."""
+    __tablename__ = "entrevistas"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_entrevista_usuario"), nullable=False, index=True)
+    rol = db.Column(db.String(20), nullable=False)
+    nivel = db.Column(db.SmallInteger, nullable=False, default=1)
+    tipo = db.Column(db.String(12), nullable=False, default="completa")
+    duracion = db.Column(db.String(8), nullable=False, default="normal")
+    tecnologias = db.Column(TextoJSON, nullable=False, default=list)
+    vacante = db.Column(db.Text, nullable=False, default="")
+    empresa = db.Column(db.String(160), nullable=False, default="")   # la empresa (ficticia o de la vacante) que presenta Codi
+    con_codigo = db.Column(db.Boolean, nullable=False, default=False)
+    plan = db.Column(TextoJSON, nullable=False, default=list)          # preguntas (las de la IA o del banco)
+    respuestas = db.Column(TextoJSON, nullable=False, default=list)
+    actual = db.Column(db.SmallInteger, nullable=False, default=0)     # índice de la pregunta en curso
+    estado = db.Column(db.String(12), nullable=False, default="en_curso")   # en_curso | terminada | abandonada
+    informe = db.Column(TextoJSON, nullable=False, default=dict)
+    puntaje = db.Column(db.SmallInteger, nullable=True)
+    con_ia = db.Column(db.Boolean, nullable=False, default=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+    terminado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    # borrada por la persona: ya no se ve ni guarda respuestas, pero cuenta para el límite gratis de la semana
+    borrada = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class MensajeEquipo(db.Model):
+    """Chat del equipo (se ve dentro de Trabajo mientras trabajan en un repositorio)."""
+    __tablename__ = "mensajes_equipo"
+
+    id = db.Column(db.Integer, primary_key=True)
+    equipo_id = db.Column(db.Integer, db.ForeignKey("equipos.id", ondelete="CASCADE", name="fk_mensaje_equipo"), nullable=False, index=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="SET NULL", name="fk_mensaje_equipo_usuario"), nullable=True)
+    texto = db.Column(db.String(1000), nullable=False)
+    datos = db.Column(TextoJSON, nullable=False, default=dict)      # {archivo, linea, repo} si comparte un pedazo de código
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+
+
+class ClaveGit(db.Model):
+    """Clave personal para usar los repositorios del equipo con Git desde tu computador (como un token de GitHub).
+    Solo se guarda su huella (SHA-256): la clave completa se muestra una sola vez."""
+    __tablename__ = "claves_git"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_clavegit_usuario"), nullable=False, index=True)
+    nombre = db.Column(db.String(40), nullable=False, default="Mi computador")
+    huella = db.Column(db.String(64), nullable=False, unique=True)
+    final = db.Column(db.String(4), nullable=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    usado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+# ============================================== Tanda 5: Premium (interruptor del administrador y pagos manuales) ======
+class AjusteGeneral(db.Model):
+    """Ajustes del sitio que cambia el administrador desde el panel (p. ej. premium_activo)."""
+    __tablename__ = "ajustes_generales"
+
+    clave = db.Column(db.String(40), primary_key=True)
+    valor = db.Column(TextoJSON, nullable=True)
+    actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class PagoPremium(db.Model):
+    """Pago manual de Premium (Daviplata, Nequi, transferencia…): la persona sube el comprobante y el administrador lo aprueba."""
+    __tablename__ = "pagos_premium"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_pago_usuario"), nullable=False, index=True)
+    plan = db.Column(db.String(20), nullable=False)
+    dias = db.Column(db.Integer, nullable=False)
+    monto = db.Column(db.Integer, nullable=False)
+    moneda = db.Column(db.String(3), nullable=False, default="COP")
+    metodo = db.Column(db.String(20), nullable=False, default="")
+    referencia = db.Column(db.String(80), nullable=False, default="")
+    comprobante = db.Column(db.String(120), nullable=True)          # archivo en almacen_archivos/_pagos
+    estado = db.Column(db.String(10), nullable=False, default="pendiente")   # pendiente | aprobado | rechazado
+    nota = db.Column(db.String(300), nullable=False, default="")
+    pasarela_id = db.Column(db.String(80), nullable=True)           # para Mercado Pago / Wompi más adelante
+    verificado = db.Column(db.Boolean, nullable=True)               # aprobado al instante: falta que el administrador lo revise
+    diamantes = db.Column(db.Integer, nullable=True)                # diamantes que se regalaron (para revocar)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    revisado_por = db.Column(db.Integer, nullable=True)
+    revisado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class ReporteUsuario(db.Model):
+    """Una persona reporta a otra (en el chat, la Comunidad, un equipo o un duelo). Le llega al administrador con el porqué."""
+    __tablename__ = "reportes_usuario"
+
+    id = db.Column(db.Integer, primary_key=True)
+    reportante_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_repusr_reportante"), nullable=False, index=True)
+    reportado_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_repusr_reportado"), nullable=False, index=True)
+    categoria = db.Column(db.String(20), nullable=False, default="otro")
+    motivo = db.Column(db.String(500), nullable=False, default="")
+    donde = db.Column(db.String(20), nullable=False, default="perfil")      # chat | comunidad | equipo | duelo | perfil
+    evidencia = db.Column(TextoJSON, nullable=True)                         # p. ej. los últimos mensajes del chat
+    estado = db.Column(db.String(10), nullable=False, default="pendiente")  # pendiente | descartado | advertido | bloqueado
+    nota = db.Column(db.String(300), nullable=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    revisado_en = db.Column(db.DateTime(timezone=True), nullable=True)

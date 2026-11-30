@@ -1,4 +1,5 @@
 import { escenaArticulo } from "/js/escenas-tienda.js";
+import { escenaTemporada } from "/js/escenas-temporada.js";
 import { ACCESORIOS_CODI, codiSVG, ponerAccesorioCodi, redibujarCodis } from "/js/codi.js";
 // Cosméticos de la tienda y los cofres: cómo se ve cada fondo, puntero, tema, marco, efecto y rastro, y cómo se aplican
 // en todas las páginas. Todo es original (CSS, SVG y canvas), sin imágenes externas.
@@ -321,6 +322,9 @@ ${cuadrosGuarida()}
 #cc-fondo canvas{width:100%;height:100%;display:block}
 html.cc-con-fondo body{background:transparent!important}
 #cc-fondo::after{content:"";position:absolute;inset:0;background:var(--cc-velo,transparent)}
+html.cc-con-fondo .c-menu,html.cc-con-fondo .cm-menu{background:var(--cc-panel-solido)!important}
+html.cc-con-fondo main :is(h1,h2,h3,legend,.titulo-pag,.pr-sub,.lg-nota,.c-saludo,.nota,.pr-vacio,.en-vacio)
+  ,html.cc-con-fondo main > p,html.cc-con-fondo main section > p{filter:drop-shadow(0 0 2px var(--cc-bg-solido)) drop-shadow(0 0 6px var(--cc-bg-solido))}
 html.cc-con-fondo :is(.area-editor,.editores,.editor-dividido,.ed-monaco,.monaco-editor,.cliente-http,.vhttp,.vbd,.aula .ed-monaco,.aula #ed){background:var(--cc-panel-solido)!important}
 html.cc-con-fondo .pantalla-reto{background-color:transparent}
 html.cc-con-fondo .trabajo-pagina :is(.panel-inf,#terminalPanel,.explorador,.asistente,.editor-tarjeta,.ide-estado,.term,.problemas,.puertos){background-color:color-mix(in srgb,var(--cc-panel-solido) 95%,transparent)!important}
@@ -331,7 +335,7 @@ html.cc-con-fondo .r-enunciado h1,html.cc-con-fondo .pantalla-reto .tarjeta{-web
 html.cc-con-fondo :is(.tarjeta,.lado,.inf,.cab,header,nav,aside,.ruta,.teoria,.explorador,.asistente,.editor-tarjeta,.ide-barra,.ide-estado,.lab,.panel,.chat,.pe-cab,.r-pie){-webkit-backdrop-filter:blur(10px) saturate(1.3);backdrop-filter:blur(10px) saturate(1.3)}
 @media (pointer:coarse){html.cc-con-fondo :is(.tarjeta,.lado,.inf,.cab,header,nav,aside,.ruta,.teoria,.explorador,.asistente,.editor-tarjeta,.ide-barra,.ide-estado,.lab,.panel,.chat,.pe-cab,.r-pie,.r-enunciado h1){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.cc-con-fondo :is(.tarjeta,.lado,.inf,.cab,aside,.ruta,.teoria,.lab,.panel,.chat,.pe-cab){background-color:color-mix(in srgb,var(--cc-panel-solido) 86%,transparent)!important}}
-html.cc-con-fondo :is(dialog,[role=dialog],[role=menu],[role=listbox],.ide-dialogo,.ide-menu,.ide-avisos,.ide-aviso,.modal,.menu,.toast,.aviso,select option){--panel:var(--cc-panel-solido)!important;--panel2:var(--cc-panel2-solido)!important;--surf:var(--cc-surf-solido)!important;--bg:var(--cc-bg-solido)!important}
+html.cc-con-fondo :is(dialog,[role=dialog],[role=menu],[role=listbox],.c-menu,.cm-menu,.c-emojis,.ide-dialogo,.ide-menu,.ide-avisos,.ide-aviso,.modal,.menu,.toast,.aviso,select option){--panel:var(--cc-panel-solido)!important;--panel2:var(--cc-panel2-solido)!important;--surf:var(--cc-surf-solido)!important;--bg:var(--cc-bg-solido)!important}
 .cc-marco{position:relative;display:inline-grid;place-items:center;border-radius:50%;padding:4px;isolation:isolate}
 .cc-marco::before{content:"";position:absolute;inset:0;border-radius:50%;z-index:-1}
 .cc-marco>*{border-radius:50%}
@@ -728,7 +732,17 @@ function activarEfecto(clave) {
 export const conMarco = (contenido, marco) => (marco && MARCOS[marco] ? `<span class="cc-marco" data-marco="${marco}">${contenido}${insigniaHTML(marco)}</span>` : contenido);
 
 /** Aplica en la página lo que la persona tiene puesto. opciones.fondo=false para no tocar el fondo (p. ej. en Trabajo). */
+let ultimoEquipo = null, ultimasOpciones = {};
+/** Tu propio fondo de pantalla (Premium): «propio:/fondo-propio/<id>/<archivo>|<oscurecer 0-80>». */
+export function fondoPropio(clave) {
+  const m = /^propio:(\/fondo-propio\/\d+\/[a-f0-9]+\.webp)\|(\d{1,2})$/.exec(String(clave || ""));
+  if (!m) return null;
+  const o = (Math.min(80, Number(m[2])) / 100).toFixed(2);
+  return { css: `background:linear-gradient(rgba(2,6,23,${o}),rgba(2,6,23,${o})),url("${m[1]}") center/cover no-repeat,#0b1020`, oscuro: Number(m[2]) >= 25 };
+}
+
 export function aplicarCosmeticos(eq = {}, { fondo = true } = {}) {
+  ultimoEquipo = eq; ultimasOpciones = { fondo };
   estilo("cc-cosmeticos-base", CSS_BASE);
   const html = document.documentElement;
   try { localStorage.setItem("cc_cosm", JSON.stringify(eq)); } catch { /* sin almacenamiento */ }
@@ -744,8 +758,9 @@ html.cc-tema-legendario :is(#prog,.barra-xp>span,.progreso>span,.barra>i,.r-barr
 html.cc-tema-legendario :is(.nav a.on,.menu a.on,.lateral a[aria-current])::before{animation:cc-tema-pulso 2.4s ease-in-out infinite}
 @keyframes cc-tema-flujo{to{background-position:300% 0}}@keyframes cc-tema-pulso{50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){html.cc-tema-legendario *{animation:none!important}}` : "");
-  // Puntero
-  const j = juegoCursor(eq.cursor);
+  // Puntero: solo en PC (con mouse). En celulares y tabletas no hay puntero, así que ni se prepara.
+  const conMouse = matchMedia("(any-pointer: fine)").matches;
+  const j = conMouse ? juegoCursor(eq.cursor) : null;
   const c = (v, respaldo) => (v ? `url("${v.url}") ${v.x} ${v.y},${respaldo}!important` : null);
   const regla = (sel, v, respaldo) => (c(v, respaldo) ? `${sel}{cursor:${c(v, respaldo)}}` : "");
   estilo("cc-cosm-cursor", j ? [regla("html,body", j.normal, "auto"),
@@ -755,7 +770,7 @@ html.cc-tema-legendario :is(.nav a.on,.menu a.on,.lateral a[aria-current])::befo
   pararCanvas?.();
   document.getElementById("cc-fondo")?.remove();
   html.classList.remove("cc-con-fondo", "cc-fondo-oscuro");
-  const f = fondo && FONDOS[eq.fondo];
+  const f = fondo && (FONDOS[eq.fondo] || fondoPropio(eq.fondo));
   if (f) {
     const caja = document.createElement("div");
     caja.id = "cc-fondo";
@@ -781,9 +796,10 @@ html.cc-tema-legendario :is(.nav a.on,.menu a.on,.lateral a[aria-current])::befo
 
 /* Con un fondo comprado los paneles se vuelven translúcidos (se ve el fondo) pero conservan
    suficiente color para leer bien. Menús, diálogos, editor y terminal siguen opacos. */
-const ALFA = { panel: 44, panel2: 52, surf: 44, surf2: 44, surf3: 44, "lado-bg": 38, bg: 22, "chip-bg": 56, "campo-bg": 72,
-  "unidad-bg": 40, "sec-bg": 52, "inf-bg": 48, "pie-bg": 56, "guia-bg": 52, "pieza-bg": 62, "nodo-bg": 66, "caja-bg": 46,
-  "mix-a": 46, "mix-b": 46, "mes-b-bg": 52, "lab-top": 62, "onb-form-bg": 66 };
+// (más opacos que antes: con fotos y fondos muy llamativos la letra se perdía)
+const ALFA = { panel: 66, panel2: 70, surf: 64, surf2: 64, surf3: 64, "lado-bg": 58, bg: 22, "chip-bg": 72, "campo-bg": 82,
+  "unidad-bg": 58, "sec-bg": 68, "inf-bg": 66, "pie-bg": 72, "guia-bg": 68, "pieza-bg": 74, "nodo-bg": 76, "caja-bg": 64,
+  "mix-a": 62, "mix-b": 62, "mes-b-bg": 68, "lab-top": 74, "onb-form-bg": 78 };
 const PRIMER_COLOR = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|color\([^)]*\)/i;
 let observadorTema = null;
 function luminancia(color) {
@@ -809,6 +825,8 @@ function veloFondo() {
     reglas.push(`--${n}:color-mix(in srgb,${val} ${a}%,transparent)!important`);
   }
   for (const [n, val] of Object.entries(solido)) reglas.push(`--cc-${n}-solido:${val}`);
+  // tarjetas con texto (retos, ligas, chats…): casi sólidas para que la letra se lea sobre cualquier fondo
+  reglas.push(`--tarjeta:color-mix(in srgb,${base} 90%,transparent)!important`);
   reglas.push("--body-img:none!important");
   // Tema claro + fondo oscuro (o al revés): el texto que va directo sobre el fondo no se leería → velo más fuerte.
   const temaOscuro = luminancia(solido.bg) < 0.4;
@@ -836,8 +854,13 @@ export function vistaPrevia(el, clave, tipo) {
     // Los 3 del juego: pasa el mouse por cada uno para probarlo
     const j = juegoCursor(clave);
     el.classList.add("cc-prev-cursores");
+    if (!el.dataset.ccEsperaCursor) {
+      el.dataset.ccEsperaCursor = "1";
+      const rehacer = (e) => { if (e.detail !== clave) return; if (!el.isConnected) { document.removeEventListener("cc-cursor-listo", rehacer); return; } vistaPrevia(el, clave, tipo); };
+      document.addEventListener("cc-cursor-listo", rehacer);
+    }
     el.innerHTML = [["normal", "Normal", "auto"], ["mano", "Enlaces", "pointer"], ["texto", "Texto", "text"]].map(([k, t, sis]) => (j[k]
-      ? `<span class="cc-prev-cur" data-k="${k}" style="cursor:url('${j[k].url}') ${j[k].x} ${j[k].y},${sis}"><img src="${j[k].url}" alt="" width="40" height="40" style="object-fit:contain"><small>${t}</small></span>`
+      ? `<span class="cc-prev-cur" data-k="${k}" style="cursor:url('${j[k].url}') ${j[k].x} ${j[k].y},${sis}"><img src="${j[k].url}" alt="" width="${Math.min(80, CURSORES[clave].tam || 40)}" height="${Math.min(80, CURSORES[clave].tam || 40)}" style="object-fit:contain"><small>${t}</small></span>`
       : `<span class="cc-prev-cur" data-k="${k}" style="cursor:${sis}"><span style="display:grid;place-items:center;width:40px;height:40px;font-size:20px;opacity:.75" title="La normal del equipo">💻</span><small>${t}</small></span>`)).join("");
   } else if (tipo === "tema" && TEMAS[clave]) {
     const t = TEMAS[clave];
@@ -1048,6 +1071,32 @@ const FORMAS_PUNTERO = {
   punto: (r, b) => `<circle cx="16" cy="16" r="6" fill="${r}" stroke="${b}" stroke-width="2"/><circle cx="16" cy="16" r="12" fill="none" stroke="${r}" stroke-width="1.5" opacity=".5"/>`,
   rayo: (r, b) => `<path d="M19 2L6 18h8l-3 12 15-17h-9z" fill="${r}" stroke="${b}" stroke-width="1.8" stroke-linejoin="round"/>`,
 };
+/** La imagen de un puntero al tamaño elegido (los navegadores usan el tamaño original de la imagen). */
+const cacheCursor = new Map();
+function imagenDeCursor(url, tam, centro) {
+  const clave = `${url}|${tam}|${centro}`;
+  if (!cacheCursor.has(clave)) {
+    cacheCursor.set(clave, new Promise((listo) => {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        try {
+          const lienzo = document.createElement("canvas");
+          lienzo.width = lienzo.height = tam;
+          const esc = Math.min(tam / (img.naturalWidth || tam), tam / (img.naturalHeight || tam));
+          const w = Math.max(1, Math.round((img.naturalWidth || tam) * esc)), h = Math.max(1, Math.round((img.naturalHeight || tam) * esc));
+          const ox = centro ? Math.round((tam - w) / 2) : 0, oy = centro ? Math.round((tam - h) / 2) : 0;
+          lienzo.getContext("2d").drawImage(img, ox, oy, w, h);
+          listo({ url: lienzo.toDataURL("image/png"), x: centro ? Math.round(tam / 2) : 1, y: centro ? Math.round(tam / 2) : 1 });
+        } catch { listo(null); }
+      };
+      img.onerror = () => listo(null);
+      img.src = url;
+    }));
+  }
+  return cacheCursor.get(clave);
+}
+
 function parteCursor(p, tam, def) {
   const r = p.c1 || "#ffffff", b = p.c2 || "#0f172a";
   const esc = tam / 32;
@@ -1127,10 +1176,14 @@ export function registrarDisenos(lista = []) {
   DE_PANEL.clear();
   const cssMarcos = [];
   for (const { clave, tipo, diseno: d = {} } of lista) {
-    if (!/^a_[a-z0-9_]+$/.test(clave || "")) continue;
+    if (!/^(a|ev)_[a-z0-9_]+$/.test(clave || "")) continue;   // a_: creados en el panel · ev_: fondos de los eventos
     DE_PANEL.add(clave);
     if (d.vitrina) VITRINA[clave] = d.vitrina;
-    if (tipo === "fondo") { const f = fondoPanel(d); FONDOS[clave] = { css: f.css, capas: f.html, oscuro: d.oscuro !== false, ...(d.animacion && !["ninguna", "aurora"].includes(d.animacion) ? { canvas: d.animacion } : {}) }; }
+    if (tipo === "fondo" && d.escena && escenaTemporada(d.escena)) {   // fondos legendarios de las etapas del año (animados)
+      const e = escenaTemporada(d.escena);
+      FONDOS[clave] = { css: e.css, capas: e.html, oscuro: d.oscuro !== false };
+    }
+    else if (tipo === "fondo") { const f = fondoPanel(d); FONDOS[clave] = { css: f.css, capas: f.html, oscuro: d.oscuro !== false, ...(d.animacion && !["ninguna", "aurora"].includes(d.animacion) ? { canvas: d.animacion } : {}) }; }
     else if (tipo === "codi" && urlOk(d.imagen)) {
       const t = d.tam || 90;
       ACCESORIOS_CODI[clave] = { capa: d.capa || "cabeza", sinAntena: Boolean(d.sinAntena), panel: true,
@@ -1144,8 +1197,21 @@ export function registrarDisenos(lista = []) {
     } else if (tipo === "cursor") {
       const partes = d.partes || { normal: { tipo: d.imagen ? "imagen" : "flecha_emoji", c1: d.c1, c2: d.c2, emoji: d.emoji, imagen: d.imagen, punta: d.centro ? "centro" : "esquina" } };
       const juego = {};
-      for (const [k, def] of [["normal", "flecha"], ["mano", "mano"], ["texto", "barra"]]) juego[k] = parteCursor(partes[k] || { tipo: def }, d.tam || 32, def);
-      CURSORES[clave] = { x: 3, y: 3, c: [partes.normal?.c1 || "#fff", partes.normal?.c2 || "#0f172a", ""], partes: juego, svg: "" };
+      const tamCursor = Math.max(16, Math.min(96, Number(d.tam) || 32));
+      for (const [k, def] of [["normal", "flecha"], ["mano", "mano"], ["texto", "barra"]]) {
+        juego[k] = parteCursor(partes[k] || { tipo: def }, tamCursor, def);
+        // Una imagen se usaba con su tamaño original: se redimensiona al tamaño elegido (y se ajusta la punta).
+        const p = partes[k];
+        if (p?.tipo === "imagen" && urlOk(p.imagen)) {
+          void imagenDeCursor(p.imagen, tamCursor, p.punta === "centro").then((listo) => {
+            if (!listo || CURSORES[clave]?.partes !== juego) return;
+            juego[k] = listo;
+            if (ultimoEquipo?.cursor === clave) aplicarCosmeticos(ultimoEquipo, ultimasOpciones);
+            document.dispatchEvent(new CustomEvent("cc-cursor-listo", { detail: clave }));
+          });
+        }
+      }
+      CURSORES[clave] = { x: 3, y: 3, c: [partes.normal?.c1 || "#fff", partes.normal?.c2 || "#0f172a", ""], partes: juego, svg: "", tam: tamCursor };
     } else if (tipo === "efecto") EFECTOS[clave] = (x, y) => { for (let i = 0; i < (d.cantidad || 8); i++) particulaPanel(d, x, y, i); };
     else if (tipo === "dedo" && d.modo === "mascota" && urlOk(d.imagen)) { DEDOS[clave] = mascotaQueSigue(d); COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
     else if (tipo === "dedo") { DEDOS[clave] = { mover: (x, y, i) => { if (i % 2 === 0) particulaPanel(d, x, y, i, { suave: true }); } }; COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
@@ -1183,6 +1249,6 @@ if (typeof document !== "undefined" && typeof fetch === "function") {
   try { registrarDisenos(JSON.parse(localStorage.getItem("cc_disenos") || "[]")); } catch { /* nada */ }
   cargarDisenos().then((cambio) => {
     const eq = cosmeticosGuardados();
-    if (cambio && Object.values(eq).some((v) => typeof v === "string" && v.startsWith("a_"))) aplicarCosmeticos(eq);
+    if (cambio && Object.values(eq).some((v) => typeof v === "string" && /^(a|ev)_/.test(v))) aplicarCosmeticos(eq);
   });
 }

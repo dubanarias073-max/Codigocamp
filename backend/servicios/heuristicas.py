@@ -225,3 +225,22 @@ def revisar_bytes(nombre, datos):
     if ext in DOCUMENTOS - {"txt", "csv", "md"} and SCRIPT_AL_INICIO.search(datos[:512]) and not datos.startswith((b"%PDF", b"PK")):
         return _h("dice ser un documento pero por dentro es un programa o una página web", "alta", "disfraz")
     return None
+
+
+def olvidar(huella):
+    """El administrador confirmó que era un falso positivo: la huella aprendida deja de bloquear a todos."""
+    if not re.fullmatch(r"[0-9a-f]{64}", huella or ""):
+        return False
+    ruta = _archivo_aprendidas()
+    try:
+        with _cerrojo:
+            with open(ruta, encoding="utf-8") as f:
+                lineas = f.readlines()
+            quedan = [l for l in lineas if not l.startswith(huella)]
+            if len(quedan) == len(lineas):
+                return False
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.writelines(quedan)
+        return True
+    except OSError:
+        return False

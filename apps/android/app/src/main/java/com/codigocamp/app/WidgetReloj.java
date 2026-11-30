@@ -7,8 +7,8 @@ import android.widget.RemoteViews;
 import org.json.JSONObject;
 
 /**
- * Reloj del día (como Duolingo): cuenta regresiva de las horas que quedan antes de medianoche para salvar la racha.
- * Avanza solo cada segundo y se pone ROJO cuando faltan menos de 3 horas y aún no practicaste.
+ * Reloj del día: ventana de terminal con la cuenta regresiva hasta medianoche para salvar la racha, un 🔥 grande
+ * y el borde que cambia de color (lima a salvo, ámbar pendiente, rojo cuando faltan menos de 3 horas, cian sin racha).
  */
 public class WidgetReloj extends WidgetBase {
     @Override
@@ -22,26 +22,35 @@ public class WidgetReloj extends WidgetBase {
 
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_reloj);
         v.setOnClickPendingIntent(R.id.raiz, Widgets.abrirApp(c, d != null ? d.optString("url_practicar", "") : "", 1));
-        v.setInt(R.id.raiz, "setBackgroundResource", urgente ? R.drawable.fondo_widget_rojo : practicado ? R.drawable.fondo_widget_verde : R.drawable.fondo_widget);
+        // Borde según el día: lima (a salvo), rojo (últimas 3 horas), ámbar (pendiente), cian (aún sin racha)
+        v.setInt(R.id.raiz, "setBackgroundResource", practicado ? R.drawable.term_lima : urgente ? R.drawable.term_rojo
+                : racha > 0 ? R.drawable.term_ambar : R.drawable.term_cian);
 
         // Cronómetro hacia atrás: Android lo hace avanzar solo, sin gastar batería en actualizaciones.
         v.setChronometer(R.id.cronometro, SystemClock.elapsedRealtime() + quedan, null, true);
         v.setChronometerCountDown(R.id.cronometro, true);
-        int color = practicado ? 0xFFCAFF4E : urgente ? 0xFFFF5A6E : 0xFFFF9F1C;
+        int color = practicado ? WidgetRacha.LIMA : urgente ? WidgetRacha.ROJO : racha > 0 ? WidgetRacha.AMBAR : WidgetRacha.CIAN;
         v.setTextColor(R.id.cronometro, color);
         v.setProgressBar(R.id.barra, 1000, (int) Math.min(1000, Math.max(0, 1000 - quedan * 1000 / (24L * 3600 * 1000))), false);
 
-        String animo = practicado ? (racha >= 7 ? "fuego" : "feliz") : urgente ? "alarma" : racha > 0 ? "preocupado" : "dormido";
+        String animo = practicado ? (racha >= 7 ? "fuego" : "feliz") : urgente ? "alarma" : racha > 0 ? "preocupado" : "saludo";
         v.setImageViewResource(R.id.codi, Codi.imagen(animo));
         if (cerrada || d == null) {
-            v.setTextViewText(R.id.titulo, "CódigoCamp · Reloj del día");
-            v.setTextViewText(R.id.estado, error != null ? error : "Abre CódigoCamp e inicia sesión.");
-            v.setTextColor(R.id.estado, 0xFFFF9F1C);
+            v.setInt(R.id.raiz, "setBackgroundResource", R.drawable.term_gris);
+            v.setTextViewText(R.id.prompt, "$ codigocamp login");
+            v.setTextViewText(R.id.racha, "");
+            v.setTextViewText(R.id.fuego, "⏰");
+            v.setTextViewText(R.id.estado, "✗ " + (error != null ? error : "Abre CódigoCamp e inicia sesión."));
+            v.setTextColor(R.id.estado, WidgetRacha.AMBAR);
             return v;
         }
-        v.setTextViewText(R.id.titulo, practicado ? "Tu racha está a salvo hoy" : racha > 0 ? "Quedan para salvar tu racha de " + racha + " 🔥" : "Quedan para empezar tu racha");
-        v.setTextViewText(R.id.estado, practicado ? "✅ Ya practicaste. Mañana empieza otro día."
-                : urgente ? "🔴 ¡Menos de 3 horas! Haz una lección ya." : "⏳ El día termina a medianoche.");
+        v.setTextViewText(R.id.racha, "🔥 " + racha);
+        v.setTextViewText(R.id.prompt, practicado ? "$ racha --estado  # a salvo" : racha > 0 ? "$ tiempo --para-salvar-la-racha" : "$ tiempo --para-empezar");
+        // El 🔥 grande: encendido y más grande si ya practicaste; ⏳ si aún no hay racha
+        v.setTextViewText(R.id.fuego, racha > 0 || practicado ? "🔥" : "⏳");
+        v.setFloat(R.id.fuego, "setTextSize", practicado ? 40f : urgente ? 30f : 32f);
+        v.setTextViewText(R.id.estado, practicado ? "✔ ya practicaste · mañana sigue tu racha"
+                : urgente ? "⚠ ¡menos de 3 horas! haz una lección ya" : racha > 0 ? "▸ el día termina a medianoche" : "▸ una lección enciende tu 🔥");
         v.setTextColor(R.id.estado, color);
         return v;
     }

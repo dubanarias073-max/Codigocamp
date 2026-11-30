@@ -41,7 +41,14 @@ const CAPAS = {
   ],
 };
 // Mantén pulsada una letra para sus variantes (como el teclado del celular)
-const VARIANTES = { a: "áàäâ", e: "éèëê", i: "íìïî", o: "óòöô", u: "úüùû", n: "ñ", c: "ç", "?": "¿", "!": "¡", "-": "—_", ".": "…·", "$": "€£¥", "\"": "«»“”" };
+const VARIANTES = { a: "áàäâ", e: "éèëê", i: "íìïî", o: "óòöô", u: "úüùû", n: "ñ", c: "ç", "?": "¿", "!": "¡", "-": "—_", ".": "…·", "$": "€£¥", "\"": "«»“”", ",": "?!;:'\"" };
+// Como Gboard: cada letra de la fila de arriba lleva su número pequeño y al mantenerla sale ese número
+const NUMERO_DE = { q: "1", w: "2", e: "3", r: "4", t: "5", y: "6", u: "7", i: "8", o: "9", p: "0" };
+const variantesDe = (k) => { const b = k.toLowerCase(); const n = capa === "abc" ? NUMERO_DE[b] : ""; const v = VARIANTES[b] || ""; return n || v ? [...(n ? [n] : []), ...(n ? [k] : []), ...v].filter((x, i, a) => a.indexOf(x) === i) : null; };
+// Corrección automática (como Gboard) de palabras que casi siempre llevan tilde o ñ; ⌫ justo después la deshace
+const CORRIGE = Object.fromEntries(("tambien:también despues:después aqui:aquí alla:allá asi:así ademas:además facil:fácil dificil:difícil rapido:rápido numero:número numeros:números codigo:código codigos:códigos funcion:función funciones:funciones pagina:página paginas:páginas informacion:información programacion:programación aplicacion:aplicación leccion:lección lecciones:lecciones cancion:canción razon:razón corazon:corazón ingles:inglés espanol:español manana:mañana nino:niño nina:niña dia:día dias:días musica:música telefono:teléfono ultimo:último ultima:última pelicula:película sabado:sábado miercoles:miércoles sesion:sesión opcion:opción version:versión boton:botón raton:ratón adios:adiós ojala:ojalá quizas:quizás jamas:jamás algun:algún ningun:ningún tecnologia:tecnología pais:país todavia:todavía area:área metodo:método basico:básico logica:lógica numerico:numérico matematicas:matemáticas electronico:electrónico contrasena:contraseña compania:compañía senor:señor senora:señora pequeno:pequeño anos:años "
+  + "q:que xq:porque pq:porque tmb:también tb:también xfa:por favor").trim().split(/\s+/).map((p) => p.split(":")));
+let ultimaCorreccion = null, ultimoEspacio = 0;
 // Palabras frecuentes para las sugerencias (además de las que ya escribiste en ese campo o archivo)
 const COMUNES = ("de la que el en y a los se del las un por con no una su para es al lo como más pero sus le ya o este sí porque esta entre cuando muy sin sobre también me hasta hay donde quien desde todo nos durante todos uno les ni contra otros ese eso ante ellos e esto mí antes algunos qué unos yo otro otras otra él tanto esa estos mucho quienes nada muchos cual poco ella estar estas algunas algo nosotros mi mis tú te ti tu tus ellas nosotras vosotros vosotras os mío mía hola gracias bien bueno favor código función variable clase objeto lista arreglo ciclo condición error programa proyecto archivo carpeta página botón texto número consola terminal servidor base datos usuario contraseña correo mensaje ejemplo ayuda pregunta respuesta tarea profesor clase "
   + "function const let return import export default class extends console log document querySelector addEventListener async await fetch then catch true false null undefined print def self elif else while for range len input public static void main String int boolean System out println include printf scanf SELECT FROM WHERE INSERT INTO VALUES UPDATE DELETE CREATE TABLE").split(" ").filter(Boolean);
@@ -50,10 +57,10 @@ const CSS = `.cc-teclado{position:fixed;left:0;right:0;bottom:0;z-index:21474830
 background:#d1d5db;border-top:1px solid rgba(0,0,0,.12);user-select:none;-webkit-user-select:none;touch-action:manipulation;animation:cct-sube .16s ease-out;font-family:system-ui,sans-serif}
 .cc-teclado[hidden]{display:none}@keyframes cct-sube{from{transform:translateY(100%)}}
 html[data-tema=oscuro] .cc-teclado,html.oscuro .cc-teclado{background:#1f2937}
-.cc-teclado .cct-flechas,.cc-teclado .cct-fila{display:flex;gap:5px;justify-content:center}
+.cc-teclado .cct-flechas,.cc-teclado .cct-fila{display:flex;gap:var(--cct-hueco,5px);justify-content:center}
 .cc-teclado .cct-fila.media{padding:0 5%}
-.cc-teclado button{flex:1 1 0;min-width:0;height:46px;padding:0;border:0;border-radius:9px;background:#fff;color:#111827;font:500 21px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 1.5px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .06s,filter .06s;position:relative;overflow:visible}
-.cc-teclado .cct-f{height:34px;font-size:15px;min-width:0;overflow:hidden;white-space:nowrap;padding:0 2px;background:rgba(255,255,255,.75)}
+.cc-teclado button{flex:1 1 0;min-width:0;height:var(--cct-tecla,46px);padding:0;border:0;border-radius:9px;background:#fff;color:#111827;font:500 21px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 1.5px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .06s,filter .06s;position:relative;overflow:visible}
+.cc-teclado .cct-f{height:var(--cct-barra,34px);font-size:15px;min-width:0;overflow:hidden;white-space:nowrap;padding:0 2px;background:rgba(255,255,255,.75)}
 .cc-teclado .cct-espacio{font-size:12px!important;font-weight:600;letter-spacing:.06em;opacity:.95}
 .cc-teclado .cct-fila button[data-k="⏎"]{background:var(--tk-enter,#2563eb);color:#fff}
 .cct-vista{position:fixed;z-index:2147483002;pointer-events:none;display:grid;place-items:center;min-width:46px;height:58px;padding:0 8px;border-radius:12px;background:#fff;color:#111;font:500 30px system-ui,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.35);transform:translate(-50%,-100%);animation:cct-pop .09s ease-out}
@@ -71,9 +78,29 @@ html[data-tema=oscuro] .cc-teclado,html.oscuro .cc-teclado{background:#1f2937}
 .cc-teclado [data-k=dictar].on{background:#ef4444;color:#fff;animation:cct-late 1s infinite}@keyframes cct-late{50%{opacity:.6}}
 .cc-teclado .cct-var{position:fixed;display:flex;gap:4px;padding:6px;border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:2147483001}
 .cc-teclado .cct-var button{width:40px;height:44px;flex:none}.cc-teclado .cct-var button.on{background:#2563eb;color:#fff}
+/* Aspecto Gboard: teclas planas y redondeadas, especiales grises, ⏎ redondo azul y el número pequeño arriba */
+.cc-teclado{background:#e8eaed;gap:7px;padding-top:4px}
+html[data-tema=oscuro] .cc-teclado,html.oscuro .cc-teclado{background:#202124}
+.cc-teclado .cct-fila button{height:var(--cct-tecla,44px);border-radius:var(--cct-radio,7px);box-shadow:none;font-size:var(--cct-fuente,22px);font-weight:400}
+html[data-tema=oscuro] .cc-teclado .cct-fila button,html.oscuro .cc-teclado .cct-fila button{background:#3c4043;color:#e8eaed}
+.cc-teclado .cct-fila .cct-especial{background:#c4c7cc;font-size:16px;font-weight:500}
+html[data-tema=oscuro] .cc-teclado .cct-especial,html.oscuro .cc-teclado .cct-especial{background:#5f6368!important}
+.cc-teclado .cct-fila button[data-k="⏎"]{flex:1.45 1 0;border-radius:22px;background:var(--tk-enter,#1a73e8);color:#fff;font-size:20px}
+.cc-teclado .cct-espacio{font-size:13px!important;font-weight:500!important;letter-spacing:.02em;color:#5f6368}
+html[data-tema=oscuro] .cc-teclado .cct-espacio,html.oscuro .cc-teclado .cct-espacio{color:#9aa0a6!important}
+.cc-teclado .cct-espacio.cct-arrastre{background:#d2e3fc!important;color:#1a73e8!important}
+.cc-teclado .cct-num{position:absolute;top:3px;right:5px;font-size:10.5px;line-height:1;opacity:.55;font-weight:500}
+.cc-teclado .cct-f{background:transparent;color:#5f6368;box-shadow:none;font-size:15px}
+html[data-tema=oscuro] .cc-teclado .cct-f,html.oscuro .cc-teclado .cct-f{color:#9aa0a6}
+.cc-teclado .cct-sug button{color:inherit}.cc-teclado .cct-sug button.cct-corr{font-weight:800;color:#1a73e8}
+html[data-tema=oscuro] .cc-teclado .cct-sug button,html.oscuro .cc-teclado .cct-sug button{color:#e8eaed}
+.cct-vista{border-radius:10px 10px 6px 6px}
 body.cc-teclado-abierto{padding-bottom:var(--cct-alto,250px)!important}
 body.cc-teclado-abierto .ide-cuerpo{padding-bottom:calc(var(--cct-alto,250px) + 4px)!important}
-body.cc-teclado-abierto .inf{display:none!important}`;
+body.cc-teclado-abierto .inf{display:none!important}
+/* Se adapta a cada celular: bordes redondeados/notch a los lados y, en tabletas o en horizontal, centrado y no gigante */
+.cc-teclado{padding-left:calc(4px + env(safe-area-inset-left,0px));padding-right:calc(4px + env(safe-area-inset-right,0px));gap:var(--cct-hueco-v,6px)}
+.cc-teclado>*{width:100%;max-width:var(--cct-max,none);margin:0 auto;box-sizing:border-box}`;
 
 const enCelular = () => matchMedia("(pointer: coarse)").matches;
 /** Sonido al teclear (se apaga en Configuración, aparte de los demás sonidos). */
@@ -99,7 +126,8 @@ function pintar() {
       const ver = capa === "abc" && (mayus || bloqMayus) && k.length === 1 ? k.toUpperCase() : k;
       const clase = k === "espacio" ? "cct-espacio" : ["⇧", "⌫", "123", "abc", "#+=", "⏎"].includes(k) ? "cct-especial" : "";
       const a = (x) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-      return `<button type="button" class="${clase}${k === "⇧" && (mayus || bloqMayus) ? " on" : ""}${k === "⇧" && bloqMayus ? " bloq" : ""}" data-k="${a(k)}" aria-label="${k === "espacio" ? "espacio" : a(ver)}">${k === "espacio" ? "CódigoCamp" : k === "⏎" ? "↵" : a(ver)}</button>`;
+      const pista = capa === "abc" && NUMERO_DE[k] ? `<sup class="cct-num">${NUMERO_DE[k]}</sup>` : "";
+      return `<button type="button" class="${clase}${k === "⇧" && (mayus || bloqMayus) ? " on" : ""}${k === "⇧" && bloqMayus ? " bloq" : ""}" data-k="${a(k)}" aria-label="${k === "espacio" ? "espacio" : a(ver)}">${pista}${k === "espacio" ? (enCodigo() ? "CódigoCamp" : "Español") : k === "⏎" ? "↵" : a(ver)}</button>`;
     }).join("")}</div>`).join("");
   document.documentElement.style.setProperty("--cct-alto", `${nodo.offsetHeight || 250}px`);
   sugerir();
@@ -126,9 +154,27 @@ function sugerir() {
   if (!p || editorActivo()) { caja.innerHTML = ""; return; }
   const bajo = p.toLowerCase();
   const propias = new Set(textoDelCampo().match(/[\p{L}\p{N}_]{3,}/gu) || []);
-  const lista = [...new Set([...propias, ...COMUNES])].filter((w) => w.length > p.length && w.toLowerCase().startsWith(bajo)).slice(0, 3);
-  caja.innerHTML = lista.map((w) => `<button type="button" data-sug="${w.replace(/"/g, "&quot;")}">${w.replace(/</g, "&lt;")}</button>`).join("");
+  const correccion = campoDeTexto(objetivo) && CORRIGE[bajo];
+  const lista = [...new Set([...(correccion ? [ajustarMayus(correccion, p)] : []), ...propias, ...COMUNES])].filter((w) => w === correccion || w.length > p.length && w.toLowerCase().startsWith(bajo)).slice(0, 3);
+  caja.innerHTML = lista.map((w, i) => `<button type="button" data-sug="${w.replace(/"/g, "&quot;")}"${i === 0 && correccion ? ' class="cct-corr"' : ""}>${w.replace(/</g, "&lt;")}</button>`).join("");
 }
+const ajustarMayus = (bueno, escrito) => (escrito[0] && escrito[0] === escrito[0].toUpperCase() && escrito[0] !== escrito[0].toLowerCase() ? bueno[0].toUpperCase() + bueno.slice(1) : bueno);
+
+/** Al terminar una palabra (espacio o signo): la corrige si está en CORRIGE. Devuelve true si cambió algo. */
+function autocorregir() {
+  if (!campoDeTexto(objetivo) || objetivo.isContentEditable) return false;
+  const antes = textoAntesDelCursor(objetivo);
+  const m = antes.match(/(^|[^\p{L}\p{N}_])([\p{L}]+)$/u);
+  if (!m) return false;
+  const bueno = CORRIGE[m[2].toLowerCase()];
+  if (!bueno) return false;
+  const nueva = ajustarMayus(bueno, m[2]);
+  const fin = objetivo.selectionStart;
+  objetivo.setRangeText(nueva, fin - m[2].length, fin, "end");
+  ultimaCorreccion = { original: m[2], nueva };
+  return true;
+}
+
 function completar(palabra) {
   const p = palabraActual();
   const resto = palabra.slice(p.length) + " ";
@@ -303,7 +349,7 @@ function enviar(k) {
   const ed = editorActivo();
   if (ed) {
     if (k === "{ }") {   // { } con el cursor en medio (Monaco a veces cierra la llave solo y a veces no, p. ej. en .txt)
-      ed.trigger("cc-teclado", "type", { text: "{" });
+      ed.trigger("keyboard", "type", { text: "{" });
       const pos = ed.getPosition(), linea = ed.getModel().getLineContent(pos.lineNumber);
       if (linea[pos.column - 1] !== "}") { ed.executeEdits("cc-teclado", [{ range: new globalThis.monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: "}" }]); ed.setPosition(pos); }
       return;
@@ -315,10 +361,12 @@ function enviar(k) {
     else if (lista && (nombre === "ArrowUp" || nombre === "ArrowDown")) ed.trigger("cc-teclado", nombre === "ArrowUp" ? "selectPrevSuggestion" : "selectNextSuggestion", null);
     else if (gris && nombre === "Tab") ed.trigger("cc-teclado", "editor.action.inlineSuggest.commit", null);
     else if (nombre === "Escape") { if (lista) ed.trigger("cc-teclado", "hideSuggestWidget", null); else if (gris) ed.trigger("cc-teclado", "editor.action.inlineSuggest.hide", null); else ed.trigger("cc-teclado", "cancelSelection", null); }
-    else if (nombre === "Backspace") ed.trigger("cc-teclado", "deleteLeft", null);
-    else if (nombre === "Tab") ed.trigger("cc-teclado", "tab", null);
-    else if (nombre?.startsWith("Arrow")) ed.trigger("cc-teclado", { ArrowLeft: "cursorLeft", ArrowRight: "cursorRight", ArrowUp: "cursorUp", ArrowDown: "cursorDown" }[nombre], null);
-    else ed.trigger("cc-teclado", "type", { text: texto });
+    // Origen "keyboard": Monaco solo aplica sangría al dar Enter, cierra llaves y comillas, borra el par vacío y abre
+    // sugerencias cuando el texto viene «del teclado» (con otro origen escribía el texto tal cual, sin ordenar el código).
+    else if (nombre === "Backspace") ed.trigger("keyboard", "deleteLeft", null);
+    else if (nombre === "Tab") ed.trigger("keyboard", "tab", null);
+    else if (nombre?.startsWith("Arrow")) ed.trigger("keyboard", { ArrowLeft: "cursorLeft", ArrowRight: "cursorRight", ArrowUp: "cursorUp", ArrowDown: "cursorDown" }[nombre], null);
+    else ed.trigger("keyboard", "type", { text: texto });
     return;
   }
   if (objetivo?.closest?.("#terminalPanel") && enviarTerminal) { enviarTerminal(nombre || (k === "{ }" ? "{" : texto)); return; }
@@ -327,15 +375,53 @@ function enviar(k) {
     try { const p = objetivo.selectionStart - 1; objetivo.setSelectionRange(p, p); } catch { /* contenteditable */ }
     return;
   }
+  // ⌫ justo después de una corrección automática: vuelve a lo que escribiste (como Gboard)
+  if (nombre === "Backspace" && ultimaCorreccion && campoDeTexto(objetivo) && !objetivo.isContentEditable) {
+    const { original, nueva } = ultimaCorreccion; ultimaCorreccion = null;
+    const antes = textoAntesDelCursor(objetivo), fin = objetivo.selectionStart;
+    const m = antes.match(/(\s|[.,;:!?])$/);
+    if (m && antes.slice(0, -1).endsWith(nueva)) {
+      objetivo.setRangeText(original, fin - 1 - nueva.length, fin - 1, "end");
+      objetivo.setSelectionRange(fin - 1 - nueva.length + original.length + 1, fin - 1 - nueva.length + original.length + 1);
+      objetivo.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText" }));
+      return;
+    }
+  }
+  if (!nombre) ultimaCorreccion = null;
+  if ((k === "espacio" || /^[.,;:!?]$/.test(k)) && autocorregir()) { /* sigue y escribe el espacio o signo */ }
   // Como Gboard: dos espacios seguidos después de una palabra ponen punto y espacio
-  if (k === "espacio" && campoDeTexto(objetivo) && !objetivo.isContentEditable && /[\p{L}\p{N}] $/u.test(textoAntesDelCursor(objetivo))) {
+  if (k === "espacio" && campoDeTexto(objetivo) && !objetivo.isContentEditable && /[\p{L}\p{N}] $/u.test(textoAntesDelCursor(objetivo)) && Date.now() - ultimoEspacio < 600) {
     escribirEnCampo(objetivo, "", "Backspace");
     escribirEnCampo(objetivo, ". ", null);
     mayusculaAutomatica();
     return;
   }
   escribirEnCampo(objetivo, nombre ? "" : texto, nombre);
+  if (k === "espacio") ultimoEspacio = Date.now();
   mayusculaAutomatica();
+}
+
+/** Mueve el cursor n posiciones (deslizar en la barra espaciadora). */
+function moverCursor(n) {
+  const ed = editorActivo();
+  if (ed) { for (let i = 0; i < Math.abs(n); i++) ed.trigger("keyboard", n < 0 ? "cursorLeft" : "cursorRight", null); return; }
+  if (objetivo?.closest?.("#terminalPanel") && enviarTerminal) { for (let i = 0; i < Math.abs(n); i++) enviarTerminal(n < 0 ? "ArrowLeft" : "ArrowRight"); return; }
+  const el = objetivo;
+  try { const p = Math.max(0, Math.min(el.value.length, el.selectionStart + n)); el.setSelectionRange(p, p); } catch { /* sin cursor */ }
+}
+/** Borra la palabra anterior (deslizar desde ⌫ hacia la izquierda, o mantenerlo mucho rato). */
+function borrarPalabra() {
+  const ed = editorActivo();
+  if (ed) { ed.trigger("keyboard", "deleteWordLeft", null); return; }
+  if (objetivo?.closest?.("#terminalPanel") && enviarTerminal) { enviarTerminal("ctrl-w"); return; }
+  const el = objetivo;
+  if (!el || el.isContentEditable) { escribirEnCampo(el, "", "Backspace"); return; }
+  try {
+    const a = el.selectionStart, b = el.selectionEnd;
+    if (a !== b) { el.setRangeText("", a, b, "end"); }
+    else { const antes = el.value.slice(0, a); const m = antes.match(/[\p{L}\p{N}_]+\s*$|[^\p{L}\p{N}_\s]+\s*$|\s+$/u); if (!m) return; el.setRangeText("", a - m[0].length, a, "end"); }
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteWordBackward" }));
+  } catch { escribirEnCampo(el, "", "Backspace"); }
 }
 
 const enviarYSugerir = (k) => { enviar(k); setTimeout(sugerir, 0); };
@@ -379,8 +465,30 @@ async function chispas(b) {
   }
 }
 
+/** Mide la pantalla de ESTE celular y ajusta el tamaño de las teclas: en un celular pequeño no tapa media pantalla,
+ *  en uno grande no quedan teclas diminutas, y en horizontal o en tableta queda centrado y de alto cómodo. */
+function ajustarAlCelular() {
+  const raiz = document.documentElement.style;
+  const ancho = Math.min(innerWidth, screen.width || innerWidth);
+  const alto = Math.max(innerHeight, (screen.height || innerHeight) * 0.6);
+  const horizontal = innerWidth > innerHeight;
+  const anchoUtil = Math.min(innerWidth, horizontal ? 680 : 720);
+  const tecla = horizontal ? Math.round(Math.max(28, Math.min(38, innerHeight * 0.075)))
+    : Math.round(Math.max(32, Math.min(52, alto * 0.054, anchoUtil / 10 * 1.45)));
+  const fuente = Math.round(Math.max(16, Math.min(25, anchoUtil / 10 * 0.6, tecla * 0.52)));
+  raiz.setProperty("--cct-tecla", `${tecla}px`);
+  raiz.setProperty("--cct-fuente", `${fuente}px`);
+  raiz.setProperty("--cct-barra", `${Math.round(Math.max(horizontal ? 24 : 28, Math.min(38, tecla * 0.75)))}px`);
+  raiz.setProperty("--cct-hueco", `${ancho < 360 ? 3 : ancho < 400 ? 4 : 5}px`);
+  raiz.setProperty("--cct-hueco-v", `${Math.round(Math.max(4, Math.min(8, tecla * 0.13)))}px`);
+  raiz.setProperty("--cct-radio", `${Math.round(tecla * 0.17)}px`);
+  raiz.setProperty("--cct-max", horizontal || ancho >= 700 ? `${anchoUtil}px` : "none");
+  if (nodo && !nodo.hidden) raiz.setProperty("--cct-alto", `${nodo.offsetHeight}px`);
+}
+
 function mostrar() {
   if (!nodo) return;
+  ajustarAlCelular();
   const estaba = !nodo.hidden;
   nodo.hidden = false;
   document.body.classList.add("cc-teclado-abierto");
@@ -435,6 +543,9 @@ export function iniciarTecladoCC() {
   nodo.setAttribute("role", "group");
   nodo.setAttribute("aria-label", "Teclado de CódigoCamp");
   document.body.appendChild(nodo);
+  ajustarAlCelular();
+  addEventListener("resize", () => { if (!nodo.hidden) return; ajustarAlCelular(); });
+  addEventListener("orientationchange", () => setTimeout(() => { ajustarAlCelular(); if (!nodo.hidden) pintar(); }, 250));
   pintar();
   // Como el teclado del celular: al APOYAR el dedo solo se ve la tecla en grande; se escribe al SOLTAR (si deslizas a
   // otra tecla, se escribe esa). Mantener pulsado abre las variantes (á, ñ, ¿…) y se elige deslizando o tocando.
@@ -456,15 +567,21 @@ export function iniciarTecladoCC() {
     vistaTecla(b);
     const k = b.dataset.k;
     activa = { k, b, conVariantes: false };
+    activa.x0 = e.clientX; activa.y0 = e.clientY;
     if (REPITE(k)) {   // borrar y flechas: al apoyar, y se repite como un teclado de verdad
       void chispas(b);
       enviarYSugerir(k);
       activa.hecha = true;
-      repetir = setTimeout(function rep() { enviarYSugerir(k); repetir = setTimeout(rep, 60); }, 420);
+      let veces = 0;
+      repetir = setTimeout(function rep() {
+        veces++;
+        if (k === "⌫" && veces > 25) borrarPalabra(); else enviarYSugerir(k);   // como Gboard: después de un rato borra palabras
+        repetir = setTimeout(rep, k === "⌫" && veces > 25 ? 170 : 60);
+      }, 420);
       return;
     }
     const base = k.toLowerCase();
-    if (VARIANTES[base]) {
+    if (variantesDe(k) && k !== "espacio") {
       clearTimeout(largo);
       largo = setTimeout(() => {
         if (!activa || activa.b !== b) return;
@@ -472,8 +589,9 @@ export function iniciarTecladoCC() {
         const r = b.getBoundingClientRect(), caja = document.createElement("div");
         caja.className = "cct-var";
         const may = capa === "abc" && (mayus || bloqMayus);
-        caja.innerHTML = [k, ...VARIANTES[base]].map((x) => (may ? x.toUpperCase() : x)).map((x) => `<button type="button" data-var="${x.replace(/"/g, "&quot;")}">${x.replace(/</g, "&lt;")}</button>`).join("");
-        caja.style.left = `${Math.max(4, Math.min(r.left - 20, innerWidth - 44 * (VARIANTES[base].length + 1) - 12))}px`;
+        const vs = variantesDe(k), lista = NUMERO_DE[base] ? vs : [k, ...vs];
+        caja.innerHTML = lista.map((x) => (may ? x.toUpperCase() : x)).map((x, i) => `<button type="button" data-var="${x.replace(/"/g, "&quot;")}"${i === 0 ? ' class="on"' : ""}>${x.replace(/</g, "&lt;")}</button>`).join("");
+        caja.style.left = `${Math.max(4, Math.min(r.left - 20, innerWidth - 44 * lista.length - 12))}px`;
         caja.style.bottom = `${innerHeight - r.top + 6}px`;
         nodo.appendChild(caja);
         activa.conVariantes = true;
@@ -482,7 +600,22 @@ export function iniciarTecladoCC() {
     }
   });
   nodo.addEventListener("pointermove", (e) => {
-    if (!activa || activa.hecha) return;
+    if (!activa) return;
+    // ⌫ deslizando a la izquierda: borra una palabra por cada tramo (como Gboard)
+    if (activa.k === "⌫" && activa.x0 - e.clientX > 28) {
+      clearTimeout(repetir); repetir = null;
+      const tramos = Math.floor((activa.x0 - e.clientX - 28) / 36) + 1;
+      while ((activa.borradas || 0) < tramos) { borrarPalabra(); activa.borradas = (activa.borradas || 0) + 1; try { navigator.vibrate?.(5); } catch { /* nada */ } }
+      return;
+    }
+    // Barra espaciadora deslizando: mueve el cursor (como Gboard); al soltar no escribe el espacio
+    if (activa.k === "espacio" && (activa.cursor || Math.abs(e.clientX - activa.x0) > 14)) {
+      if (!activa.cursor) { activa.cursor = true; activa.xc = e.clientX; activa.b.classList.add("cct-arrastre"); }
+      const pasos = Math.trunc((e.clientX - activa.xc) / 11);
+      if (pasos) { moverCursor(pasos); activa.xc += pasos * 11; try { navigator.vibrate?.(3); } catch { /* nada */ } }
+      return;
+    }
+    if (activa.hecha) return;
     if (activa.conVariantes) { marcarVariante(e.clientX, e.clientY); return; }
     const t = teclaEn(e.clientX, e.clientY);
     if (t && t !== activa.b && t.dataset.k) {   // deslizó a otra tecla: esa es la que se escribirá
@@ -495,7 +628,8 @@ export function iniciarTecladoCC() {
   const soltar = (e, cancelar = false) => {
     clearTimeout(repetir); clearTimeout(largo); repetir = null;
     const a = activa; activa = null;
-    nodo.querySelectorAll(".pulsada").forEach((x) => x.classList.remove("pulsada"));
+    nodo.querySelectorAll(".pulsada, .cct-arrastre").forEach((x) => x.classList.remove("pulsada", "cct-arrastre"));
+    if (a?.cursor) { setTimeout(sugerir, 0); return; }   // movió el cursor con el espacio: no escribe nada
     if (!a || a.hecha || cancelar) { nodo.querySelector(".cct-var")?.remove(); return; }
     let k = a.k;
     if (a.conVariantes) {
@@ -506,8 +640,9 @@ export function iniciarTecladoCC() {
       const r = a.b.getBoundingClientRect(), caja = document.createElement("div");
       caja.className = "cct-var";
       const may = capa === "abc" && (mayus || bloqMayus);
-      caja.innerHTML = [k, ...VARIANTES[k.toLowerCase()]].map((x) => (may ? x.toUpperCase() : x)).map((x) => `<button type="button" data-var="${x.replace(/"/g, "&quot;")}">${x.replace(/</g, "&lt;")}</button>`).join("");
-      caja.style.left = `${Math.max(4, Math.min(r.left - 20, innerWidth - 44 * (VARIANTES[k.toLowerCase()].length + 1) - 12))}px`;
+      const vs = variantesDe(k), lista = NUMERO_DE[k.toLowerCase()] ? vs : [k, ...vs];
+      caja.innerHTML = lista.map((x) => (may ? x.toUpperCase() : x)).map((x) => `<button type="button" data-var="${x.replace(/"/g, "&quot;")}">${x.replace(/</g, "&lt;")}</button>`).join("");
+      caja.style.left = `${Math.max(4, Math.min(r.left - 20, innerWidth - 44 * lista.length - 12))}px`;
       caja.style.bottom = `${innerHeight - r.top + 6}px`;
       nodo.appendChild(caja);
       return;

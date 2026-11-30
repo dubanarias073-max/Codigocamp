@@ -102,6 +102,7 @@ const azar = (l) => l[Math.floor(Math.random() * l.length)];
 // Se guardan un par «pensadas» de antemano para que responda al instante; si la IA no está, usa sus frases de siempre.
 const PIENSA = { dichas: [], listas: {}, pidiendo: {}, apagada: 0 };
 const paginaActual = () => (location.pathname.split("/").pop() || "inicio").replace(".html", "");
+try { if (sessionStorage.getItem("cc_codi_sin_ia") === "1") PIENSA.apagada = Date.now() + 30 * 60 * 1000; } catch { /* sin almacenamiento */ }
 export async function codiPiensa(motivo, mensaje = "") {
   if (Date.now() < PIENSA.apagada) return null;
   try {
@@ -114,6 +115,11 @@ export async function codiPiensa(motivo, mensaje = "") {
     else if (r.status === 429 || r.status >= 500) PIENSA.apagada = Date.now() + 60 * 1000;
     if (!r.ok) return null;
     const d = await r.json();
+    if (d.sin_ia) {   // este servidor no tiene IA: no se vuelve a preguntar en esta sesión
+      PIENSA.apagada = Date.now() + 30 * 60 * 1000;
+      try { sessionStorage.setItem("cc_codi_sin_ia", "1"); } catch { /* sin almacenamiento */ }
+      return null;
+    }
     if (!d.frase) return null;
     PIENSA.dichas.push(d.frase);
     return d;

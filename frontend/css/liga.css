@@ -1,0 +1,41 @@
+/* Liga semanal y logros */
+.lg-cab { display: flex; align-items: center; gap: 16px; margin: 6px 0 14px; }
+.lg-cab .sub { margin: 4px 0 0; }
+.lg-escudo.lg-emb { background: none; box-shadow: none; border-radius: 0; display: grid; place-items: center; }
+.lg-escudo.lg-emb.bloq { filter: none; opacity: 1; }
+.lg-escudo { flex: none; display: grid; place-items: center; border-radius: 30% 30% 46% 46%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, #fff), var(--c) 60%, color-mix(in srgb, var(--c) 60%, #000)); box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 55%, #000), 0 10px 24px color-mix(in srgb, var(--c) 40%, transparent); }
+.lg-escudo.bloq { filter: grayscale(1) brightness(.75); box-shadow: none; opacity: .55; }
+.lg-divs { display: flex; gap: 14px; overflow-x: auto; padding: 8px 4px 14px; scrollbar-width: none; }
+.lg-divs::-webkit-scrollbar { display: none; }
+.lg-divs > span { display: grid; justify-items: center; gap: 6px; min-width: 56px; opacity: .8; }
+.lg-divs > span.on { opacity: 1; transform: scale(1.12); }
+.lg-divs small { font-size: 11px; font-weight: 700; }
+.lg-tabla { display: grid; gap: 6px; }
+.lg-fila { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: var(--tarjeta, rgba(255,255,255,.04)); border: 2px solid transparent; }
+.lg-fila.yo { border-color: var(--liga, #58cc02); background: color-mix(in srgb, var(--liga, #58cc02) 12%, var(--tarjeta, transparent)); }
+.lg-fila.sube .lg-puesto { color: #58cc02; }
+.lg-fila.baja .lg-puesto { color: #ff4b4b; }
+.lg-puesto { width: 30px; text-align: center; font-weight: 800; font-size: 18px; }
+.lg-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lg-nombre b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-nombre small { opacity: .7; }
+.lg-xp { font-weight: 800; white-space: nowrap; }
+.lg-linea { text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .04em; padding: 4px; border-top: 2px dashed currentColor; margin: 4px 0; }
+.lg-linea.sube { color: #58cc02; } .lg-linea.baja { color: #ff4b4b; }
+.lg-nota { text-align: center; font-size: 13px; opacity: .8; margin: 10px 0; }
+.lg-vacio { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 30px 12px; }
+.lg-modal { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(0,0,0,.6); padding: 20px; animation: lg-aparece .25s ease; }
+.lg-modal-caja { width: min(380px, 100%); display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px 22px; border-radius: 24px; background: var(--fondo-tarjeta, #1b2433); color: inherit; animation: lg-salta .5s cubic-bezier(.3,1.6,.5,1); }
+.lg-modal-caja h2 { margin: 10px 0 0; } .lg-modal-caja p { margin: 0; } .lg-sub { opacity: .75; }
+.lg-premio { font-weight: 800; color: #22d3ee; }
+.lg-modal-caja .bj { margin-top: 10px; width: 100%; }
+@keyframes lg-aparece { from { opacity: 0; } }
+@keyframes lg-salta { from { transform: scale(.6); opacity: 0; } }
+.lg-logros { margin-top: 28px; }
+.lg-logros h2 small { font-size: 14px; opacity: .7; }
+.lg-logros-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.lg-logro { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 14px 10px; border-radius: 16px; background: var(--tarjeta, rgba(255,255,255,.04)); opacity: .55; filter: grayscale(.8); }
+.lg-logro.si { opacity: 1; filter: none; box-shadow: inset 0 0 0 2px #facc15; }
+.lg-logro-ic { font-size: 34px; }
+.lg-logro small { font-size: 12px; opacity: .8; }
+.lg-logro i { font-style: normal; font-size: 12px; font-weight: 700; color: #22d3ee; }

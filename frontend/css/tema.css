@@ -295,3 +295,6 @@ body{background-image:var(--body-img)}
 .rec{background:var(--chip-bg)}
 .resumen p{border-color:var(--chip-bd);background:var(--chip-bg)}
 .onb-pie{border-color:var(--aula-bd);background:var(--pie-bg)}
+
+/* Fondo de las tarjetas: antes no existía y quedaba transparente (o blanco con letra blanca en oscuro) */
+:root,body{--tarjeta:var(--panel)}

@@ -5,11 +5,13 @@ export const zonaHoraria = () => { try { return Intl.DateTimeFormat().resolvedOp
 
 // api(url) hace GET; api(url, datos) hace POST con JSON. Lanza Error con el mensaje del servidor.
 export async function api(url, datos, metodo) {
+  const formulario = typeof FormData !== "undefined" && datos instanceof FormData;   // archivos adjuntos: multipart
   const r = await fetch(url, {
     method: metodo || (datos === undefined ? "GET" : "POST"),
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": csrf(), "X-Zona-Horaria": zonaHoraria() },
-    body: datos === undefined ? undefined : JSON.stringify(datos),
+    headers: formulario ? { "X-CSRFToken": csrf(), "X-Zona-Horaria": zonaHoraria() }
+      : { "Content-Type": "application/json", "X-CSRFToken": csrf(), "X-Zona-Horaria": zonaHoraria() },
+    body: datos === undefined ? undefined : formulario ? datos : JSON.stringify(datos),
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || "No se pudo conectar con el servidor."), { estado: r.status, datos: d });
@@ -54,8 +56,17 @@ export async function apiEnVivo(url, datos, alTexto = () => {}, alEvento = () =>
 
 // Devuelve el usuario con sesión iniciada, o null. También deja lista la cookie csrftoken.
 export async function getUser() {
-  try { return (await api("/api/auth/me/")).user; } catch { return null; }
+  try {
+    return (await api("/api/auth/me/")).user;
+  } catch (x) {
+    // 401 (no has entrado) → iniciar sesión. Sin internet NO (no serviría): se muestra el aviso «sin internet».
+    const sinRed = !navigator.onLine || x.estado === undefined || x.estado === 502 || x.estado === 503 || x.estado === 504;
+    if (!sinRed) return null;
+    if (!location.pathname.startsWith("/offline")) location.replace("/offline.html");
+    return new Promise(() => {});
+  }
 }
+
 
 export const setGuest = (v) => { try { localStorage.setItem("cc_guest", v ? "1" : ""); } catch {} };
 export const isGuest = () => { try { return localStorage.getItem("cc_guest") === "1"; } catch { return false; } };

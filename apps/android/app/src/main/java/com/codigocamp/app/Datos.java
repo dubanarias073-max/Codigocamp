@@ -71,10 +71,15 @@ final class Datos {
 
     /** Descarga los datos (en un hilo aparte, nunca en el principal). */
     static JSONObject descargar(Context c) throws Exception {
+        return descargar(c, "");
+    }
+
+    /** extra: parámetros de más para el servidor (p. ej. «otra=3» para pedir otra pregunta). */
+    static JSONObject descargar(Context c, String extra) throws Exception {
         SharedPreferences p = prefs(c);
         String token = p.getString(CLAVE_TOKEN, null);
         if (token == null) throw new SesionCerrada("Abre CódigoCamp e inicia sesión.");
-        URL url = new URL(base(c) + "/api/widget/?t=" + Uri.encode(token));
+        URL url = new URL(base(c) + "/api/widget/?t=" + Uri.encode(token) + (extra.isEmpty() ? "" : "&" + extra));
         HttpURLConnection con = (HttpURLConnection) url.openConnection();
         con.setConnectTimeout(10000);
         con.setReadTimeout(10000);

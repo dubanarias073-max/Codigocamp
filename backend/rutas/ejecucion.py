@@ -2,7 +2,7 @@
 import threading
 import time
 
-from flask import Blueprint, current_app, jsonify
+from flask import request, Blueprint, current_app, jsonify
 from flask_login import current_user, login_required
 
 from utilidades import api_error, json_body
@@ -35,14 +35,59 @@ def ejecutar_codigo():
         alto = frenar_codigo(data.get("codigo"), archivos, origen=f"ejecutar {str(data.get('lenguaje', ''))[:20]} en el servidor")
         if alto:
             return alto
-        return jsonify(ejecutar(str(data.get("lenguaje", "")), data.get("codigo"), data.get("entrada") or "", archivos))
+        interactivo = current_user.id if data.get("interactivo") is True else None
+        return jsonify(ejecutar(str(data.get("lenguaje", "")), data.get("codigo"), data.get("entrada") or "", archivos, interactivo_uid=interactivo))
     except ValueError as error:
         return api_error(str(error))
+    except Exception as error:
+        from servicios.sesiones_ejecucion import SinCupo
+        if isinstance(error, SinCupo):
+            return api_error(str(error), 429)
+        raise
     except Exception:
         current_app.logger.exception("Falló el ejecutor de código.")
         return api_error("No se pudo ejecutar el código.", 500)
     finally:
         cupo.release()
+
+
+# ------------------------------------- programas interactivos (input, Scanner, scanf…) en el servidor ----
+@bp.get("/api/run/<sid>")
+@login_required
+def salida_interactiva(sid):
+    from servicios import sesiones_ejecucion as se
+    try:
+        desde = max(0, int(request.args.get("desde", 0)))
+    except ValueError:
+        desde = 0
+    try:
+        return jsonify(se.leer(sid, current_user.id, desde, 0.05 if current_app.testing else 1.5))
+    except KeyError as e:
+        return api_error(str(e), 404)
+
+
+@bp.post("/api/run/<sid>/<accion>")
+@login_required
+def control_interactivo(sid, accion):
+    from servicios import sesiones_ejecucion as se
+    data = json_body()
+    if isinstance(data, tuple):
+        return data
+    try:
+        if accion == "entrada":
+            texto = data.get("texto")
+            if not isinstance(texto, str) or len(texto) > 20000:
+                return api_error("Entrada no válida.")
+            return jsonify(ok=se.escribir(sid, current_user.id, texto))
+        if accion == "eof":
+            se.cerrar_entrada(sid, current_user.id)
+            return jsonify(ok=True)
+        if accion == "detener":
+            se.detener(sid, current_user.id)
+            return jsonify(ok=True)
+    except KeyError as e:
+        return api_error(str(e), 404)
+    return api_error("Acción no válida.", 404)
 
 
 # ----------------------------------------------- Python con pip de verdad en el servidor ----
@@ -105,7 +150,7 @@ def python_servidor():
         if alto:
             return alto
         return jsonify(ps.ejecutar(current_user.id, data.get("ruta"), data.get("archivos"),
-                                   str(data.get("entrada") or "")[:20_000], data.get("args"), paquetes=data.get("paquetes")))
+                                   str(data.get("entrada") or "")[:20_000], data.get("args"), paquetes=data.get("paquetes"), interactivo=data.get("interactivo") is True))
     except ValueError as error:
         return api_error(str(error))
     except Exception:

@@ -203,3 +203,40 @@ $("instalar").onclick = async () => { await instalar(); pintarInstalar(); };
 // Sesión
 $("salir").onclick = () => salir(api);
 if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+
+// ---- Notificaciones push (este dispositivo)
+(async () => {
+  const caja = document.getElementById("notifPush"), txt = document.getElementById("notifTxt"), probar = document.getElementById("notifProbar");
+  if (!caja) return;
+  const soporta = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  if (!soporta) { caja.disabled = true; txt.textContent = "Este navegador no permite notificaciones. En iPhone: instala CódigoCamp en la pantalla de inicio y ábrelo desde ahí."; return; }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  caja.checked = !!sub && Notification.permission === "granted";
+  probar.hidden = !caja.checked;
+  const b64 = (s) => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+  caja.onchange = async () => {
+    caja.disabled = true;
+    try {
+      if (caja.checked) {
+        const permiso = await Notification.requestPermission();
+        if (permiso !== "granted") throw new Error("No diste permiso para las notificaciones. Puedes activarlo en los ajustes del navegador.");
+        const { clave } = await api("/api/push/clave");
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(clave) });
+        await api("/api/push/suscribir", { suscripcion: sub.toJSON() });
+        aviso("🔔 Notificaciones activadas en este dispositivo.");
+      } else if (sub) {
+        await api("/api/push/quitar", { endpoint: sub.endpoint }).catch(() => {});
+        await sub.unsubscribe();
+        sub = null;
+        aviso("Notificaciones desactivadas en este dispositivo.");
+      }
+    } catch (e) { caja.checked = false; aviso(e.message, true); }
+    caja.disabled = false;
+    probar.hidden = !caja.checked;
+  };
+  probar.onclick = async () => {
+    try { const r = await api("/api/push/probar", {}); aviso(r.ok ? "Enviada: debería llegarte en unos segundos." : "No se pudo enviar. Desactívalas y actívalas otra vez.", !r.ok); }
+    catch (e) { aviso(e.message, true); }
+  };
+})().catch(() => {});

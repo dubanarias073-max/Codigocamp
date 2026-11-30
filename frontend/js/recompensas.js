@@ -36,7 +36,7 @@ function pintarMedalla(m) {
   if (!m) return;
   if (m.antes_de_inicio) {   // las medallas empiezan el 1 de diciembre de 2026: se muestra la primera que viene
     const p = m.proxima;
-    $("mdArte").innerHTML = `<div class="medalla-por-ganar">${svgMedalla(p.numero, { anio: p.anio, tam: 96, ganada: true })}</div>`;
+    $("mdArte").innerHTML = `<div class="medalla-por-ganar">${svgMedalla(p.numero, { anio: p.anio, tam: 96, ganada: true, especial: p.especial })}</div>`;
     $("t-medalla").textContent = `${p.nombre} · ${p.mes}`;
     $("mdSub").textContent = `¡Las medallas del mes empiezan el 1 de ${p.mes} de ${p.anio}! La primera es «${p.nombre}» (temporada: ${p.temporada}). Ese día aparecerán sus experiencias.`;
     $("mdExps").innerHTML = "";
@@ -47,7 +47,7 @@ function pintarMedalla(m) {
     return;
   }
   // La del mes en curso se ve a todo color (como en Duolingo): es la que estás por ganar
-  $("mdArte").innerHTML = `<div class="${m.ganada ? "medalla-nueva" : "medalla-por-ganar"}">${svgMedalla(m.numero, { anio: m.anio, tam: 96, ganada: true })}</div>`;
+  $("mdArte").innerHTML = `<div class="${m.ganada ? "medalla-nueva" : "medalla-por-ganar"}">${svgMedalla(m.numero, { anio: m.anio, tam: 96, ganada: true, especial: m.especial })}</div>`;
   $("t-medalla").textContent = `${m.nombre} · ${m.mes}`;
   $("mdSub").textContent = m.ganada ? `¡La ganaste! Ya está en tu perfil y la ven tus amigos. Temporada: ${m.temporada}.`
     : `Temporada: ${m.temporada}. Completa las ${m.experiencias.length} experiencias del mes para ganarla; quedará para siempre en tu perfil.`;
@@ -94,3 +94,22 @@ const mostrarRc = (cual) => {
 };
 document.querySelector(".rc-tabs").onclick = (e) => { const t = e.target.closest("[data-rc]"); if (t) { mostrarRc(t.dataset.rc); history.replaceState(null, "", "#" + t.dataset.rc); } };
 if (["hoy", "logros", "temporada"].includes(location.hash.slice(1))) mostrarRc(location.hash.slice(1));
+
+// ---- Eventos de temporada: meta de XP con un fondo exclusivo que solo se gana mientras dura el evento
+api("/api/eventos/").then(({ eventos }) => {
+  if (!eventos?.length) return;
+  const caja = document.createElement("section");
+  caja.id = "eventos";
+  caja.className = "rc-eventos";
+  caja.innerHTML = `<h2>🎉 Eventos de temporada</h2>${eventos.map((e) => {
+    const pct = Math.min(100, Math.round(e.xp / e.meta * 100));
+    const fecha = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es", { day: "numeric", month: "long" });
+    return `<article class="rc-evento${e.activo ? "" : " pronto"}" style="--c1:${esc(e.colores[0])};--c2:${esc(e.colores[1])};--c3:${esc(e.colores[2])}">
+      <span class="rc-ev-emoji">${e.emoji}</span><div><h3>${esc(e.nombre)}</h3><p>${esc(e.descripcion)}</p>
+      ${e.activo ? (e.premio ? '<b class="rc-ev-ok">✅ ¡Lo completaste! El fondo ya está en tu colección.</b>'
+        : `<div class="rc-ev-barra"><i style="width:${pct}%"></i></div><small>${e.xp}/${e.meta} XP · termina el ${fecha(e.hasta)} (quedan ${e.dias} días)</small>`)
+        : `<small>Empieza el ${fecha(e.desde)} (en ${e.dias} días)</small>`}</div></article>`;
+  }).join("")}`;
+  document.getElementById("rcResumen")?.after(caja);
+  if (location.hash === "#eventos") caja.scrollIntoView({ behavior: "smooth" });
+}).catch(() => {});

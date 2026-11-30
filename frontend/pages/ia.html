@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <script src="/js/i18n.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>IA · CódigoCamp</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -53,6 +53,7 @@
             <div class="ia-log" id="log" aria-live="polite"></div>
           </div>
           <div class="ia-pie">
+            <p class="ia-cupo" id="iaCupo" hidden></p>
             <form class="ia-caja" id="f">
               <div class="adj-bandeja" id="bandeja" hidden aria-label="Archivos para la IA"></div>
               <textarea id="q" rows="1" maxlength="12000" placeholder="Escribe tu pregunta…" aria-label="Tu pregunta" enterkeyhint="send"></textarea>

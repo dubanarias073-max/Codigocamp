@@ -72,8 +72,9 @@ class Terminal {
 
   escribir(texto) {
     if (this.captura !== null && this.captura !== undefined && this.captura.length < 200000) this.captura += String(texto);
-    // Terminal «Mi equipo»: la caja para escribir queda siempre al final, después de lo que va llegando
-    const pendiente = this.remota && this.lectura && this.entrada ? this.entrada : null;
+    // Mientras un programa espera lo que escribes (input, scanf, Scanner…), lo que imprime va ANTES del cursor:
+    // la caja para escribir queda siempre al final, como en una terminal de verdad.
+    const pendiente = this.lectura && this.entrada ? this.entrada : null;
     const conFoco = pendiente && document.activeElement === pendiente;
     if (pendiente) pendiente.remove();
     const partes = String(texto).split("\n");

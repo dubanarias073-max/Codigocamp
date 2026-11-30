@@ -127,6 +127,22 @@ export class TerminalReal {
   /** Manda teclas, tamaño o detener: por el canal si está abierto, si no por HTTP (en orden). */
   #mandar(accion, datos = {}) {
     if (this.canal?.readyState === 1) { this.canal.send(JSON.stringify({ a: accion, ...datos })); return; }
+    // Por HTTP: las teclas que llegan mientras va una petición se juntan en UNA sola (no una petición por tecla en fila)
+    if (accion === "entrada") {
+      this.colaTeclas = (this.colaTeclas || "") + datos.texto;
+      if (this.mandandoTeclas) return;
+      this.mandandoTeclas = true;
+      this.enviando = this.enviando.then(async () => {
+        while (this.colaTeclas) {
+          const t = this.colaTeclas; this.colaTeclas = "";
+          await api(`/api/conector/orden/${this.orden}/entrada`, { texto: t }).catch(() => {});
+        }
+      }).finally(() => {
+        this.mandandoTeclas = false;
+        if (this.colaTeclas) { const t = this.colaTeclas; this.colaTeclas = ""; this.#mandar("entrada", { texto: t }); }
+      });
+      return;
+    }
     this.enviando = this.enviando.then(() => api(`/api/conector/orden/${this.orden}/${accion}`, datos)).catch(() => {});
   }
 
@@ -186,7 +202,7 @@ export class TerminalReal {
       if (!t) return;
       if (/[\r\n]/.test(t)) { clearTimeout(this.trasEnter); this.trasEnter = setTimeout(() => this.panel.alComandoReal?.(this), 600); }
       this.#mandar("entrada", { texto: t });
-    }, this.canal ? 0 : 12);
+    }, 0);
   }
 
   enfocar() { requestAnimationFrame(() => { this.#ajustar(); this.term?.focus(); }); }

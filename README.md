@@ -68,40 +68,73 @@ pip install -r requirements.txt
 Crea el archivo `backend/.env` con la configuración local mínima (el resto de opciones está en la [sección 3](#3-configuración-de-variables-backendenv)):
 
 ```env
-# Base de datos: XAMPP (usuario root sin contraseña)
+# ===================== CódigoCamp · PC (Windows + XAMPP) =====================
+
+DEBUG=1
+# 👉 PON AQUÍ: una clave aleatoria. Sácala en la terminal con:
+#    python -c "import secrets; print(secrets.token_urlsafe(48))"
+SECRET_KEY="<pega aquí la clave generada>"
+
+# Base de datos de XAMPP (no cambiar si usas root sin contraseña)
 DATABASE_URL="mysql+pymysql://root:@127.0.0.1:3306/codigocamp?charset=utf8mb4"
+APP_URL="http://localhost:5000"
 
+# Panel de administrador
+ADMIN_EMAIL="tu correo"
+# 👉 PON AQUÍ: una clave que tú inventes (larga, distinta a tu contraseña). No se saca de ningún lado.
+ADMIN_CLAVE="<una clave larga solo tuya>"
 
-# --- IA de CódigoCamp: tutor, página IA y asistente de Trabajo (opcional) ---
-GEMINI_API_KEY="<TU_API_KEY_DE_GEMINI>"
+# 👉 PON AQUÍ: tu API key de Gemini → https://aistudio.google.com/apikey  (botón «Create API key»)
+GEMINI_API_KEY="<tu API key de Google AI Studio>"
 GEMINI_MODEL="gemini-3.5-flash-lite"
+# Opcional, IA de respaldo gratis → https://console.groq.com/keys
+# IA_RESPALDO="groq"
+# GROQ_API_KEY=""
 
-
-# --Panel administrador ---
-ADMIN_EMAIL="correo@gmail.com"
-ADMIN_CLAVE="clave"
-
-# --- Correo electrónico con Gmail (opcional, requiere contraseña de aplicación) ---
+# Correo con Gmail
 SMTP_PORT="587"
-SMTP_USERNAME="finanbot.sena@gmail.com"
-SMTP_APP_PASSWORD="<contraseña_de_aplicación_de_Gmail>"
-SMTP_FROM="finanbot.sena@gmail.com"
+# 👉 PON AQUÍ: tu correo de Gmail (el que enviará los correos)
+SMTP_USERNAME="<tu_correo>@gmail.com"
+# 👉 PON AQUÍ: contraseña de aplicación (16 letras, sin espacios) → https://myaccount.google.com/apppasswords
+#    Primero activa la verificación en 2 pasos → https://myaccount.google.com/signinoptions/twosv
+SMTP_APP_PASSWORD="<contraseña de aplicación de Gmail>"
+# 👉 PON AQUÍ: el mismo correo de arriba
+SMTP_FROM="<tu_correo>@gmail.com"
 
+# Opcional: iniciar sesión con Google → https://console.cloud.google.com/apis/credentials
+#   (Crear credenciales → ID de cliente de OAuth → Aplicación web; agrega la URI de abajo en «URI de redireccionamiento»)
+# GOOGLE_CLIENT_ID="<id>.apps.googleusercontent.com"
+# GOOGLE_CLIENT_SECRET="<secreto>"
+# GOOGLE_REDIRECT_URI="http://localhost:5000/auth/google/callback/"
 
-# --- Iniciar sesión con Google (opcional) ---
-GOOGLE_CLIENT_ID="<TU_GOOGLE_CLIENT_ID>.apps.googleusercontent.com"
-GOOGLE_CLIENT_SECRET="<TU_GOOGLE_CLIENT_SECRET>"
-GOOGLE_REDIRECT_URI="http://localhost:5000/auth/google/callback/"
+# Opcional: git push a GitHub desde Trabajo → https://github.com/settings/developers  (OAuth Apps → New OAuth App)
+#   En «Authorization callback URL» pon la misma dirección de GITHUB_REDIRECT_URI
+# GITHUB_CLIENT_ID=""
+# GITHUB_CLIENT_SECRET=""
+# GITHUB_REDIRECT_URI="http://localhost:5000/auth/github/callback/"
 
-# --- Iniciar sesión con GitHub para git push en Trabajo (opcional; sección 6.1) ---
-GITHUB_CLIENT_ID="<TU_GITHUB_CLIENT_ID>"
-GITHUB_CLIENT_SECRET="<TU_GITHUB_CLIENT_SECRET>"
-GITHUB_REDIRECT_URI="http://localhost:5000/auth/github/callback/"
+# Espacio de cada cuenta (no cambiar)
+ESPACIO_GRATIS_GB=1
+ESPACIO_PREMIUM_GB=5
 
-# Direcciones del proyecto: localhost y el túnel, separadas por coma.
-# CódigoCamp usa la misma por la que entró cada persona (la primera, en los avisos automáticos).
-APP_URL="http://localhost:5000,https://codigocamp.taila41f89.ts.net"
-GOOGLE_REDIRECT_URI="http://localhost:5000/auth/google/callback/,https://codigocamp.taila41f89.ts.net/auth/google/callback/"
+# Premium (precios: clave:precio:días)
+PREMIUM_PLANES="mensual:15000:30,trimestral:39000:90,anual:129000:365"
+PREMIUM_MONEDA="COP"
+PREMIUM_IA_GRATIS=50
+PREMIUM_IA_HORAS=5
+# 👉 PON AQUÍ (cuando los tengas): tus datos para recibir pagos. Salen de tus apps (Daviplata, Nequi, banco, PayPal).
+#    Deja vacío lo que no uses.
+PAGO_TITULAR=""
+PAGO_DAVIPLATA=""
+PAGO_NEQUI=""
+PAGO_LLAVE_BREB=""
+PAGO_BANCO=""
+PAGO_TIPO_CUENTA="Ahorros"
+PAGO_CUENTA=""
+# PayPal para pagos del exterior → https://www.paypal.com/paypalme  (tu enlace paypal.me/…)
+PAGO_PAYPAL=""
+
+BD_EXTERNAS=1
 ```
 
 #### Direcciones que hay que registrar en Google Cloud (local)

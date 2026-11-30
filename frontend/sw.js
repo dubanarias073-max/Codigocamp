@@ -1,13 +1,14 @@
-// Service worker de CódigoCamp: hace que la app se pueda instalar, abre aunque falle la red (página «sin conexión»),
-// guarda en caché los archivos de la interfaz y actualiza el widget de racha (Windows 11).
-const VERSION = "cc-v40";
-const BASE = ["/offline.html", "/img/codi/triste.svg", "/img/codi/saludo.svg", "/js/codi.js", "/js/temporada.js", "/js/escena-codi.js", "/js/prueba.js", "/js/trabajo/analisis.js", "/js/trabajo/analisis-local.js", "/js/trabajo/puertos.js", "/js/trabajo/servidores-dev.js", "/css/app.css", "/css/tema.css", "/js/app.js", "/js/auth.js", "/js/iconos.js", "/js/enlaces.js", "/js/iconos-ilustrados.js", "/js/escenas-tienda.js", "/js/mascota.js", "/js/trabajo/errores-salida.js", "/js/trabajo/conector.js", "/js/trabajo/equipo.js", "/js/trabajo/gitequipo.js", "/js/trabajo/office.js", "/js/trabajo/terminal-real.js", "/js/cosmeticos.js", "/js/carga.js", "/js/tema.js", "/js/i18n.js", "/js/pwa.js",
+// Service worker de CódigoCamp: hace que la app se pueda instalar, carga más rápido los archivos de la interfaz,
+// muestra un aviso claro si se va el internet y actualiza el widget de racha (Windows 11). CódigoCamp funciona con internet.
+const VERSION = "cc-v55";
+const BASE = ["/offline.html", "/js/offline.js", "/img/codi/triste.svg", "/img/codi/saludo.svg", "/js/codi.js", "/js/temporada.js", "/js/escena-codi.js", "/js/prueba.js", "/js/trabajo/analisis.js", "/js/trabajo/analisis-local.js", "/js/trabajo/puertos.js", "/js/trabajo/servidores-dev.js", "/css/app.css", "/css/tema.css", "/js/app.js", "/js/auth.js", "/js/iconos.js", "/js/enlaces.js", "/js/iconos-ilustrados.js", "/js/escenas-tienda.js", "/js/mascota.js", "/js/trabajo/errores-salida.js", "/js/trabajo/conector.js", "/js/trabajo/equipo.js", "/js/trabajo/gitequipo.js", "/js/trabajo/office.js", "/js/trabajo/terminal-real.js", "/js/cosmeticos.js", "/js/carga.js", "/js/tema.js", "/js/i18n.js", "/js/pwa.js",
   "/img/app/icon-192.png", "/img/app/icon-512.png", "/img/logo-icon.png", "/img/favicon.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
+  // borra todo lo anterior (incluidas las copias del antiguo modo «sin conexión»)
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
@@ -61,22 +62,21 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/__equipo/")) { e.respondWith(respuestaEquipo(e, url)); return; }
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return; // datos y sesión: siempre red
   if (req.mode === "navigate") {
-    // Páginas: red primero (siempre lo último); si no hay red, la copia guardada o la página sin conexión.
-    e.respondWith(fetch(req).then((r) => { const copia = r.clone(); if (r.ok) caches.open(VERSION).then((c) => c.put(req, copia)); return r; })
-      .catch(async () => (await caches.match(req)) || caches.match("/offline.html")));
+    // Páginas: siempre de la red. Si no hay internet, un aviso claro con «Reintentar».
+    e.respondWith(fetch(req).catch(() => caches.match("/offline.html")));
     return;
   }
   if (/^\/(css|js|widgets)\//.test(url.pathname) || url.pathname === "/manifest.webmanifest") {
     // Código de la interfaz: red primero, así cada actualización (arreglos de seguridad incluidos) se usa al instante.
     // Sin red, la última copia guardada.
     e.respondWith(fetch(req).then((r) => { if (r.ok && r.type === "basic") { const copia = r.clone(); caches.open(VERSION).then((c) => c.put(req, copia)); } return r; })
-      .catch(async () => (await caches.match(req)) || Response.error()));
+      .catch(async () => (await caches.match(req)) || (await caches.match(url.pathname)) || Response.error()));
     return;
   }
-  if (/^\/(img|vendor)\//.test(url.pathname)) {
+  if (/^\/(img|vendor|fondo-propio)\//.test(url.pathname)) {
     // Imágenes y librerías grandes (Monaco, Pyodide): lo guardado al instante y se actualiza por detrás.
     e.respondWith(caches.open(VERSION).then(async (c) => {
-      const guardada = await c.match(req);
+      const guardada = (await c.match(req)) || (await caches.match(req)) || (await caches.match(url.pathname));
       const red = fetch(req).then((r) => { if (r.ok && r.type === "basic") c.put(req, r.clone()); return r; }).catch(() => guardada);
       return guardada || red;
     }));
@@ -110,3 +110,22 @@ self.addEventListener("widgetclick", (e) => { if (e.action === "abrir") e.waitUn
 self.addEventListener("widgetuninstall", () => {});
 self.addEventListener("periodicsync", (e) => { if (e.tag === "widget-racha") e.waitUntil(actualizarTodos()); });
 self.addEventListener("message", (e) => { if (e.data === "actualizar-widget") e.waitUntil(actualizarTodos()); });
+
+// ---- Notificaciones push (racha en peligro, repaso, liga): llegan aunque CódigoCamp esté cerrado
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { cuerpo: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "CódigoCamp", {
+    body: d.cuerpo || "", icon: "/img/app/icon-192.png", badge: "/img/app/badge-96.png", tag: d.etiqueta || "codigocamp",
+    renotify: true, data: { url: d.url || "/pages/inicio.html" }, vibrate: [60, 40, 60],
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const destino = new URL(e.notification.data?.url || "/pages/inicio.html", self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ventanas) => {
+    const abierta = ventanas.find((v) => v.url.startsWith(self.location.origin));
+    if (abierta) { abierta.navigate(destino).catch(() => {}); return abierta.focus(); }
+    return self.clients.openWindow(destino);
+  }));
+});

@@ -18,8 +18,8 @@ try { if (localStorage.getItem("cc_teclado_propio") === "1" && matchMedia("(poin
 export const elegirCurso = (slug) => api("/api/ajustes/", { curso: slug });
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const NAV = [["inicio", "inicio", "Inicio"], ["recompensas", "recompensas", "Recompensas"], ["chats", "chats", "Chats"], ["aprende", "aprende", "Aprende"], ["trabajo", "trabajo", "Trabajo"], ["ia", "ia", "IA"]];
-const MAS = [["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
+const NAV = [["inicio", "inicio", "Inicio"], ["recompensas", "recompensas", "Recompensas"], ["liga", "liga", "Ligas"], ["aprende", "aprende", "Aprende"], ["trabajo", "trabajo", "Trabajo"], ["ia", "ia", "IA"]];
+const MAS = [["practica", "practica", "Práctica"], ["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
 const url = (p) => `/pages/${p}.html`;
 const parar = () => new Promise(() => {}); // detiene la página mientras el navegador cambia de dirección
 const $ = (id) => document.getElementById(id);
@@ -54,12 +54,12 @@ const chips = (pr) => {
     <span class="chip" title="Experiencia total, no se gasta">${iconoSVG("moneda_xp", "stat-icon")} <b data-s="xp_total">${p.xp_total}</b></span>
     <span class="chip" title="Racha de días">${iconoSVG("racha", "stat-icon")} <b data-s="racha_actual">${p.racha_actual}</b></span>
     <a class="chip chip-salva" href="/pages/tienda.html#potenciador" title="Salvarrachas: si un día no practicas, se gasta uno solo y tu racha no se pierde. Tienes ${p.salvarrachas}. En la tienda puedes tener hasta 2; cada 10 días de racha ganas uno más (aunque pases de 2).">${iconoSVG("salvarrachas", "stat-icon")} <b data-s="salvarrachas">${p.salvarrachas}</b></a>
-    <span class="chip" title="Vidas">${iconoSVG("vidas", "stat-icon")} <b data-s="vidas">${p.vidas}</b></span>`;
+    <span class="chip" title="Vidas">${iconoSVG("vidas", "stat-icon")} <b data-s="vidas">${p.vidas_infinitas ? "∞" : p.vidas}</b></span>`;
 };
 
 // Actualiza los números de las estadísticas sin recargar (después de comprar o completar un reto).
 export function actualizarStats(pr) {
-  document.querySelectorAll("[data-s]").forEach((el) => { if (pr.perfil[el.dataset.s] !== undefined) el.textContent = pr.perfil[el.dataset.s]; });
+  document.querySelectorAll("[data-s]").forEach((el) => { if (pr.perfil[el.dataset.s] !== undefined) el.textContent = el.dataset.s === "vidas" && pr.perfil.vidas_infinitas ? "∞" : pr.perfil[el.dataset.s]; });
   revisarNivel(pr.perfil);
 }
 
@@ -90,6 +90,16 @@ document.addEventListener("click", (e) => {
   sonar("boop"); saltarCodi(c);
 });
 
+/** El antiguo modo «sin conexión» se quitó: se borran sus copias (pueden ser ~55 MB) una sola vez. */
+function limpiarSinConexion() {
+  try {
+    if (localStorage.getItem("cc_sc_limpio") === "1") return;
+    for (const k of Object.keys(localStorage)) if (k.startsWith("cc_offline_")) localStorage.removeItem(k);
+    if (typeof caches !== "undefined") caches.keys().then((ks) => ks.filter((k) => /^cc-(completo|api|sin-conexion)/.test(k)).forEach((k) => caches.delete(k))).catch(() => {});
+    localStorage.setItem("cc_sc_limpio", "1");
+  } catch { /* sin almacenamiento */ }
+}
+
 export async function iniciar(activa) {
   const user = await getUser();
   if (!user) { try { window.CodigoCampApp?.desconectarWidget(); } catch { /* fuera de la app */ } location.replace(url("login")); await parar(); }
@@ -103,6 +113,16 @@ export async function iniciar(activa) {
   // Dentro de la app de Android: el widget queda conectado a esta sesión.
   if (window.CodigoCampApp) import("/js/appnativa.js").then((m) => m.sincronizarWidgetApp(api)).catch(() => {});
   aplicarCosmeticos(user.cosmeticos || {});
+  // ¿El administrador respondió a un aviso de seguridad? Un recordatorio con enlace a la conversación.
+  if (activa !== "avisos") api("/api/avisos/sin-leer").then((r) => {
+    if (!r?.sin_leer) return;
+    const a = document.createElement("a");
+    a.className = "aviso cc-aviso-admin"; a.href = "/pages/avisos.html";
+    a.textContent = `💬 El administrador te respondió (${r.sin_leer}). Toca para leer.`;
+    a.style.cssText = "text-decoration:none;cursor:pointer";
+    document.body.appendChild(a);
+    setTimeout(() => a.remove(), 9000);
+  }).catch(() => {});
   // Si el administrador te quita (o te regala) un cosmético, se actualiza al volver a la pestaña sin recargar
   let ultimaRevision = Date.now(), cosmPuestos = JSON.stringify(user.cosmeticos || {});
   document.addEventListener("visibilitychange", async () => {
@@ -117,11 +137,14 @@ export async function iniciar(activa) {
   const [prog, mis] = await Promise.all([api("/api/progreso/"), api("/api/desafios/").catch(() => ({ hoy: [] }))]);
   const p = prog.perfil;
 
-  const item = ([k, ic, t]) => `<a class="nav-i${k === activa ? " on" : ""}" href="${url(k)}"><span class="ic">${iconoSVG(ic, "nav-icon")}</span><span class="t">${t}</span></a>`;
+  // Premium: en el menú solo si el administrador lo encendió
+  const mas = user.premium?.activo ? [["premium", "premium", user.premium.pagado ? "Premium 👑" : "Premium"], ...MAS] : MAS;
+  const enSeccion = (k) => k === activa || (k === "liga" && ["chats", "duelos", "comunidad"].includes(activa));
+  const item = ([k, ic, t]) => `<a class="nav-i${enSeccion(k) ? " on" : ""}" href="${url(k)}"><span class="ic">${iconoSVG(ic, "nav-icon")}</span><span class="t">${t}</span></a>`;
   $("lado").innerHTML = `<a class="logo-app" href="${url("inicio")}"><img src="/img/logo-icon.png" alt="" width="34" height="34"><span>codigocamp</span></a>`
-    + NAV.map(item).join("") + '<p class="grupo">Más</p>' + MAS.map(item).join("")
+    + NAV.map(item).join("") + '<p class="grupo">Más</p>' + mas.map(item).join("")
     + `<button class="nav-i nav-instalar" id="navInstalar" type="button" hidden><span class="ic" aria-hidden="true">${iconoSVG("instalar", "nav-icon")}</span><span class="t">Instalar app</span></button>`
-    + `<a class="yo-chip" href="${url("perfil")}" title="Tu perfil">${fotoDe(user, { tam: 34 })}<span><b>${esc(user.nombre.split(" ")[0])}</b><small>@${esc(user.alias || "")}</small></span></a>`;
+    + `<a class="yo-chip" href="${url("perfil")}" title="Tu perfil">${fotoDe(user, { tam: 34 })}<span><b>${esc(user.nombre.split(" ")[0])}${user.premium?.pagado ? " 👑" : ""}</b><small>@${esc(user.alias || "")}</small></span></a>`;
 
   // «Instalar app» en el menú mientras CódigoCamp no esté instalado (y no estés dentro de la app de Android)
   const pintarInstalar = () => {
@@ -186,12 +209,18 @@ export async function iniciar(activa) {
     tic();
   }).catch(() => {});
 
-  $("inf").innerHTML = NAV.map(([k, ic, t]) => `<a class="inf-i${k === activa ? " on" : ""}" href="${url(k)}" aria-label="${t}">${iconoSVG(ic, "nav-icon")}</a>`).join("")
+  $("inf").innerHTML = NAV.map(([k, ic, t]) => `<a class="inf-i${enSeccion(k) ? " on" : ""}" href="${url(k)}" aria-label="${t}">${iconoSVG(ic, "nav-icon")}</a>`).join("")
     + `<button class="inf-i" id="masBtn" type="button" aria-label="Más">${iconoSVG("configuracion", "nav-icon")}</button>
-       <div class="mas" id="masMenu" hidden>${MAS.map(item).join("")}</div>`;
+       <div class="mas" id="masMenu" hidden>${mas.map(item).join("")}</div>`;
   $("masBtn").onclick = () => { $("masMenu").hidden = !$("masMenu").hidden; };
 
   $("contenido").insertAdjacentHTML("afterbegin", `<div class="tope">${chips(prog)}</div>`);
   document.body.classList.remove("cargando");
+  // Sin internet (app guardada en el dispositivo): se avisa que se ve lo último guardado
+  const avisoRed = () => { if (!navigator.onLine) aviso("📡 Sin conexión: ves lo último guardado. Lo que hagas se guarda en tu cuenta al volver internet."); };
+  avisoRed(); addEventListener("offline", avisoRed);
+  // Lecciones hechas sin conexión: se guardan en tu cuenta en cuanto vuelve internet
+  limpiarSinConexion();
+  import("/js/iconos-emoji.js").then((m) => m.activarIconos()).catch(() => {});   // emojis → íconos de CódigoCamp
   return { user, prog };
 }

@@ -230,7 +230,7 @@ def _reparar(uid, extra=()):
     return aviso
 
 
-def ejecutar(uid, ruta, archivos, entrada="", args=None, paquetes=None):
+def ejecutar(uid, ruta, archivos, entrada="", args=None, paquetes=None, interactivo=False):
     """Ejecuta `ruta` (un .py del proyecto) con el Python del servidor y los paquetes del usuario."""
     if not activo():
         raise ValueError("La ejecución de Python en el servidor está desactivada (PYTHON_SERVIDOR=0).")
@@ -259,6 +259,26 @@ def ejecutar(uid, ruta, archivos, entrada="", args=None, paquetes=None):
     except (ValueError, RuntimeError, OSError) as e:
         aviso = f"(No se pudieron reinstalar los paquetes del servidor: {e})\n"
     py = python_de(uid) if os.path.exists(python_de(uid)) else sys.executable
+    if interactivo:
+        # Como en la terminal de VS Code: el programa queda corriendo y recibe lo que escribes (input()).
+        from servicios import ejecutor as ej
+        d = tempfile.mkdtemp(prefix="cc_py_")
+        for r, c in limpios.items():
+            destino = os.path.join(d, *r.split("/"))
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            with open(destino, "w", encoding="utf-8", newline="\n") as f:
+                f.write(c)
+        cwd = os.path.join(d, *ruta.split("/")[:-1]) if "/" in ruta else d
+        ej._hilo.uid, ej._hilo.carpeta, ej._hilo.sesion = uid, d, None
+        try:
+            codigo, texto = _correr([py, "-X", "utf8", "-u", os.path.join(d, *ruta.split("/")), *args], cwd, tiempo=TIEMPO_RUN, entrada="", compilar=True)
+            sid = ej._hilo.sesion
+        finally:
+            ej._hilo.uid, ej._hilo.sesion = None, None
+        if not sid:
+            shutil.rmtree(d, ignore_errors=True)
+            return {"salida": aviso + texto, "error": True, "donde": "servidor"}
+        return {"sesion": sid, "salida": aviso, "donde": "servidor"}
     with tempfile.TemporaryDirectory(prefix="cc_py_") as d:
         for r, c in limpios.items():
             destino = os.path.join(d, *r.split("/"))

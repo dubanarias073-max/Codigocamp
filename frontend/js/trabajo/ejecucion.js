@@ -1152,6 +1152,80 @@ export async function cargarStdlibAparte(pyo, nombres = ["ssl", "hashlib", "sqli
 
 const limpiarTraza = (mensaje) => String(mensaje).split("\n").filter((l) => !/_pyodide|pyodide\/|python3\d+\.zip/.test(l)).join("\n").trim();
 
+/** input(), sys.stdin y getpass leen de la terminal de Trabajo. Con JSPI el programa se pausa de verdad mientras escribes. */
+const ENTRADA_INTERACTIVA = `
+import builtins as _b, sys as _s, io as _io
+try:
+    from pyodide.ffi import run_sync as _rs, can_run_sync as _crs
+except Exception:
+    _rs = None
+    _crs = lambda: False
+import js as _js
+if not hasattr(_b, "_cc_input_original"):
+    _b._cc_input_original = _b.input
+def _cc_leer(texto="", secreto=False):
+    try:
+        _s.stdout.flush()
+    except Exception:
+        pass
+    if _rs is None or not _crs():
+        return None
+    r = _rs(_js.__ccLeerLinea(str(texto), bool(secreto)))
+    return None if r is None else str(r)
+def _cc_input(prompt=""):
+    if _rs is None or not _crs():
+        return _b._cc_input_original(prompt)
+    r = _cc_leer(prompt)
+    if r is None:
+        raise EOFError("EOF when reading a line")
+    return r
+class _CCStdin(_io.TextIOBase):
+    encoding = "utf-8"
+    def readable(self):
+        return True
+    def isatty(self):
+        return True
+    def fileno(self):
+        return 0
+    def readline(self, size=-1):
+        if _rs is None or not _crs():
+            return _s.__stdin__.readline()
+        r = _cc_leer("")
+        return "" if r is None else r + "\\n"
+    def read(self, size=-1):
+        partes = []
+        while True:
+            r = self.readline()
+            if not r:
+                break
+            partes.append(r)
+            if size is not None and size >= 0 and sum(map(len, partes)) >= size:
+                break
+        return "".join(partes)
+    def __iter__(self):
+        return self
+    def __next__(self):
+        r = self.readline()
+        if not r:
+            raise StopIteration
+        return r
+_b.input = _cc_input
+if _rs is not None:
+    _s.stdin = _CCStdin()
+    try:
+        import getpass as _gp
+        def _cc_getpass(prompt="Password: ", stream=None):
+            if not _crs():
+                return _b._cc_input_original(prompt)
+            r = _cc_leer(prompt, True)
+            if r is None:
+                raise EOFError
+            return r
+        _gp.getpass = _cc_getpass
+    except Exception:
+        pass
+`;
+
 export async function ejecutarPython(o) {
   let pyo;
   try {
@@ -1189,11 +1263,21 @@ export async function ejecutarPython(o) {
     escribirEnPyodide(pyo, py, binarios);
     const cwd = `${RAIZ_PY}${o.cwd ? "/" + o.cwd : ""}`;
     pyo.FS.chdir(cwd);
-    pyo.setStdout({ batched: (s) => o.out(s + "\n") });
-    pyo.setStderr({ batched: (s) => o.err(s + "\n") });
+    // Salida al instante (no por líneas): así «print("Nombre: ", end="")» o el texto de input() se ve ANTES de escribir.
+    const dec = new TextDecoder(), decErr = new TextDecoder();
+    pyo.setStdout({ write: (b) => { o.out(dec.decode(b, { stream: true })); return b.length; } });
+    pyo.setStderr({ write: (b) => { o.err(decErr.decode(b, { stream: true })); return b.length; } });
     // Lo escrito en la terminal antes de ejecutar (o pegado, o «echo … | python»): una línea por cada input().
     const lineas = typeof o.entrada === "string" ? o.entrada.replace(/\r\n?/g, "\n").split("\n") : null;
     if (lineas && lineas[lineas.length - 1] === "") lineas.pop();
+    // input() como en VS Code: el programa se PAUSA y escribes en la terminal (sin ventanas emergentes).
+    // Se usa JSPI (Chrome/Edge 137+, Android incluido); en navegadores sin JSPI queda la ventanita de antes.
+    globalThis.__ccLeerLinea = async (texto, secreto) => {
+      if (lineas) return lineas.length ? lineas.shift() : null;
+      if (!o.leerLinea) return null;
+      const r = await o.leerLinea(texto ?? "", { secreto: Boolean(secreto) });
+      return r ?? null;
+    };
     pyo.setStdin({ stdin: () => {
       if (lineas) return lineas.length ? lineas.shift() : undefined;
       const r = globalThis.prompt?.("Entrada para input():");
@@ -1201,6 +1285,7 @@ export async function ejecutarPython(o) {
       o.out(r + "\n");
       return r;
     } });
+    pyo.runPython(ENTRADA_INTERACTIVA);
     pyo.runPython(`import sys\nfor _p in (${JSON.stringify(cwd)}, ${JSON.stringify(RAIZ_PY)}):\n    if _p not in sys.path: sys.path.insert(0, _p)\nsys.argv = ${JSON.stringify([o.ruta === "<cadena>" ? "-c" : FS.nombreBase(o.ruta), ...(o.args || [])])}`);
     if (conBd) pyo.runPython(`preparar_bd(${JSON.stringify(RAIZ_PY)})`);
     await pyo.runPythonAsync(o.codigo, { filename: o.ruta === "<cadena>" ? "<cadena>" : `${RAIZ_PY}/${o.ruta}` });
@@ -1266,15 +1351,30 @@ export function crearEjecutores({ api, almacenPip = null, archivos = null, bd = 
     },
     bytesDe: (marcador) => archivos.bytes(marcador),
     async phpServidor(accion, datos) { return api(`/api/trabajo/php/${accion}`, datos); },
-    async pythonServidor({ ruta, archivos, entrada = "", args = [] }) {
+    async pythonServidor({ ruta, archivos, entrada = "", args = [], interactivo = false }) {
       try {
-        const d = await api("/api/python/run", { ruta, archivos, entrada, args, paquetes: paquetesServidor() });
-        return { salida: d.salida || "", error: Boolean(d.error) };
+        const d = await api("/api/python/run", { ruta, archivos, entrada, args, paquetes: paquetesServidor(), interactivo });
+        return { salida: d.salida || "", error: Boolean(d.error), sesion: d.sesion || null };
       } catch (error) {
         return { salida: error.message, error: true };
       }
     },
-    async servidor({ lenguaje, codigo, entrada = "", archivos = [] }) {
+    /** Programa interactivo que corre en el servidor: leer su salida, mandarle líneas, EOF o detenerlo. */
+    sesionServidor: {
+      leer: (sid, desde) => api(`/api/run/${encodeURIComponent(sid)}?desde=${desde}`),
+      entrada: (sid, texto) => api(`/api/run/${encodeURIComponent(sid)}/entrada`, { texto }),
+      eof: (sid) => api(`/api/run/${encodeURIComponent(sid)}/eof`, {}),
+      detener: (sid) => api(`/api/run/${encodeURIComponent(sid)}/detener`, {}),
+    },
+    async servidor({ lenguaje, codigo, entrada = "", archivos = [], interactivo = false }) {
+      if (interactivo) {
+        try {
+          const d = await api("/api/run", { lenguaje, codigo, archivos, interactivo: true });
+          return { salida: d.salida || "", error: Boolean(d.error), donde: d.donde || "", sesion: d.sesion || null, sinInteractivo: d.interactivo === false };
+        } catch (error) {
+          return { salida: error.message, error: true };
+        }
+      }
       let reloj;
       const limite = new Promise((resolver) => { reloj = setTimeout(() => resolver({ salida: "El servidor tardó demasiado en responder (los compiladores en línea a veces van lentos). Inténtalo de nuevo.", error: true }), 75_000); });
       try {

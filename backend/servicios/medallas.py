@@ -36,8 +36,43 @@ POOL = [
     {"clave": "dias", "icono": "📅", "titulo": "Practica {meta} días distintos", "medida": "dias", "meta": 15, "premio": {"diamante": 150, "salvarrachas": 1}},
     {"clave": "ia", "icono": "🤖", "titulo": "Hazle {meta} preguntas al tutor de IA", "medida": "ia", "meta": 20, "premio": {"diamante": 100}},
     {"clave": "ejecuciones", "icono": "▶️", "titulo": "Ejecuta tu código {meta} veces en Trabajo", "medida": "ejecuciones", "meta": 30, "premio": {"diamante": 100, "xp": 30}},
-    {"clave": "mensajes", "icono": "💬", "titulo": "Envía {meta} mensajes a tus amigos", "medida": "mensajes", "meta": 25, "premio": {"diamante": 90}},
 ]
+# (ninguna experiencia necesita amigos: la medalla del mes se puede ganar estudiando solo)
+
+# Lo que el administrador puede pedir en una medalla del mes creada desde el panel
+MEDIDAS = {
+    "encargos": ("🗓️", "Supera {meta} encargos del día"), "xp": ("⭐", "Gana {meta} XP este mes"),
+    "niveles": ("🎯", "Completa {meta} niveles de retos"), "perfectos": ("💎", "Termina {meta} niveles sin fallos"),
+    "lecciones": ("📚", "Completa {meta} lecciones en Aprende"), "dias": ("📅", "Practica {meta} días distintos"),
+    "ia": ("🤖", "Hazle {meta} preguntas al tutor de IA"), "ejecuciones": ("▶️", "Ejecuta tu código {meta} veces en Trabajo"),
+}
+
+
+def medalla_admin(fecha):
+    """Medalla del mes creada en el panel para ese mes (o None)."""
+    from models import MedallaEspecial
+    try:
+        return MedallaEspecial.query.filter_by(mes=f"{fecha:%Y-%m}", activa=True).order_by(MedallaEspecial.id.desc()).first()
+    except Exception:  # noqa: BLE001  (base sin la columna todavía)
+        db.session.rollback()
+        return None
+
+
+def limpiar_experiencias(lista):
+    """Experiencias de una medalla del mes del panel: de la lista cerrada MEDIDAS, metas razonables y premio en diamantes."""
+    salida = []
+    for e in (lista if isinstance(lista, list) else [])[:6]:
+        if not isinstance(e, dict) or e.get("medida") not in MEDIDAS:
+            continue
+        try:
+            meta = max(1, min(5000, int(e.get("meta") or 1)))
+            dia = max(0, min(2000, int(e.get("diamante") or 0)))
+        except (TypeError, ValueError):
+            continue
+        if any(x["medida"] == e["medida"] for x in salida):
+            continue
+        salida.append({"medida": e["medida"], "meta": meta, "diamante": dia})
+    return salida
 PREMIO_MEDALLA = {"diamante": 500, "xp": 150, "vidas": 5, "salvarrachas": 1}
 # Como Duolingo: la barra del mes se llena con los encargos de hoy que superas; cada tramo abre un cofre
 HITOS_ENCARGOS = [
@@ -76,7 +111,13 @@ def _mes(fecha):
 
 
 def experiencias_del_mes(fecha):
-    """Las 4 experiencias de ese mes: el desafío (encargos) y 3 que cambian cada mes (iguales para todos)."""
+    """Las 4 experiencias de ese mes: el desafío (encargos) y 3 que cambian cada mes (iguales para todos).
+    Si el administrador creó la medalla de ese mes con sus propias experiencias, se usan esas."""
+    adm = medalla_admin(fecha)
+    propias = limpiar_experiencias(adm.experiencias) if adm is not None else []
+    if propias:
+        return [{"clave": e["medida"], "icono": MEDIDAS[e["medida"]][0], "titulo": MEDIDAS[e["medida"]][1].format(meta=e["meta"]),
+                 "medida": e["medida"], "meta": e["meta"], "premio": {"diamante": e["diamante"]} if e["diamante"] else {"xp": 20}} for e in propias]
     r = random.Random(f"cc-medalla-{fecha:%Y-%m}")
     extra = r.sample(POOL, 3)
     desafio = {"clave": "desafio", "icono": "🗓️", "titulo": f"Supera {META_MES // PUNTOS_POR_DESAFIO} encargos del día",
@@ -115,9 +156,15 @@ def estado_del_mes(usuario_id, fecha):
 
 
 def diseno(mes, anio):
-    """Nombre e info de la medalla de ese mes de ese año (cada año cambia)."""
+    """Nombre e info de la medalla de ese mes de ese año (cada año cambia). Si el administrador la diseñó, la suya."""
+    from datetime import date
     m = MEDALLAS[mes]
-    return {"numero": mes, "nombre": m["nombres"][anio % len(m["nombres"])], "icono": m["icono"], "temporada": m["temporada"]}
+    base = {"numero": mes, "nombre": m["nombres"][anio % len(m["nombres"])], "icono": m["icono"], "temporada": m["temporada"]}
+    adm = medalla_admin(date(anio, mes, 1))
+    if adm is not None:
+        base.update(nombre=adm.nombre, icono=adm.icono, temporada=adm.descripcion or m["temporada"],
+                    especial={"nombre": adm.nombre, "icono": adm.icono, "color": adm.color, "diseno": adm.diseno or None})
+    return base
 
 
 def revisar_mes(profile, fecha):
@@ -157,7 +204,7 @@ def revisar_mes(profile, fecha):
         dar(PREMIO_MEDALLA)
         ganados.append({"clave": f"medalla-{estado['clave']}", "titulo": f"¡Ganaste la medalla de {estado['mes']}: {estado['nombre']}!",
                         "encabezado": f"🏅 Medalla de {estado['mes']}", "premio": reward_text(PREMIO_MEDALLA), "datos": dict(PREMIO_MEDALLA),
-                        "cofre": "legendario", "medalla": {"clave": estado["clave"], "numero": estado["numero"], "nombre": estado["nombre"], "icono": estado["icono"]}})
+                        "cofre": "legendario", "medalla": {"clave": estado["clave"], "numero": estado["numero"], "nombre": estado["nombre"], "icono": estado["icono"], "especial": estado.get("especial")}})
     if ganados:
         db.session.flush()
     return ganados

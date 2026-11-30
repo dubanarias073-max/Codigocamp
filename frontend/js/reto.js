@@ -27,6 +27,11 @@ else {
 
 // cola: las preguntas falladas vuelven al final hasta acertarlas
 let datos, cola = [], total = 0, hechas = 0, fallos = 0, vidas = 0, fase = "preguntar", render = null, ultimoOk = false, enCurso = false;
+// Como en Duolingo: racha de aciertos seguidos, aciertos al primer intento (precisión) y tiempo de la lección
+let seguidas = 0, mejorRacha = 0, primerIntento = 0, inicioLeccion = Date.now();
+const ELOGIOS = ["¡Muy bien!", "¡Excelente!", "¡Genial!", "¡Perfecto!", "¡Así se hace!", "¡Impecable!", "¡Bien hecho!"];
+const ANIMO = ["Casi lo tienes", "Uy, no era esa", "¡No pasa nada! Sigue", "Revisa la explicación"];
+const azar = (lista) => lista[Math.floor(Math.random() * lista.length)];
 let sonidoActivo = true, audioContext = null, audioDisponible = Boolean(window.AudioContext || window.webkitAudioContext), animacionRespuesta;
 try { sonidoActivo = localStorage.getItem("cc_sonido") !== "0"; } catch {}
 sonidoActivo = sonidoActivo && audioDisponible;
@@ -114,7 +119,8 @@ const RENDER = {
   opcion(q, cont, cambio) {
     if (q.codigo) cont.append(el("pre", q.codigo, "cod"));
     let sel = null; const botones = q.opciones.map((t, i) => {
-      const b = el("button", t, "opc"); b.type = "button";
+      const b = el("button", null, "opc"); b.type = "button";
+      b.append(el("kbd", String(i + 1), "opc-n"), el("span", t));
       b.onclick = () => { sel = t; botones.forEach((x) => x.classList.toggle("sel", x === b)); cambio(); }; cont.append(b); return b; });
     return { obtener: () => sel, bloquear: () => botones.forEach((b) => { b.disabled = true; }) };
   },
@@ -245,16 +251,32 @@ const RENDER = {
 const SALTO = (new URLSearchParams(location.search).get("salto") || "").match(/^(seccion|etapa):(\d+)$/);
 let examen = null;
 
+// Repaso inteligente (?repaso=1): las preguntas que fallaste vuelven espaciadas; no gasta vidas
+const REPASO = new URLSearchParams(location.search).get("repaso") === "1";
+
 async function main() {
   const idNivel = new URLSearchParams(location.search).get("nivel");
-  if (!SALTO && !/^\d+$/.test(idNivel || "")) { location.replace("aprende.html"); return; }
-  try { datos = await api(SALTO ? `/api/salto/${SALTO[1]}/${SALTO[2]}/` : "/api/nivel/" + idNivel + "/"); examen = datos.examen || null; }
-  catch (e) { $("cuerpo").innerHTML = ""; $("cuerpo").append(el("p", e.message, "vacio")); return; }
-  vidas = datos.vidas; $("vidas").textContent = vidas;
+  if (!SALTO && !REPASO && !/^\d+$/.test(idNivel || "")) { location.replace("aprende.html"); return; }
+  try { datos = await api(SALTO ? `/api/salto/${SALTO[1]}/${SALTO[2]}/` : REPASO ? "/api/repaso/" : "/api/nivel/" + idNivel + "/"); examen = datos.examen || null; }
+  catch (e) {
+    if (!navigator.onLine) { $("cuerpo").innerHTML = `<div class="fin"><h1>📡 Sin internet</h1><p>CódigoCamp necesita internet. Revisa tu conexión y vuelve a intentarlo.</p><button class="bj" type="button" onclick="location.reload()">Reintentar</button></div>`; return; }
+    $("cuerpo").innerHTML = ""; $("cuerpo").append(el("p", e.message, "vacio")); return;
+  }
+  if (REPASO) {
+    const caja = document.querySelector(".r-vidas");
+    if (caja) { caja.title = "El repaso no gasta vidas"; caja.innerHTML = '🧠 <span id="vidas"></span>'; }
+    if (!datos.retos.length) {
+      enCurso = false;
+      $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${codiSVG("celebra", { tam: 150 })}</div><h1>¡Todo al día!</h1><p>No tienes preguntas para repasar hoy. Cuando falles alguna, volverá aquí en el momento justo para que no se te olvide.</p><a class="bj" href="/pages/inicio.html">Volver al camino</a></div>`;
+      return;
+    }
+  }
+  vidas = datos.vidas; $("vidas").textContent = REPASO ? "" : datos.infinitas ? "∞" : vidas;
+  if (datos.infinitas) document.querySelector(".r-vidas")?.setAttribute("title", "Premium: vidas infinitas");
   if (/^#[0-9a-f]{6}$/i.test(datos.curso.color || "")) {
     document.documentElement.style.setProperty("--curso", datos.curso.color);
   }
-  if (vidas <= 0 && !examen) { enCurso = false; $("sinVidas").hidden = false; return; }
+  if (vidas <= 0 && !examen && !REPASO) { enCurso = false; $("sinVidas").hidden = false; return; }
   cola = datos.retos.map((q) => ({ q, ultimo: null })); total = cola.length;
   if (examen) {   // aviso al empezar: qué es y cuántos errores se permiten
     const caja = document.querySelector(".r-vidas");
@@ -283,7 +305,9 @@ function mostrar() {
   enunciado.className = "r-enunciado";
   enunciado.innerHTML = `<span class="r-codi-preg">${codiSVG(hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando", { tam: 84 })}</span>`;
   enunciado.append(el("h1", q.enunciado));
-  cont.replaceChildren(el("p", TIPOS[q.tipo], "r-tipo"), enunciado);
+  const tipo = el("p", TIPOS[q.tipo], "r-tipo");
+  if (item.fallada) tipo.prepend(el("span", "↺ Error anterior", "r-repaso"));   // la que fallaste vuelve
+  cont.replaceChildren(tipo, enunciado);
   cont.classList.remove("entra"); void cont.offsetWidth; cont.classList.add("entra");   // la pregunta entra con animación
   render = RENDER[q.tipo](q, cont, () => { $("accion").disabled = render.obtener() == null; }, item);
   window.scrollTo({ top: 0 });
@@ -297,7 +321,10 @@ function feedback(ok, r, extra) {
   codi.className = "r-codi";
   codi.innerHTML = codiSVG(ok ? "celebra" : (vidas <= 1 ? "alarma" : "triste"), { tam: 72 });
   m.append(codi);
-  m.append(el("h2", ok ? "✅ ¡Muy bien!" : tipoDe() === "parejas" ? "❌ Te equivocaste al unir más de lo permitido" : (r.correcta ? "❌ Casi. Respuesta correcta: " + r.correcta : "❌ Todavía no")));
+  const titulo = el("h2", ok ? "✅ " + azar(ELOGIOS) : tipoDe() === "parejas" ? "❌ Te equivocaste al unir más de lo permitido" : "❌ " + azar(ANIMO));
+  if (ok && seguidas >= 3) titulo.append(el("span", `🔥 ${seguidas} seguidas`, "r-racha"));
+  m.append(titulo);
+  if (!ok && r.correcta && tipoDe() !== "parejas") { const sol = el("p", "", "r-solucion"); sol.append(el("b", "Respuesta correcta: "), el("code", String(r.correcta))); m.append(sol); }
   if (extra?.titulo) m.append(el("p", extra.titulo));
   (extra?.detalle || []).forEach((d) => m.append(el("p", (d.ok ? "✓ " : "✗ ") + d.texto, "det")));
   const tipoActual = cola[0]?.q?.tipo;
@@ -343,13 +370,15 @@ async function comprobar() {
       if (extra.invalido) { feedback(false, {}, { titulo: extra.mensaje }); $("pie").className = "r-pie mal"; $("accion").textContent = "Comprobar"; $("accion").disabled = false; return; }
       cuerpo = { correcto: extra.ok };
     }
-    const r = await api(`/api/reto/${cola[0].q.id}/responder/${examen ? "?salto=1" : ""}`, cuerpo);
+    const r = await api(`/api/reto/${cola[0].q.id}/responder/${examen ? "?salto=1" : REPASO ? "?repaso=1" : ""}`, cuerpo);
     ultimoOk = r.correcto;
     if (examen) $("vidas").textContent = `✗ ${fallos + (r.correcto ? 0 : 1)}/${examen.tolerancia}`;
-    else { vidas = r.vidas; $("vidas").textContent = vidas; }
+    else if (!REPASO) { vidas = r.vidas; $("vidas").textContent = datos.infinitas ? "∞" : vidas; }
     reproducirRespuesta(ultimoOk);
     animarRespuesta(ultimoOk);
-    if (!r.correcto) fallos++;
+    if (!r.correcto) { fallos++; seguidas = 0; if (!examen && !REPASO && !datos.infinitas) perderVida(); }
+    else { seguidas++; mejorRacha = Math.max(mejorRacha, seguidas); if (!cola[0].fallada) primerIntento++; }
+    if (seguidas && seguidas % 5 === 0) { sonar("racha", 0.6); vibrar([15, 30, 15]); }
     render.bloquear(); feedback(r.correcto, r, extra);
     $("accion").textContent = "Continuar"; $("accion").className = "bj" + (r.correcto ? "" : " rojo"); $("accion").disabled = false; fase = "feedback";
     $("mensaje").scrollTop = 0; $("accion").focus({ preventScroll: true }); $("pie").scrollIntoView({ block: "end", behavior: "smooth" });
@@ -361,27 +390,46 @@ async function comprobar() {
 
 async function continuar() {
   if (examen) return continuarExamen();
-  if (vidas <= 0) { enCurso = false; $("sinVidas").hidden = false; return; }
+  if (vidas <= 0 && !REPASO) { enCurso = false; $("sinVidas").hidden = false; return; }
   const item = cola.shift();
-  if (ultimoOk) { hechas++; progreso(true); } else cola.push(item);   // la pregunta fallada vuelve al final
+  if (ultimoOk) { hechas++; progreso(true); } else { item.fallada = true; cola.push(item); }   // la pregunta fallada vuelve al final
   if (cola.length) return mostrar();
   progreso(false); $("pie").hidden = true;
   enCurso = false; history.back();   // quita la entrada extra del historial: ya no hay nada que perder
   try {
-    const r = await api(`/api/nivel/${datos.nivel.id}/completar/`, { fallos });
+    const r = REPASO ? await api("/api/repaso/terminar/", { aciertos: total, fallos }) : await api(`/api/nivel/${datos.nivel.id}/completar/`, { fallos });
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     sonar("leccion"); vibrar([30, 60, 30]);
-    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${codiSVG("celebra", { tam: 150 })}</div><div class="grande">${"⭐".repeat(r.estrellas)}</div><h1>¡Nivel completado!</h1>
+    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${codiSVG("celebra", { tam: 150 })}</div><div class="grande">${"⭐".repeat(r.estrellas)}</div><h1>${REPASO ? "¡Repaso completado!" : "¡Nivel completado!"}</h1>${REPASO && r.pendientes ? `<p>Te quedan ${r.pendientes} para hoy. <a href="/pages/reto.html?repaso=1">Seguir repasando</a></p>` : ""}
       ${r.racha_hoy ? `<div class="racha-hoy" role="status"><div class="racha-fuego racha-codi" aria-hidden="true">${codiSVG("fuego", { tam: 76 })}</div><div class="racha-num"><b>${r.perfil.racha_actual}</b><span>${r.perfil.racha_actual === 1 ? "día de racha" : "días de racha"}</span></div><p>${r.perfil.racha_actual > (r.racha_antes || 0) ? "¡Hiciste la racha de hoy!" : "¡Empezaste una racha nueva!"}</p></div>` : ""}
-      <div class="botin"><div>✨ +${r.xp_ganado} XP</div>${r.minerales_ganados.diamante ? `<div>💎 +${r.minerales_ganados.diamante} diamante</div>` : ""}
-        <div>🔥 Racha: ${r.perfil.racha_actual}</div></div>
+      ${resumenLeccion(r)}
       ${r.desafios_completados.map((d) => `<div class="tarjeta" style="margin-bottom:12px">🎁 <b>${esc(d.encabezado || "¡Desafío superado!")}</b> ${esc(d.titulo)}<br><small>Premio: ${esc(d.premio)}</small></div>`).join("")}
-      <a class="bj" href="/pages/inicio.html?curso=${datos.curso.slug}">Continuar</a></div>`;
+      <a class="bj" href="/pages/inicio.html${datos.curso.slug ? `?curso=${datos.curso.slug}` : ""}">Continuar</a></div>`;
     // Como en Duolingo: los cofres de lo que acabas de cumplir se abren aquí mismo.
     if (r.racha_hoy) { sonar("racha", 0.85); setTimeout(() => vibrar([20, 40, 60]), 850); }
     import("/js/cofres.js").then((m) => m.abrirPremiosNuevos(r.desafios_completados || [])).catch(() => {});
     try { navigator.serviceWorker?.controller?.postMessage("actualizar-widget"); } catch { /* sin service worker */ }
   } catch (e) { $("cuerpo").replaceChildren(el("p", e.message, "vacio")); }
+}
+
+/** Fin de una lección descargada: queda en la cola y se guarda en tu cuenta en cuanto haya internet. */
+
+/** Tarjetas del final, como Duolingo: XP, precisión y tiempo (y diamantes si ganaste). */
+function resumenLeccion(r) {
+  const precision = total ? Math.round(primerIntento / total * 100) : 100;
+  const seg = Math.max(1, Math.round((Date.now() - inicioLeccion) / 1000));
+  const tiempo = seg >= 60 ? `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}` : `0:${String(seg).padStart(2, "0")}`;
+  const frase = precision === 100 ? "¡Lección perfecta!" : precision >= 80 ? "¡Muy buen trabajo!" : precision >= 50 ? "¡Bien! La práctica hace al maestro" : "¡Lo lograste! Repasa cuando quieras";
+  const tarjeta = (cls, titulo, valor) => `<div class="fin-tarjeta ${cls}"><b>${titulo}</b><span>${valor}</span></div>`;
+  return `<p class="fin-frase">${frase}</p><div class="fin-tarjetas">
+    ${tarjeta("xp", "XP total", `✨ ${r.xp_ganado}`)}${tarjeta("prec", precision === 100 ? "Perfecto" : "Precisión", `🎯 ${precision}%`)}${tarjeta("tiempo", "Tiempo", `⏱️ ${tiempo}`)}
+    ${r.minerales_ganados?.diamante ? tarjeta("dia", "Diamantes", `💎 ${r.minerales_ganados.diamante}`) : ""}${mejorRacha >= 3 ? tarjeta("seguidas", "Mejor racha", `🔥 ${mejorRacha}`) : ""}</div>`;
+}
+
+function perderVida() {
+  const v = document.querySelector(".r-vidas");
+  if (!v) return;
+  v.classList.remove("pierde"); void v.offsetWidth; v.classList.add("pierde");
 }
 
 /** Examen de salto: cada pregunta una vez; si pasas el máximo de errores, termina. */
@@ -410,5 +458,13 @@ async function continuarExamen() {
 }
 
 $("accion").onclick = () => (fase === "preguntar" ? comprobar() : continuar());
+// Atajos como en Duolingo: 1-9 eligen opción (o línea con error)
+document.addEventListener("keydown", (e) => {
+  if (fase !== "preguntar" || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$("confirmarSalida").hidden) return;
+  const n = Number(e.key);
+  if (!n) return;
+  const botones = [...$("cuerpo").querySelectorAll("button.opc:not(:disabled), button.linea:not(:disabled)")];
+  botones[n - 1]?.click();
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName !== "TEXTAREA" && e.target.tagName !== "A" && e.target.tagName !== "BUTTON" && $("confirmarSalida").hidden && !$("accion").disabled && !$("pie").hidden) $("accion").click(); });
 main();

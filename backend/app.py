@@ -25,14 +25,14 @@ from seguridad import configurar_seguridad  # noqa: E402
 def _crear_tablas_nuevas(app):
     """Crea las tablas que agregan las versiones nuevas si la base aún no las tiene (no toca las que ya existen).
     Así no hace falta ejecutar a mano migracion_archivos.sql. Si MySQL no está encendido, se intentará al reiniciar."""
-    from models import AIConversation, AIMessage, AppLoginCode, AppliedMigration, Attachment, DailyActivity, UserSession, EmailSettings, EquippedCosmetics, KnownDevice, Message, OpenedChest, OwnedCosmetic, Profile, ProfilePhoto, StreakReward, TermsAcceptance, Traduccion, UserWorkspace, WorkspaceFile, Conector, ChatBorrado, Medal, Incidente, Bloqueo, MedallaEspecial, MedallaOtorgada, ArticuloExtra, AjusteArticulo, CosmeticoAdmin, CursoAdmin, RetoAdmin, LeccionAprende
+    from models import AIConversation, AIMessage, AppLoginCode, AppliedMigration, Attachment, DailyActivity, UserSession, EmailSettings, EquippedCosmetics, KnownDevice, Message, OpenedChest, OwnedCosmetic, Profile, ProfilePhoto, StreakReward, TermsAcceptance, Traduccion, UserWorkspace, WorkspaceFile, Conector, ChatBorrado, Medal, Incidente, Bloqueo, MedallaEspecial, MedallaOtorgada, ArticuloExtra, AjusteArticulo, CosmeticoAdmin, CursoAdmin, RetoAdmin, LeccionAprende, MensajeIncidente, ArchivoPermitido, RepasoReto, LigaMiembro, LogroObtenido, EventoProgreso, SuscripcionPush, AvisoEnviado, Duelo, DueloJugada, RetoAmigo, ProyectoPublicado, MeGusta, ReporteProyecto, KataResuelta, ProyectoGuiado, Certificado, Equipo, EquipoMiembro, RepoEquipo, TareaEquipo, SolicitudCambio, ComentarioEquipo, ActividadEquipo, ClaveGit, AjusteGeneral, PagoPremium, ReporteUsuario, MensajeEquipo, Entrevista
     try:
         with app.app_context():
             from servicios.workbench import reparar
             cambios = reparar(db.engine)
             if cambios:
                 app.logger.info("Base ajustada para el diagrama de MySQL Workbench: %s", "; ".join(cambios))
-            nuevos = (Profile, UserWorkspace, WorkspaceFile, KnownDevice, EmailSettings, OwnedCosmetic, EquippedCosmetics, OpenedChest, ProfilePhoto, Attachment, AppliedMigration, UserSession, AIConversation, AIMessage, TermsAcceptance, AppLoginCode, Message, DailyActivity, StreakReward, Traduccion, Conector, ChatBorrado, Medal, Incidente, Bloqueo, MedallaEspecial, MedallaOtorgada, ArticuloExtra, AjusteArticulo, CosmeticoAdmin, CursoAdmin, RetoAdmin, LeccionAprende)
+            nuevos = (Profile, UserWorkspace, WorkspaceFile, KnownDevice, EmailSettings, OwnedCosmetic, EquippedCosmetics, OpenedChest, ProfilePhoto, Attachment, AppliedMigration, UserSession, AIConversation, AIMessage, TermsAcceptance, AppLoginCode, Message, DailyActivity, StreakReward, Traduccion, Conector, ChatBorrado, Medal, Incidente, Bloqueo, MedallaEspecial, MedallaOtorgada, ArticuloExtra, AjusteArticulo, CosmeticoAdmin, CursoAdmin, RetoAdmin, LeccionAprende, MensajeIncidente, ArchivoPermitido, RepasoReto, LigaMiembro, LogroObtenido, EventoProgreso, SuscripcionPush, AvisoEnviado, Duelo, DueloJugada, RetoAmigo, ProyectoPublicado, MeGusta, ReporteProyecto, KataResuelta, ProyectoGuiado, Certificado, Equipo, EquipoMiembro, RepoEquipo, TareaEquipo, SolicitudCambio, ComentarioEquipo, ActividadEquipo, ClaveGit, AjusteGeneral, PagoPremium, ReporteUsuario, MensajeEquipo, Entrevista)
             for modelo in nuevos:
                 modelo.__table__.create(bind=db.engine, checkfirst=True)
             from servicios.workbench import agregar_columnas
@@ -50,6 +50,11 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
+
+
+def _clave_ia():
+    from servicios.ia_proveedores import clave_activa
+    return clave_activa()
 
 
 def create_app(test_config=None):
@@ -77,7 +82,8 @@ def create_app(test_config=None):
         REMEMBER_COOKIE_HTTPONLY=True,
         REMEMBER_COOKIE_SAMESITE="Lax",
         REMEMBER_COOKIE_SECURE=os.getenv("DEBUG", "1") != "1",
-        GEMINI_API_KEY=os.getenv("GEMINI_API_KEY", "").strip().strip('"'),
+        # Clave de la IA ACTIVA (Gemini u otro proveedor: IA_PROVEEDOR en .env, ver servicios/ia_proveedores.py)
+        GEMINI_API_KEY=_clave_ia(),
         GEMINI_MODEL=(os.getenv("GEMINI_MODEL") or "gemini-3.8-flash").strip(),
         # Modelo para el autocompletado de Trabajo: aparte del chat (cada modelo tiene su propia cuota gratis)
         GEMINI_MODEL_RAPIDO=(os.getenv("GEMINI_MODEL_RAPIDO") or "gemini-3.5-flash-lite").strip(),
@@ -86,7 +92,7 @@ def create_app(test_config=None):
         GOOGLE_REDIRECT_URI=os.getenv("GOOGLE_REDIRECT_URI", ""),
         # Archivos del espacio de Trabajo (imágenes, videos, PDF…): se guardan en disco, no en MySQL.
         ALMACEN_ARCHIVOS=os.getenv("ALMACEN_ARCHIVOS") or str(BACKEND / "almacen_archivos"),
-        CUOTA_ARCHIVOS=int(float(os.getenv("CUOTA_ARCHIVOS_GB", "10")) * 1024 ** 3),
+        CUOTA_ARCHIVOS=int(float(os.getenv("CUOTA_ARCHIVOS_GB", "5")) * 1024 ** 3),   # tope del servidor; cada cuenta: 1 GB gratis / 5 GB Premium
         MAX_ARCHIVO=int(float(os.getenv("MAX_ARCHIVO_MB", "1024")) * 1024 ** 2),
     )
     db_url = os.getenv("DATABASE_URL")
@@ -114,6 +120,12 @@ def create_app(test_config=None):
     from servicios.correo import iniciar_programador
     iniciar_programador(app)
     registrar_rutas(app)
+    from servicios.correo_entrante import iniciar as iniciar_correo_entrante
+    iniciar_correo_entrante(app)
+    from servicios.cuarentena import iniciar_limpieza
+    iniciar_limpieza(app)
+    from servicios.push import iniciar as iniciar_push
+    iniciar_push(app)
     return app
 
 

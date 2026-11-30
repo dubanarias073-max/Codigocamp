@@ -7,7 +7,7 @@ import time
 from flask import Blueprint, jsonify, session
 from flask_login import current_user, login_required
 
-from models import Challenge, CompletedLevel, RetoAdmin, Section, Stage, db
+from models import Challenge, CompletedLevel, Section, Stage, db
 from servicios.perfil import award_xp, get_profile, progress
 from servicios.retos import all_levels, challenge_item, estados_niveles
 from utilidades import api_error
@@ -56,7 +56,8 @@ def examen(tipo, oid):
     estados = estados_niveles(current_user, curso)
     if estados.get(primero.id) != "bloqueado":
         return api_error("Ya puedes entrar ahí: no necesitas el examen.", 400)
-    ocultos = {r.reto_id for r in RetoAdmin.query.filter_by(oculto=True).all()}
+    from retos import ORDEN_ADMIN
+    ocultos = {c.id for c in Challenge.query.filter(Challenge.orden >= ORDEN_ADMIN).all()}   # solo retos del código
     ids_lecciones = [n.id for n in antes if n.tipo == "leccion"]
     pool = [c for c in Challenge.query.filter(Challenge.nivel_id.in_(ids_lecciones)).all() if c.tipo in SIN_TRAMPA and c.id not in ocultos] if ids_lecciones else []
     if len(pool) < MIN_PREGUNTAS:

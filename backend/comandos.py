@@ -66,21 +66,26 @@ def registrar_comandos(app):
 
     @app.cli.command("probar-ia")
     def probar_ia_cmd():
-        """Comprueba la clave y el modelo de Gemini de backend/.env con una pregunta corta."""
+        """Comprueba la IA de backend/.env (Gemini u otro proveedor: IA_PROVEEDOR) con una pregunta corta."""
         import json
         import urllib.error
         from flask import current_app
         from rutas.tutor import explicar_error_gemini, generar, normalizar_modelo
         clave, modelo = current_app.config["GEMINI_API_KEY"].strip(), normalizar_modelo(current_app.config["GEMINI_MODEL"])
+        from servicios import ia_proveedores as ia
+        est = ia.estado()
         if not clave:
-            print("✖ Falta GEMINI_API_KEY en backend/.env"); return
-        print(f"Modelo: {modelo} · clave: {clave[:6]}…{clave[-4:]} ({len(clave)} caracteres)")
+            print(f"✖ Falta la clave de {est['nombre']} en backend/.env ({ia.PROVEEDORES[est['activo']][2] or 'IA_URL'})"); return
+        if est["activo"] != "gemini":
+            modelo = est["modelo"]
+        print(f"IA: {est['nombre']} · modelo: {modelo} · clave: {clave[:6]}…{clave[-4:]} ({len(clave)} caracteres)"
+              + (f" · respaldo: {', '.join(est['respaldo'])}" if est["respaldo"] else ""))
         cuerpo = json.dumps({"contents": [{"role": "user", "parts": [{"text": "Di hola en una palabra."}]}]}).encode()
         try:
             d, usado = generar(cuerpo, clave, modelo, 60)
             texto = "".join(x.get("text", "") for x in d["candidates"][0]["content"]["parts"] if not x.get("thought")).strip()
-            print(f"✔ Gemini responde ({usado}):", texto)
-            if usado != modelo:
+            print(f"✔ {est['nombre']} responde ({usado}):", texto)
+            if est["activo"] == "gemini" and usado != modelo:
                 print(f"  «{modelo}» no está disponible para tu clave. Pon en backend/.env: GEMINI_MODEL={usado}")
         except urllib.error.HTTPError as e:
             texto = e.read()[:800].decode("utf-8", "replace")

@@ -1,5 +1,5 @@
 // Panel de administrador de CódigoCamp (solo ADMIN_EMAIL con la clave ADMIN_CLAVE).
-// Navegación por #secciones: resumen, alertas, usuarios, usuario/<id>, cursos, curso/<id>, nivel/<id>, aprende/<slug>,
+// Navegación por #secciones: resumen, alertas, usuarios, usuario/<id>,
 // tienda, disenar[/<clave>], medallas, bd.
 import { api, getUser } from "./auth.js";
 import { vistaPrevia, prepararVistas, probarDiseno, registrarDisenos } from "./cosmeticos.js";
@@ -18,12 +18,12 @@ const TIPO_UNO = { fondo: "Fondo", tema: "Tema", marco: "Marco", cursor: "Punter
 
 const SECCIONES = [
   { g: "General" }, { id: "resumen", t: "Resumen", i: "📊", tab: 1 }, { id: "alertas", t: "Alertas", i: "🚨", tab: 1, badge: 1 },
-  { g: "Comunidad" }, { id: "usuarios", t: "Usuarios", i: "👥", tab: 1 },
-  { g: "Contenido" }, { id: "cursos", t: "Cursos, retos y Aprende", corto: "Cursos", i: "🧩", tab: 1 },
+  { g: "Comunidad" }, { id: "usuarios", t: "Usuarios", i: "👥", tab: 1 }, { id: "reportes", t: "Personas reportadas", corto: "Reportes", i: "🚩", badgeUsr: 1 }, { id: "comunidad", t: "Proyectos publicados", i: "🌎", badgeCom: 1 },
+  { g: "Ingresos" }, { id: "premium", t: "Premium y pagos", corto: "Premium", i: "👑", badgePago: 1 },
   { g: "Tienda" }, { id: "tienda", t: "Artículos de la tienda", corto: "Tienda", i: "🛒", tab: 1 }, { id: "disenar", t: "Diseñar cosmético", i: "🎨" }, { id: "medallas", t: "Medallas", i: "🏅" },
   { g: "Sistema" }, { id: "antivirus", t: "Antivirus", i: "🛡️" }, { id: "bd", t: "Base de datos", i: "🗄️" },
 ];
-const PADRE = { usuario: "usuarios", curso: "cursos", nivel: "cursos", aprende: "cursos", disenar: "tienda" };
+const PADRE = { usuario: "usuarios", disenar: "tienda" };
 
 // =============================================================================== utilidades de interfaz ====
 function toast(msg, error = false) {
@@ -153,17 +153,194 @@ $("atras").addEventListener("click", () => { if ($("atras").dataset.ir === "<") 
 function menu(abrir) { $("app").classList.toggle("menu", abrir); $("velo").hidden = !abrir; }
 
 function pintarMenu() {
-  $("nav").innerHTML = SECCIONES.map((s) => (s.g ? `<h4>${s.g}</h4>` : `<a href="#${s.id}" data-sec="${s.id}"><i>${s.i}</i>${esc(s.t)}${s.badge ? '<span class="a-badge" data-badge hidden></span>' : ""}</a>`)).join("");
+  $("nav").innerHTML = SECCIONES.map((s) => (s.g ? `<h4>${s.g}</h4>` : `<a href="#${s.id}" data-sec="${s.id}"><i>${s.i}</i>${esc(s.t)}${s.badge ? '<span class="a-badge" data-badge hidden></span>' : ""}${s.badgePago ? '<span class="a-badge" data-badge-pago hidden></span>' : ""}${s.badgeCom ? '<span class="a-badge" data-badge-com hidden></span>' : ""}${s.badgeUsr ? '<span class="a-badge" data-badge-usr hidden></span>' : ""}</a>`)).join("");
   $("tabbar").innerHTML = SECCIONES.filter((s) => s.tab).map((s) => `<a href="#${s.id}" data-sec="${s.id}"><i>${s.i}</i>${esc(s.corto || s.t)}${s.badge ? '<span class="a-badge" data-badge hidden></span>' : ""}</a>`).join("");
 }
 async function contarAlertas() {
   try {
     const r = await api("/api/admin/resumen");
     document.querySelectorAll("[data-badge]").forEach((b) => { b.hidden = !r.pendientes; b.textContent = r.pendientes; });
+    document.querySelectorAll("[data-badge-pago]").forEach((b) => { b.hidden = !r.pagos_por_revisar; b.textContent = r.pagos_por_revisar; });
+    document.querySelectorAll("[data-badge-com]").forEach((b) => { b.hidden = !r.reportes_comunidad; b.textContent = r.reportes_comunidad; });
+    document.querySelectorAll("[data-badge-usr]").forEach((b) => { b.hidden = !r.reportes_usuarios; b.textContent = r.reportes_usuarios; });
   } catch (e) { if (e?.estado === 404) location.reload(); }
 }
 
-const PAGINAS = { resumen, alertas, usuarios, usuario, cursos, curso, nivel, aprende, tienda, disenar, medallas, antivirus, bd };
+// ============================================================================ comunidad (proyectos) ====
+async function comunidad() {
+  const d = await api("/api/admin/comunidad");
+  cabecera("Proyectos publicados", `${d.total} en la Comunidad · ${d.por_revisar} con reportes por revisar · con 3 reportes (o 1 grave) se ocultan solos`);
+  const fila = (p, reportado) => `<div class="a-tarjeta" style="display:grid;gap:6px" data-tarjeta="${p.id}">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(p.titulo)}</b><span class="a-chip">${esc(p.lenguaje)}</span>${p.oculto ? '<span class="a-chip rojo">🙈 Oculto</span>' : ""}${p.reportes ? `<span class="a-chip nar">🚩 ${p.reportes} reporte${p.reportes === 1 ? "" : "s"}</span>` : ""}
+        <span class="a-sub" style="display:inline">de <a href="#usuario/${p.autor.id}">${esc(p.autor.nombre)}</a> · ❤️ ${p.me_gusta} · 📥 ${p.copias} · 👁️ ${p.vistas}</span></div>
+      ${p.descripcion ? `<p class="a-sub">${esc(p.descripcion)}</p>` : ""}
+      ${reportado && p.categorias?.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${p.categorias.map((c) => `<span class="a-chip rojo">${esc(c.texto)} × ${c.n}</span>`).join("")}</div>` : ""}
+      ${reportado && p.motivos?.length ? `<p class="a-sub">Lo que escribieron: ${p.motivos.map((m) => `«${esc(m)}»`).join(" · ")}</p>` : ""}
+      ${p.motivo_oculto ? `<p class="a-sub">Motivo que ve el autor: ${esc(p.motivo_oculto)}</p>` : ""}
+      <pre class="a-codigo" style="max-height:160px">${esc(p.vista || "")}</pre>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${p.web ? `<a class="a-btn sm" href="/c/${p.id}/" target="_blank" rel="noopener">▶ Ver página</a>` : ""}
+        ${p.oculto || p.reportes ? `<button class="a-btn sm ok" type="button" data-com="restaurar" data-id="${p.id}">✅ Está bien: mostrar</button>` : ""}
+        <button class="a-btn sm" type="button" data-sancion="ocultar" data-id="${p.id}">🙈 Ocultar…</button>
+        <button class="a-btn sm peligro" type="button" data-sancion="borrar" data-id="${p.id}">🗑️ Borrar…</button></div>
+      <form class="a-sancion" data-form="${p.id}" hidden>
+        <b data-titulo></b>
+        ${campo("Motivo (lo verá el autor)", `<input name="motivo" maxlength="300" value="${esc(p.categorias?.[0] ? `${p.categorias[0].texto}.` : "")}" placeholder="Ej.: contenido ofensivo">`)}
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="advertir" checked> ⚠️ Mandar advertencia al autor (queda en su historial, le llega por correo y notificación)</label>
+        ${campo("Mensaje de la advertencia", `<textarea name="mensaje" rows="3" maxlength="500">Tu proyecto «${esc(p.titulo)}» no cumple las normas de la Comunidad de CódigoCamp. Si vuelve a pasar, tu cuenta puede ser bloqueada.</textarea>`)}
+        ${campo("Gravedad", '<select name="gravedad"><option value="baja">Baja</option><option value="media" selected>Media</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>')}
+        <div style="display:flex;gap:8px"><button class="a-btn sm peligro" type="submit">Aplicar</button><button class="a-btn sm ghost" type="button" data-cancelar>Cancelar</button></div></form></div>`;
+  vista.innerHTML = (`<section class="a-sec"><div class="a-sec-cab"><h2>🚩 Reportados u ocultos (${d.reportados.length})</h2></div>${d.reportados.map((p) => fila(p, true)).join("") || vacio("✅", "Nada reportado.")}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🆕 Recientes</h2></div>${d.recientes.map((p) => fila(p, false)).join("") || vacio("🌱", "Todavía nadie ha publicado.")}</section>`);
+  vista.onclick = async (e) => {
+    const s = e.target.closest("[data-sancion]");
+    if (s) {
+      const f = vista.querySelector(`[data-form="${s.dataset.id}"]`);
+      f.hidden = false; f.dataset.accion = s.dataset.sancion;
+      f.querySelector("[data-titulo]").textContent = s.dataset.sancion === "borrar" ? "🗑️ Borrar de la Comunidad (no se puede deshacer)" : "🙈 Ocultar de la Comunidad";
+      return;
+    }
+    if (e.target.closest("[data-cancelar]")) { e.target.closest("form").hidden = true; return; }
+    const b = e.target.closest("[data-com]");
+    if (!b) return;
+    try { await api(`/api/admin/comunidad/${b.dataset.id}/${b.dataset.com}`, {}); toast("Listo: se le avisó al autor."); comunidad().catch(fallo); contarAlertas(); } catch (x) { fallo(x); }
+  };
+  vista.onsubmit = async (e) => {
+    const f = e.target.closest("[data-form]");
+    if (!f) return;
+    e.preventDefault();
+    const v = valores(f);
+    try {
+      await api(`/api/admin/comunidad/${f.dataset.form}/${f.dataset.accion}`, { motivo: v.motivo, advertir: f.advertir.checked, mensaje: v.mensaje, gravedad: v.gravedad });
+      toast(f.advertir.checked ? "Listo: se aplicó y el autor recibió la advertencia." : "Listo: se le avisó al autor.");
+      comunidad().catch(fallo); contarAlertas();
+    } catch (x) { fallo(x); }
+  };
+}
+
+// ============================================================================ personas reportadas ====
+async function reportes(estado = "pendiente") {
+  const d = await api(`/api/admin/reportes?estado=${encodeURIComponent(estado)}`);
+  cabecera("Personas reportadas", `${d.por_revisar} persona${d.por_revisar === 1 ? "" : "s"} con reportes por revisar · quien fue reportado no sabe quién lo reportó`);
+  const ESTADO = { pendiente: ["nar", "⏳ Por revisar"], descartado: ["", "Descartado"], advertido: ["cian", "⚠️ Advertido"], bloqueado: ["rojo", "⛔ Bloqueado"] };
+  const tarjeta = (g) => `<div class="a-tarjeta" style="display:grid;gap:8px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b><a href="#usuario/${g.usuario.id}">${esc(g.usuario.nombre)}</a></b>
+        <span class="a-sub" style="display:inline">${g.usuario.alias ? `@${esc(g.usuario.alias)} · ` : ""}${esc(g.usuario.email)}</span>
+        ${g.usuario.activo ? "" : '<span class="a-chip rojo">Cuenta bloqueada</span>'}<span class="a-chip nar">🚩 ${g.total} reporte${g.total === 1 ? "" : "s"} en total</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${g.categorias.map((c) => `<span class="a-chip rojo">${esc(c.texto)} × ${c.n}</span>`).join("")}</div>
+      ${g.reportes.map((r) => `<div style="padding:10px 12px;border:1px solid var(--borde);border-radius:12px;display:grid;gap:4px">
+        <div class="a-sub"><b>${esc(r.categoria_texto)}</b> · en ${esc(r.donde)} · ${fecha(r.fecha)} · lo reportó <a href="#usuario/${r.reportante.id}">${esc(r.reportante.nombre)}</a>
+          <span class="a-chip ${ESTADO[r.estado][0]}">${ESTADO[r.estado][1]}</span></div>
+        ${r.motivo ? `<div>«${esc(r.motivo)}»</div>` : '<div class="a-sub">(No escribió detalles)</div>'}
+        ${r.evidencia?.mensajes?.length ? `<details><summary class="a-sub">💬 Últimos ${r.evidencia.mensajes.length} mensajes del chat</summary><div style="display:grid;gap:3px;margin-top:6px;font-size:13px">${r.evidencia.mensajes.map((m) => `<div><b style="color:${m.de === "reportado" ? "var(--rojo)" : "var(--sub)"}">${m.de === "reportado" ? esc(g.usuario.nombre.split(" ")[0]) : esc(r.reportante.nombre.split(" ")[0])}:</b> ${esc(m.texto)}</div>`).join("")}</div></details>` : ""}
+        ${r.nota ? `<div class="a-sub">Tu nota: ${esc(r.nota)}</div>` : ""}</div>`).join("")}
+      ${estado === "pendiente" ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="a-btn sm" type="button" data-rep="descartar" data-id="${g.usuario.id}">✅ No pasó nada: descartar</button>
+        <button class="a-btn sm" type="button" data-rep-form="advertir" data-id="${g.usuario.id}">⚠️ Advertir…</button>
+        <button class="a-btn sm peligro" type="button" data-rep-form="bloquear" data-id="${g.usuario.id}">⛔ Bloquear cuenta…</button></div>
+      <form class="a-sancion" data-rform="${g.usuario.id}" hidden><b data-titulo></b>
+        <div data-solo="advertir">${campo("Mensaje de la advertencia (lo recibe por correo y notificación)", `<textarea name="mensaje" rows="3" maxlength="500">Varias personas reportaron tu comportamiento en CódigoCamp (${esc(g.categorias[0]?.texto || "")}). Respeta las normas: si vuelve a pasar, tu cuenta será bloqueada.</textarea>`)}
+          ${campo("Gravedad", '<select name="gravedad"><option value="baja">Baja</option><option value="media" selected>Media</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>')}</div>
+        <div data-solo="bloquear">${campo("Motivo del bloqueo (le llega por correo)", `<input name="nota" maxlength="300" value="${esc(g.categorias[0]?.texto || "No cumplir las normas")}.">`)}</div>
+        <div style="display:flex;gap:8px"><button class="a-btn sm peligro" type="submit">Aplicar</button><button class="a-btn sm ghost" type="button" data-cancelar>Cancelar</button></div></form>` : ""}</div>`;
+  vista.innerHTML = `<section class="a-sec"><div class="a-sec-cab"><h2>🚩 Reportes</h2><div style="display:flex;gap:6px;flex-wrap:wrap">${[["pendiente", "Por revisar"], ["advertido", "Advertidos"], ["bloqueado", "Bloqueados"], ["descartado", "Descartados"], ["todos", "Todos"]].map(([k, t]) => `<button class="a-btn sm ${k === estado ? "pri" : "ghost"}" type="button" data-filtro="${k}">${t}</button>`).join("")}</div></div>
+    ${d.grupos.map(tarjeta).join("") || vacio("✅", estado === "pendiente" ? "Nadie ha sido reportado. Cuando alguien reporte a otra persona (chat, Comunidad, equipo), aparece aquí con el porqué." : "No hay reportes aquí.")}</section>`;
+  vista.onclick = async (e) => {
+    const f = e.target.closest("[data-filtro]");
+    if (f) return reportes(f.dataset.filtro).catch(fallo);
+    const abrir = e.target.closest("[data-rep-form]");
+    if (abrir) {
+      const form = vista.querySelector(`[data-rform="${abrir.dataset.id}"]`);
+      form.hidden = false; form.dataset.accion = abrir.dataset.repForm;
+      form.querySelector("[data-titulo]").textContent = abrir.dataset.repForm === "bloquear" ? "⛔ Bloquear la cuenta (lo saca de todos sus dispositivos)" : "⚠️ Advertencia formal";
+      form.querySelectorAll("[data-solo]").forEach((x) => { x.hidden = x.dataset.solo !== abrir.dataset.repForm; });
+      return;
+    }
+    if (e.target.closest("[data-cancelar]")) { e.target.closest("form").hidden = true; return; }
+    const b = e.target.closest("[data-rep]");
+    if (!b) return;
+    try { await api(`/api/admin/reportes/usuario/${b.dataset.id}/descartar`, {}); toast("Descartado. A quien reportó le llegó el aviso."); reportes(estado).catch(fallo); contarAlertas(); } catch (x) { fallo(x); }
+  };
+  vista.onsubmit = async (e) => {
+    const form = e.target.closest("[data-rform]");
+    if (!form) return;
+    e.preventDefault();
+    const acc = form.dataset.accion;
+    if (acc === "bloquear" && !(await confirmar("¿Bloquear esta cuenta? No podrá entrar hasta que la desbloquees en Usuarios.", { ok: "Bloquear" }))) return;
+    const v = valores(form);
+    try {
+      await api(`/api/admin/reportes/usuario/${form.dataset.rform}/${acc}`, acc === "advertir" ? { mensaje: v.mensaje, gravedad: v.gravedad } : { nota: v.nota });
+      toast(acc === "advertir" ? "⚠️ Advertencia enviada." : "⛔ Cuenta bloqueada.");
+      reportes(estado).catch(fallo); contarAlertas();
+    } catch (x) { fallo(x); }
+  };
+}
+
+// ============================================================================ premium (interruptor y pagos) ====
+async function premium(estado = "revisar") {
+  const d = await api(`/api/admin/premium?estado=${encodeURIComponent(estado)}`);
+  const dinero = (n, m) => `${num(n)} ${esc(m)}`;
+  cabecera("Premium y pagos", d.activo ? `Encendido · ${d.premium.length} con Premium · ${d.pendientes} pago${d.pendientes === 1 ? "" : "s"} por revisar · ${d.al_instante ? "los pagos se activan al instante" : "los pagos esperan tu aprobación"}` : "Apagado: todos tienen todo gratis");
+  const ingresos = Object.entries(d.ingresos || {}).map(([m, v]) => dinero(v, m)).join(" · ") || "—";
+  const pago = (p) => `<div class="a-tarjeta a-pago" style="display:grid;gap:8px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(p.usuario.nombre)}</b><span class="a-sub" style="display:inline">${esc(p.usuario.email)}</span>
+        <span class="a-chip ${p.estado === "aprobado" ? (p.verificado ? "verde" : "cian") : p.estado === "rechazado" ? "rojo" : "nar"}">${p.estado === "aprobado" && !p.verificado ? "⚡ Activado al instante · revísalo" : { pendiente: "⏳ Pendiente", aprobado: "✅ Aprobado y revisado", rechazado: "❌ Rechazado" }[p.estado]}</span></div>
+      <div class="a-sub">Plan <b>${esc(p.plan)}</b> (${p.dias} días) · <b>${dinero(p.monto, p.moneda)}</b> · ${esc(p.metodo || "—")}${p.referencia ? ` · Ref. <code>${esc(p.referencia)}</code>` : ""} · ${fecha(p.creado)}</div>
+      ${p.usuario.hasta ? `<div class="a-sub">Premium actual hasta ${fecha(p.usuario.hasta)}</div>` : ""}
+      ${p.comprobante ? `<a href="/api/premium/pagos/${p.id}/comprobante" target="_blank" rel="noopener" class="a-comprobante"><img src="/api/premium/pagos/${p.id}/comprobante" alt="Comprobante" loading="lazy"><span>📄 Abrir comprobante</span></a>` : '<span class="a-sub">Sin comprobante (solo referencia)</span>'}
+      ${p.nota ? `<div class="a-sub">Nota: ${esc(p.nota)}</div>` : ""}
+      ${p.estado === "pendiente" ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="a-btn sm ok" type="button" data-pago="aprobar" data-id="${p.id}">✅ Aprobar y activar</button><button class="a-btn sm peligro" type="button" data-pago="rechazar" data-id="${p.id}">❌ Rechazar</button></div>`
+        : p.estado === "aprobado" && !p.verificado ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="a-btn sm ok" type="button" data-pago="confirmar" data-id="${p.id}">✅ El pago llegó: listo</button><button class="a-btn sm peligro" type="button" data-pago="revocar" data-id="${p.id}">⛔ No llegó: revocar Premium</button></div>`
+        : p.estado === "aprobado" ? `<div><button class="a-btn sm ghost peligro" type="button" data-pago="revocar" data-id="${p.id}">⛔ Revocar</button></div>` : ""}</div>`;
+  vista.innerHTML = (`<section class="a-sec"><div class="a-tarjeta a-premium-sw">
+      <div><h2 style="margin:0 0 4px">👑 Premium ${d.activo ? "encendido" : "apagado"}</h2>
+        <p class="a-sub">${d.activo ? `Las cuentas gratis tienen límites suaves (Codi 50 preguntas cada 5 h, equipos pequeños, vidas normales) y Premium no tiene ningún límite. ${d.al_instante ? "Los pagos se activan al instante y llegan aquí para que confirmes que el dinero llegó." : "Cada pago queda <b>pendiente</b> hasta que confirmes que el dinero llegó y pulses «Aprobar» (en <code>backend/.env</code>, <code>PAGO_AL_INSTANTE=1</code> los activa al instante)."}` : "Apagado, <b>todos tienen todo gratis</b> y no se muestran planes ni datos de pago. Enciéndelo cuando quieras cobrar."}</p></div>
+      <label class="a-interruptor grande"><input type="checkbox" id="premiumSw" ${d.activo ? "checked" : ""}> ${d.activo ? "Encendido" : "Apagado"}</label></div>
+    <div class="a-grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
+      <div class="a-tarjeta"><b>Planes</b><div class="a-sub">${d.planes.map((p) => `${esc(p.nombre)}: ${dinero(p.precio, d.moneda)} (${p.dias} d)`).join("<br>") || "—"}</div></div>
+      <div class="a-tarjeta"><b>Cómo te pagan</b><div class="a-sub">${d.metodos.map((m) => `${m.icono} ${esc(m.nombre)}`).join("<br>") || "⚠️ Ninguno: agrega tus datos en <code>backend/.env</code> (PAGO_DAVIPLATA, PAGO_NEQUI…) y reinicia Flask."}</div></div>
+      <div class="a-tarjeta"><b>Ingresos aprobados</b><div class="a-sub">${ingresos}</div>${d.pasarela ? `<div class="a-sub">Pasarela: ${esc(d.pasarela)}</div>` : ""}</div></div>
+    <p class="a-sub" style="margin-top:8px">Los precios y los datos de pago se cambian en <code>backend/.env</code> (PREMIUM_PLANES, PREMIUM_MONEDA, PAGO_…). Nunca se guardan en el código.</p></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>💳 Pagos</h2><div style="display:flex;gap:6px">${[["revisar", "Por revisar"], ["aprobado", "Aprobados"], ["rechazado", "Rechazados"], ["todos", "Todos"]].map(([k, t]) => `<button class="a-btn sm ${k === estado ? "pri" : "ghost"}" type="button" data-filtro="${k}">${t}</button>`).join("")}</div></div>
+      ${d.pagos.map(pago).join("") || vacio("💳", estado === "revisar" ? (d.al_instante ? "Todo revisado. Cuando alguien pague, su Premium se activa al instante y aparece aquí para que confirmes que el dinero llegó." : "Todo revisado. Cuando alguien pague, aparece aquí: revisa el comprobante y pulsa «Aprobar» para activar su Premium.") : "No hay pagos aquí.")}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🎁 Dar o quitar Premium a mano</h2></div><div class="a-tarjeta">
+      <form id="formPremium" class="a-campos" style="display:grid;grid-template-columns:2fr 1fr auto;gap:10px;align-items:end">
+        ${campo("Correo de la cuenta", '<input name="correo" type="email" required placeholder="estudiante@correo.com">')}
+        ${campo("Días (0 = quitar)", '<input name="dias" type="number" min="0" max="3650" value="30">')}
+        <button class="a-btn pri" type="submit">Aplicar</button></form>
+      <p class="a-sub">Para quien te pagó en efectivo, un premio o una beca. Los días se suman a los que ya tenga.</p></div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>👑 Con Premium (${d.premium.length})</h2></div>
+      ${d.premium.length ? `<div class="a-tarjeta">${d.premium.map((u) => `<div style="display:flex;gap:8px;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--borde)"><span><a href="#usuario/${u.id}">${esc(u.nombre)}</a> <span class="a-sub" style="display:inline">${esc(u.email)}</span></span><span class="a-sub" style="display:inline">hasta ${fecha(u.hasta)}</span></div>`).join("")}</div>` : vacio("👑", "Nadie tiene Premium pagado todavía.")}</section>`);
+  vista.querySelectorAll(".a-comprobante img").forEach((img) => img.addEventListener("error", () => img.remove(), { once: true }));   // PDF: queda el enlace
+  $("premiumSw").onchange = async (e) => {
+    const on = e.target.checked;
+    if (!(await confirmar(on ? "¿Encender Premium? Las cuentas gratis tendrán límites suaves y verán los planes." : "¿Apagar Premium? Todos tendrán todo gratis y se ocultan los planes.", { ok: on ? "Encender" : "Apagar" }))) { e.target.checked = !on; return; }
+    try { await api("/api/admin/premium/interruptor", { activo: on }); toast(on ? "👑 Premium encendido." : "Premium apagado: todo gratis para todos."); premium(estado).catch(fallo); } catch (x) { fallo(x); }
+  };
+  $("formPremium").onsubmit = async (e) => {
+    e.preventDefault();
+    const v = valores(e.target);
+    try { const r = await api("/api/admin/premium/dar", { correo: v.correo, dias: Number(v.dias) }); toast(r.usuario.hasta ? `👑 ${r.usuario.nombre}: Premium hasta ${fecha(r.usuario.hasta)}` : `Se quitó el Premium a ${r.usuario.nombre}.`); premium(estado).catch(fallo); } catch (x) { fallo(x); }
+  };
+  vista.onclick = async (e) => {
+    const f = e.target.closest("[data-filtro]");
+    if (f) { premium(f.dataset.filtro).catch(fallo); return; }
+    const b = e.target.closest("[data-pago]");
+    if (!b) return;
+    let nota = "";
+    const acc = b.dataset.pago;
+    if (acc === "rechazar" || acc === "revocar") {
+      nota = prompt(acc === "revocar" ? "¿Por qué lo revocas? Se le quita el Premium y los diamantes de regalo (la persona lo verá)" : "¿Por qué lo rechazas? (la persona lo verá)", "No encontramos el pago con esos datos.");
+      if (nota === null) return;
+    } else if (acc === "aprobar" && !(await confirmar("¿Aprobar este pago y activar el Premium?", { ok: "Aprobar" }))) return;
+    try {
+      await api(`/api/admin/premium/pagos/${b.dataset.id}/${acc}`, { nota });
+      toast({ aprobar: "✅ Premium activado. Le llegó un aviso.", confirmar: "✅ Pago confirmado.", revocar: "⛔ Premium revocado.", rechazar: "Pago rechazado." }[acc]);
+      premium(estado).catch(fallo); contarAlertas();
+    } catch (x) { fallo(x); }
+  };
+}
+
+const PAGINAS = { resumen, alertas, usuarios, usuario, reportes, comunidad, premium, tienda, disenar, medallas, antivirus, bd };
 async function route() {
   menu(false);
   const [sec = "resumen", ...params] = location.hash.slice(1).split("/").map(decodeURIComponent);
@@ -216,7 +393,6 @@ async function resumen() {
     <section class="a-sec"><div class="a-sec-cab"><h2>Accesos rápidos</h2></div>
       <div class="a-rapidas">
         <a class="a-rapida" href="#disenar"><b>🎨</b><span>Diseñar cosmético<small>Fondos, marcos, temas…</small></span></a>
-        <a class="a-rapida" href="#cursos"><b>🧩</b><span>Cursos y retos<small>Lenguajes, retos y Aprende</small></span></a>
         <a class="a-rapida" href="#tienda"><b>🛒</b><span>Tienda<small>Precios y artículos</small></span></a>
         <a class="a-rapida" href="#medallas"><b>🏅</b><span>Medallas<small>Crear y entregar</small></span></a>
       </div></section>
@@ -246,16 +422,143 @@ function tarjetaAlerta(i, { enFicha = false } = {}) {
     ${i.explicacion ? `<div class="a-sub">⚖️ ${esc(i.explicacion)}</div>` : ""}
     ${i.correo_detalle && i.correo_estado !== "enviado" ? `<div class="a-err">${esc(i.correo_detalle)}</div>` : ""}
     <div class="a-sub">💡 ${esc(i.recomendacion)}</div>
+    ${i.archivo ? `<div class="a-cuarentena ${i.restaurado ? "ok" : i.en_cuarentena ? "" : "vencida"}">${i.restaurado ? `✅ Archivo <code>${esc(i.archivo)}</code> restaurado el ${fecha(i.restaurado)}`
+      : i.en_cuarentena ? `🔒 <code>${esc(i.archivo)}</code> está en cuarentena (se borra a las 24 h). «Ignorar» se lo devuelve a su proyecto.`
+      : `⌛ <code>${esc(i.archivo)}</code>: la cuarentena venció (ya no se puede restaurar).`}</div>` : ""}
+    ${i.en_cuarentena ? '<button class="a-conv-btn a-analizar" type="button" data-dec="analizar">🔬 Analizar archivo (¿virus o falso positivo?)</button>' : ""}
+    <button class="a-conv-btn" type="button" data-dec="conversar">💬 Conversación${i.mensajes ? ` (${i.mensajes})` : ""}${i.sin_leer ? ` <em class="a-nuevo">${i.sin_leer} nuevo${i.sin_leer === 1 ? "" : "s"}</em>` : ""}</button>
+    <div class="a-conv" hidden></div>
     <div class="a-acc">
-      ${i.estado === "pendiente" ? `<button class="a-btn sm" type="button" data-dec="ignorar">Ignorar</button><button class="a-btn sm" type="button" data-dec="advertir">✉️ Advertir</button>${u.activo !== false ? '<button class="a-btn sm peligro" type="button" data-dec="bloquear">⛔ Bloquear</button>' : ""}` : ""}
+      ${i.estado === "pendiente" ? `<button class="a-btn sm" type="button" data-dec="ignorar" title="No era peligroso${i.en_cuarentena ? ": el archivo vuelve a su proyecto" : ""}">${i.en_cuarentena ? "♻️ Ignorar y restaurar" : "Ignorar"}</button><button class="a-btn sm" type="button" data-dec="advertir">✉️ Advertir</button>${u.activo !== false ? '<button class="a-btn sm peligro" type="button" data-dec="bloquear">⛔ Bloquear</button>' : ""}` : ""}
       ${!["enviado", "pendiente"].includes(i.correo_estado) ? '<button class="a-btn sm" type="button" data-dec="reenviar">🔁 Reenviar correo</button>' : ""}
       <button class="a-btn sm ghost" type="button" data-dec="quitar">🗑 Quitar falta</button>
     </div></article>`;
 }
+/** Análisis del archivo en cuarentena: reglas que lo detectaron, líneas marcadas, cadenas sospechosas y VirusTotal. */
+async function abrirAnalisis(id, despues) {
+  const d = document.createElement("dialog");
+  d.className = "a-analisis";
+  d.innerHTML = '<div class="a-an-cab"><h2>🔬 Analizando el archivo…</h2><button type="button" class="a-btn sm ghost" data-x>✕</button></div><p class="a-sub" style="padding:16px">Leyendo el archivo (sin ejecutarlo) y consultando VirusTotal…</p>';
+  document.body.appendChild(d);
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === d) d.close(); });
+  d.showModal();
+  let a;
+  try { a = await api(`/api/admin/incidentes/${id}/analisis`); }
+  catch (error) { d.querySelector("p").outerHTML = `<p class="a-err" style="padding:16px">${esc(error.message)}</p>`; return; }
+  const vt = a.virustotal || {};
+  const op = { probable_falso: ["ok", "✅ Probable FALSO POSITIVO"], probable_virus: ["mal", "☣️ Probable VIRUS"], revisar: ["med", "🔎 Revísalo con cuidado"] }[a.opinion.nivel] || ["med", "🔎"];
+  const kb = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  const vtHTML = !vt.configurado
+    ? `<p>No hay clave de VirusTotal en el servidor. Puedes <a href="${esc(vt.enlace)}" target="_blank" rel="noopener">buscar esta huella en VirusTotal ↗</a> (solo se busca la huella: el archivo no sale de CódigoCamp).</p>
+       <p class="a-sub">Para verlo aquí mismo: crea una cuenta gratis en virustotal.com, copia tu API key y ponla en <code>backend/.env</code> como <code>VIRUSTOTAL_API_KEY=…</code>.</p>`
+    : vt.error ? `<p class="a-err">${esc(vt.error)}</p>`
+    : vt.encontrado ? `<div class="a-vt-barra"><b class="${vt.malicioso ? "mal" : "ok"}">${vt.malicioso}</b> de ${vt.malicioso + vt.sospechoso + vt.inofensivo + vt.sin_deteccion} antivirus lo marcan como malicioso${vt.sospechoso ? ` · ${vt.sospechoso} sospechoso` : ""}</div>
+       ${vt.etiqueta ? `<p>Clasificación: <b>${esc(vt.etiqueta)}</b></p>` : ""}${vt.nombres?.length ? `<p class="a-sub">Nombres: ${vt.nombres.map(esc).join(" · ")}</p>` : ""}
+       <p><a href="${esc(vt.enlace)}" target="_blank" rel="noopener">Ver el informe completo en VirusTotal ↗</a></p>`
+    : `<p>VirusTotal no conoce este archivo (nadie lo ha subido nunca).</p>
+       <button type="button" class="a-btn sm" data-vt-subir>⬆️ Subir a VirusTotal para analizarlo</button>
+       <p class="a-sub">⚠️ Lo que subes a VirusTotal lo pueden ver sus socios de seguridad: no lo hagas si el archivo tiene datos privados de la persona.</p>`;
+  const vista = a.vista.tipo === "texto"
+    ? `<pre class="a-codigo">${a.vista.lineas.map((l) => `<span id="an-l${l.n}" class="${l.marcada ? "marcada" : ""}"><i>${l.n}</i>${esc(l.texto) || " "}</span>`).join("\n")}</pre>${a.vista.total > a.vista.lineas.length ? `<p class="a-sub">… y ${a.vista.total - a.vista.lineas.length} líneas más (el archivo es enorme).</p>` : ""}`
+    : `<pre class="a-codigo hex">${a.vista.filas.map((f) => `<i>${f.pos}</i>  ${f.hex.padEnd(47)}  ${esc(f.ascii)}`).join("\n")}</pre>`;
+  d.innerHTML = `<div class="a-an-cab"><h2>🔬 ${esc(a.nombre)}</h2><button type="button" class="a-btn sm ghost" data-x>✕</button></div>
+    <div class="a-an-cuerpo">
+      <div class="a-opinion ${op[0]}"><b>${op[1]}</b><span>${esc(a.opinion.texto)}</span><small>Es una ayuda: la decisión final es tuya.</small></div>
+      <div class="a-an-datos">
+        <div><small>Qué detectó el escudo</small><b>${esc(a.deteccion?.motivo || "Hoy ya no lo detectaría (¿regla actualizada?)")}</b></div>
+        <div><small>Tipo real (por su contenido)</small><b>${esc(a.tipo_real)}</b></div>
+        <div><small>Tamaño</small><b>${kb(a.bytes)}</b></div>
+        <div><small>Entropía</small><b>${a.entropia} / 8</b><em>${a.entropia > 7.5 ? "muy alta: cifrado o comprimido" : a.entropia > 6 ? "media" : "normal (texto o datos simples)"}</em></div>
+        <div class="ancho"><small>Huella SHA-256</small><code>${esc(a.sha256)}</code></div>
+      </div>
+      <div class="a-ia"><div class="a-ia-cab"><b>🤖 Segunda opinión de la IA</b><button type="button" class="a-btn sm pri" data-ia>Preguntarle a la IA</button></div>
+        <div class="a-ia-res"><p class="a-sub">La IA lee el archivo completo y te dice si cree que es un virus o un falso positivo, qué líneas preocupan y por qué. Es un apoyo: tú decides.</p></div></div>
+      <h3>🛡️ VirusTotal</h3><div class="a-vt">${vtHTML}</div>
+      ${a.por_linea.length ? `<h3>📍 Líneas que activaron las reglas (${a.por_linea.length})</h3><ul class="a-lineas">${a.por_linea.map((x) => `<li><button type="button" class="a-ir" data-ir="${x.linea}">Línea ${x.linea} ↓</button> · ${esc(x.motivo)}<code>${esc(x.texto)}</code></li>`).join("")}</ul>` : ""}
+      ${a.cadenas.length ? `<h3>🔗 Cadenas sospechosas dentro del archivo</h3><ul class="a-cadenas">${a.cadenas.map((c) => `<li><span class="a-chip">${esc(c.clase)}</span><code>${esc(c.valor)}</code></li>`).join("")}</ul>` : ""}
+      <h3>👁️ Archivo completo (vista segura: no se ejecuta nada)${a.vista.tipo === "texto" ? ` · ${a.vista.total} líneas · <span class="a-leyenda"><i class="r"></i>regla del escudo <i class="ia"></i>señalada por la IA</span>` : ` · binario, primeros ${kb(a.vista.filas.length * 16)} de ${kb(a.vista.total_bytes || a.bytes)}`}</h3>${vista}
+    </div>
+    <div class="a-an-pie"><button type="button" class="a-btn" data-x>Cerrar</button><span style="flex:1"></span>
+      <button type="button" class="a-btn peligro" data-an="bloquear">⛔ Es un virus: bloquear cuenta</button>
+      <button type="button" class="a-btn pri" data-an="restaurar">♻️ Es falso positivo: restaurar</button></div>`;
+  d.addEventListener("click", async (e) => {
+    const ir = e.target.closest("[data-ir]");
+    if (ir) { const l = d.querySelector(`#an-l${ir.dataset.ir}`); l?.scrollIntoView({ block: "center", behavior: "smooth" }); l?.classList.add("destello"); setTimeout(() => l?.classList.remove("destello"), 1600); return; }
+    const ia = e.target.closest("[data-ia]");
+    if (ia) {
+      const res = d.querySelector(".a-ia-res");
+      ia.disabled = true; ia.textContent = "La IA está leyendo el archivo…";
+      try {
+        const o = await api(`/api/admin/incidentes/${id}/analisis/ia`, {});
+        const v = { virus: ["mal", "☣️ La IA cree que ES un virus"], falso_positivo: ["ok", "✅ La IA cree que es un FALSO POSITIVO"], dudoso: ["med", "🤔 La IA tiene dudas"] }[o.veredicto];
+        res.innerHTML = `<div class="a-opinion ${v[0]}"><b>${v[1]} · confianza ${o.confianza}%</b><span>${esc(o.resumen || "")}</span>${o.recomendacion ? `<small>💡 ${esc(o.recomendacion)}</small>` : ""}</div>
+          ${o.partes?.length ? `<ul class="a-lineas ia">${o.partes.map((p) => `<li>${p.linea ? `<button type="button" class="a-ir" data-ir="${Number(p.linea)}">Línea ${Number(p.linea)} ↓</button>` : ""} <span class="a-chip ${p.peligro === "alto" ? "rojo" : p.peligro === "medio" ? "nar" : ""}">${esc(p.peligro || "")}</span> ${esc(p.por_que || "")}</li>`).join("")}</ul>` : ""}`;
+        for (const p of o.partes || []) d.querySelector(`#an-l${Number(p.linea)}`)?.classList.add("ia");
+        ia.textContent = "Preguntar otra vez";
+      } catch (error) { res.innerHTML = `<p class="a-err">${esc(error.message)}</p>`; ia.textContent = "Preguntarle a la IA"; }
+      ia.disabled = false;
+      return;
+    }
+    const sub = e.target.closest("[data-vt-subir]");
+    if (sub) {
+      if (!(await confirmar("¿Subir el archivo a VirusTotal?", { ok: "Subir", detalle: "Sus socios de seguridad podrán ver el archivo. No lo hagas si tiene datos privados." }))) return;
+      sub.disabled = true;
+      try { toast((await api(`/api/admin/incidentes/${id}/virustotal`, {})).mensaje); } catch (error) { toast(error.message); sub.disabled = false; }
+      return;
+    }
+    const an = e.target.closest("[data-an]")?.dataset.an;
+    if (!an) return;
+    d.close();
+    const tarjeta = document.querySelector(`[data-incidente="${id}"]`);
+    const b = tarjeta?.querySelector(`[data-dec="${an === "restaurar" ? "ignorar" : "bloquear"}"]`);
+    if (b) b.click();
+    else if (an === "restaurar") { await api(`/api/admin/incidentes/${id}`, { decision: "ignorar" }); toast("Archivo restaurado."); despues?.(); }
+  });
+}
+
+/** Conversación del aviso: lo que escribió la persona (web o correo) y tus respuestas. */
+async function abrirConversacion(tarjeta) {
+  const caja = tarjeta.querySelector(".a-conv");
+  if (!caja.hidden) { caja.hidden = true; return; }
+  caja.hidden = false;
+  caja.innerHTML = '<p class="a-sub">Cargando…</p>';
+  const pintar = (mensajes) => {
+    caja.innerHTML = `${mensajes.length ? mensajes.map((m) => `<div class="a-msg ${m.autor}"><div>${m.texto === "(adjuntos)" ? "" : esc(m.texto).replace(/\n/g, "<br>")}${(m.adjuntos || []).length ? `<div class="a-adjuntos">${m.adjuntos.map((x) => x.tipo.startsWith("video/")
+      ? `<video src="${esc(x.url)}" controls preload="metadata" aria-label="${esc(x.nombre)}"></video>` : `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="${esc(x.nombre)}" loading="lazy"></a>`).join("")}</div>` : ""}</div>
+      <small>${m.autor === "admin" ? "Tú" : "Usuario"}${m.via === "correo" ? " · respondió por correo" : ""} · ${fecha(m.creado)}</small></div>`).join("")
+      : '<p class="a-sub">Aún no hay mensajes. Puedes escribirle tú primero (le llega por correo y en su página de avisos).</p>'}
+      <form class="a-conv-form"><textarea maxlength="2000" rows="2" required placeholder="Responder a la persona…" aria-label="Respuesta"></textarea><button class="a-btn pri sm" type="submit">Enviar</button></form>`;
+    caja.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const area = caja.querySelector("textarea"), b = caja.querySelector("button[type=submit]");
+      if (!area.value.trim()) return;
+      b.disabled = true;
+      try {
+        await api(`/api/admin/incidentes/${tarjeta.dataset.incidente}/mensajes`, { texto: area.value.trim() });
+        const r = await api(`/api/admin/incidentes/${tarjeta.dataset.incidente}/mensajes`);
+        pintar(r.mensajes);
+        toast("Respuesta enviada (también por correo).");
+      } catch (error) { b.disabled = false; toast(error.message); }
+    });
+  };
+  try {
+    const r = await api(`/api/admin/incidentes/${tarjeta.dataset.incidente}/mensajes`);
+    pintar(r.mensajes);
+    tarjeta.querySelector(".a-nuevo")?.remove();
+  } catch (error) { caja.innerHTML = `<p class="a-err">${esc(error.message)}</p>`; }
+}
+
 /** Botones de las alertas (en Alertas, Resumen y la ficha del usuario). */
 async function accionAlerta(boton, despues) {
   const id = boton.closest("[data-incidente]").dataset.incidente;
   const dec = boton.dataset.dec;
+  if (dec === "conversar") return abrirConversacion(boton.closest("[data-incidente]"));
+  if (dec === "analizar") return abrirAnalisis(id, despues);
+  if (dec === "ignorar" && boton.closest("[data-incidente]").querySelector(".a-cuarentena:not(.ok):not(.vencida)")) {
+    return hojaForm({ titulo: "Ignorar y restaurar el archivo", boton: "♻️ Restaurar", cuerpo: `<p class="a-sub" style="margin-bottom:12px">El archivo vuelve a su proyecto y queda permitido (el antivirus ya no lo bloqueará para esta persona). Le llega un mensaje y un correo.</p>${campo("Mensaje para la persona (opcional)", '<textarea name="mensaje" placeholder="Ej.: Revisé tu archivo, es el ejemplo de clase. ¡Todo bien!"></textarea>')}`,
+      enviar: async (v) => { await api(`/api/admin/incidentes/${id}`, { decision: "ignorar", mensaje: v.mensaje }); toast("Archivo restaurado en su proyecto."); despues(); } });
+  }
   if (dec === "quitar") {
     if (!(await confirmar("¿Quitar esta falta?", { ok: "Quitar falta", detalle: "Ya no contará en el impacto de la persona." }))) return;
     await api(`/api/admin/incidentes/${id}`, null, "DELETE"); toast("Falta quitada."); return despues();
@@ -318,8 +621,7 @@ async function usuario(id, pestana = "cuenta") {
   if (pestana === "cuenta") {
     cuerpo = `<form id="formCuenta" class="a-tarjeta" novalidate>
       <div class="a-campos">
-        ${campo("Nombre", `<input name="nombre" value="${esc(u.nombre)}" maxlength="80">`)}
-        ${campo("Alias", `<input name="alias" value="${esc(p.alias || "")}" maxlength="20" placeholder="sin alias">`)}
+        <div class="todo a-aviso"><span>🔒</span><div><b>${esc(u.nombre)}${p.alias ? ` · @${esc(p.alias)}` : ""}</b><p>El nombre y el alias los eligió la persona: solo ella puede cambiarlos desde su perfil.</p></div></div>
         ${campo("💎 Diamantes", numero("diamante", p.diamante, [50, 100, 500, 1000]))}
         ${campo("⚡ XP total", numero("xp_total", p.xp_total, [50, 100, 500]))}
         ${campo("❤️ Vidas", numero("vidas", p.vidas))}
@@ -339,7 +641,7 @@ async function usuario(id, pestana = "cuenta") {
       <section class="a-tarjeta"><div class="a-sec-cab"><h2>🏅 Medallas especiales</h2></div>
         <div class="a-lista">${r.medallas_especiales.map((m) => `<div class="a-fila"><span>${esc(m.icono)} <b>${esc(m.nombre)}</b> <small>${esc(m.motivo || "")}</small></span><button class="a-btn sm ghost" type="button" data-quitar-medalla="${m.id}">Quitar</button></div>`).join("") || '<p class="a-sub">Todavía no tiene medallas especiales.</p>'}</div>
         <form id="formMedalla" class="a-campos" style="margin-top:12px">
-          ${campo("Dar medalla", `<select name="medalla_id" required><option value="">Elige una medalla…</option>${ms.filter((m) => m.activa).map((m) => `<option value="${m.id}">${esc(m.icono)} ${esc(m.nombre)}</option>`).join("")}</select>`)}
+          ${campo("Dar medalla", `<select name="medalla_id" required><option value="">Elige una medalla…</option>${ms.filter((m) => m.activa).map((m) => `<option value="${m.id}">${esc(m.icono)} ${esc(m.nombre)}${m.mes ? ` (medalla de ${esc(MES_NOMBRE(m.mes))})` : ""}</option>`).join("")}</select>`)}
           ${campo("Motivo (opcional)", '<input name="motivo" maxlength="160" placeholder="Por reportar un error">')}
           <div class="todo" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">${interruptor("avisar", "Avisar por correo")}<button class="a-btn pri sm" type="submit">🏅 Dar medalla</button></div>
         </form>${ms.length ? "" : '<p class="a-sub">Crea medallas en <a href="#medallas">Medallas</a>.</p>'}</section>
@@ -424,226 +726,6 @@ async function usuario(id, pestana = "cuenta") {
   };
 }
 
-// =============================================================================== cursos ====
-let datosCursos = null;
-async function cursos() {
-  cabecera("Cursos, retos y Aprende", "Crea lenguajes, retos y lecciones", `<button class="a-btn pri sm" type="button" id="nuevoCurso">＋ <span class="txt">Nuevo lenguaje</span></button>`);
-  datosCursos = await api("/api/admin/cursos");
-  const tarjeta = (c) => `<button type="button" class="a-curso ${c.activo ? "" : "inactivo"}" data-ir="curso/${c.id}">
-    <span class="a-sigla" style="--c:${esc(c.color)}">${esc(c.sigla)}</span>
-    <span><b>${esc(c.nombre)}</b><p>${esc(c.descripcion || "Sin descripción")}</p>
-      <span class="a-chips">${c.origen === "panel" ? '<span class="a-chip verde">Creado en el panel</span>' : '<span class="a-chip">De fábrica</span>'}${c.activo ? "" : '<span class="a-chip rojo">oculto</span>'}
-        <span class="a-chip cian">${c.niveles} niveles</span><span class="a-chip">${c.retos} retos</span>${c.lecciones_aprende ? `<span class="a-chip mor">${c.lecciones_aprende} en Aprende</span>` : ""}</span></span></button>`;
-  const panel = datosCursos.cursos.filter((c) => c.origen === "panel"), fabrica = datosCursos.cursos.filter((c) => c.origen !== "panel");
-  vista.innerHTML = `${panel.length ? `<section class="a-sec"><div class="a-sec-cab"><h2>Creados por ti</h2></div><div class="a-rejilla">${panel.map(tarjeta).join("")}</div></section>` : ""}
-    <section class="a-sec"><div class="a-sec-cab"><h2>De fábrica (${fabrica.length})</h2><span class="a-sub">Agrega, edita u oculta sus retos y lecciones</span></div><div class="a-rejilla">${fabrica.map(tarjeta).join("")}</div></section>`;
-  $("nuevoCurso").addEventListener("click", () => formCurso());
-}
-function formCurso(c = null) {
-  const motores = [["ver", "Solo ver el código (lenguajes nuevos)"], ["web", "HTML/CSS en vivo"], ["js", "JavaScript en el navegador"], ["py", "Python en el navegador"], ["sql", "SQL en el navegador"], ["ts", "TypeScript"], ["react", "React"], ["srv", "En el servidor (solo lenguajes de fábrica)"]];
-  hojaForm({ titulo: c ? `Editar ${c.nombre}` : "Nuevo lenguaje", boton: c ? "Guardar" : "Crear lenguaje",
-    cuerpo: `<div class="a-campos">
-      ${c ? "" : campo("Identificador", '<input name="slug" required maxlength="30" placeholder="dart" pattern="[a-z][a-z0-9_-]+"><small>Minúsculas y sin espacios. No se puede cambiar después.</small>', "todo")}
-      ${campo("Nombre", `<input name="nombre" required maxlength="40" value="${esc(c?.nombre || "")}" placeholder="Dart">`)}
-      ${campo("Sigla", `<input name="sigla" required maxlength="6" value="${esc(c?.sigla || "")}" placeholder="DART">`)}
-      ${campo("Color", `<input type="color" name="color" value="${esc(c?.color || "#4ade80")}">`)}
-      ${campo("Tipo", `<select name="tipo">${opciones([["lenguaje", "Lenguaje"], ["web", "Web"], ["bd", "Base de datos"]], c?.tipo || "lenguaje")}</select>`)}
-      ${campo("Cómo se ejecuta en Aprende", `<select name="motor">${opciones(motores, c?.motor || (c && c.origen !== "panel" ? "" : "ver"))}${c && !c.motor ? '<option value="" selected>Como viene de fábrica</option>' : ""}</select>`, "todo")}
-      ${campo("Descripción", `<input name="descripcion" maxlength="120" value="${esc(c?.descripcion || "")}" placeholder="Apps para Android y iPhone con Flutter">`, "todo")}
-      ${c ? campo("Orden en la lista", `<input type="number" name="orden" value="${c.orden}" min="0" max="999">`) : ""}
-      <div class="todo">${interruptor("activo", "Visible para los estudiantes", c ? c.activo : true)}</div>
-      ${c && c.origen !== "panel" ? '<p class="a-sub todo">Es un curso de fábrica: tus cambios de nombre y textos se respetan aunque se sincronice el catálogo.</p>' : ""}</div>`,
-    enviar: async (v) => {
-      if (!v.motor) delete v.motor;
-      if (c) { await api(`/api/admin/cursos/${c.id}`, v, "PATCH"); toast("Curso guardado."); recargar(); }
-      else { const r = await api("/api/admin/cursos", v); toast("¡Lenguaje creado! Ya aparece en Aprende y en Retos."); location.hash = `curso/${r.curso.id}`; }
-    } });
-}
-
-async function curso(id) {
-  const r = await api(`/api/admin/cursos/${id}/arbol`);
-  const c = r.curso, ed = r.editable;
-  cabecera(c.nombre, c.origen === "panel" ? "Creado en el panel · edítalo por completo" : "De fábrica · agrega, edita u oculta retos", `<a class="a-btn sm" href="#aprende/${encodeURIComponent(c.slug)}">📖 <span class="txt">Aprende</span></a><button class="a-btn sm" type="button" id="editarCurso">✏️ <span class="txt">Editar</span></button>`, "cursos");
-  const tipoNivel = { leccion: ["📘", "Lección"], practica: ["🔁", "Práctica"], cofre: ["🎁", "Cofre"], trofeo: ["🏆", "Examen"] };
-  vista.innerHTML = `<div class="a-ficha-cab"><span class="a-sigla" style="--c:${esc(c.color)};width:58px;height:58px">${esc(c.sigla)}</span><div><h2>${esc(c.nombre)}</h2>
-      <div class="a-mini-stats">${c.origen === "panel" ? '<span class="a-chip verde">Creado en el panel</span>' : '<span class="a-chip">De fábrica</span>'}${c.activo ? '<span class="a-chip verde">visible</span>' : '<span class="a-chip rojo">oculto</span>'}<span class="a-chip cian">${c.niveles} niveles · ${c.retos} retos</span><span class="a-chip">/${esc(c.slug)}</span></div></div></div>
-    ${ed ? "" : '<div class="a-aviso"><span>ℹ️</span><div><b>Curso de fábrica</b><p>Sus etapas y lecciones las define el código (cambiarlas movería el progreso de los estudiantes). Entra a una lección para agregar, editar u ocultar sus retos. Para un camino propio, crea un lenguaje nuevo.</p></div></div>'}
-    <div class="a-sec-cab"><h2>Camino de retos</h2>${ed ? '<button class="a-btn sm pri" type="button" data-nuevo="etapa">＋ Etapa</button>' : ""}</div>
-    <div class="a-arbol">${r.etapas.map((e) => `<section class="a-etapa"><div class="a-etapa-cab"><h3>Etapa ${e.orden} · ${esc(e.titulo)}</h3>${ed ? `<button class="a-btn sm ghost" type="button" data-editar="etapas/${e.id}" data-titulo="${esc(e.titulo)}">✏️</button><button class="a-btn sm ghost" type="button" data-borrar="etapas/${e.id}">🗑</button>` : ""}</div>
-      ${e.secciones.map((s) => `<div class="a-seccion"><div class="a-seccion-cab"><h4>${esc(s.titulo)}</h4>${ed ? `<button class="a-btn sm ghost" type="button" data-editar="secciones/${s.id}" data-titulo="${esc(s.titulo)}">✏️</button><button class="a-btn sm ghost" type="button" data-borrar="secciones/${s.id}">🗑</button><button class="a-btn sm" type="button" data-nuevo="nivel" data-id="${s.id}">＋ Lección</button>` : ""}</div>
-        <div class="a-niveles">${s.niveles.map((n) => `<button type="button" class="a-nivel" data-ir="nivel/${n.id}"><em>${tipoNivel[n.tipo]?.[0] || "📘"}</em><span>${esc(n.titulo)}</span>${n.tipo === "leccion" ? `<span class="a-chip">${n.retos} retos</span>` : `<span class="a-chip">${tipoNivel[n.tipo]?.[1] || n.tipo}</span>`}<span class="a-sub">›</span></button>`).join("") || '<p class="a-sub">Sin lecciones todavía.</p>'}</div></div>`).join("")}
-      ${ed ? `<div class="a-seccion"><button class="a-btn sm ghost" type="button" data-nuevo="seccion" data-id="${e.id}">＋ Sección</button></div>` : ""}</section>`).join("") || vacio("🧩", "Este curso no tiene etapas todavía.")}</div>
-    <section class="a-sec a-tarjeta"><div class="a-sec-cab"><h2>Zona de cuidado</h2></div>
-      ${c.origen === "panel" ? '<button class="a-btn peligro" type="button" id="borrarCurso">🗑 Borrar curso (y el progreso de este curso)</button>' : `<button class="a-btn ${c.activo ? "peligro" : "ok"}" type="button" id="ocultarCurso">${c.activo ? "🙈 Ocultar curso" : "👁 Mostrar curso"}</button>`}</section>`;
-  $("editarCurso").addEventListener("click", () => formCurso(c));
-  $("borrarCurso")?.addEventListener("click", async () => {
-    if (!(await confirmar(`¿Borrar «${c.nombre}»?`, { peligro: true, ok: "Borrar curso", detalle: "Se borran sus etapas, retos, lecciones de Aprende y el progreso de los estudiantes en este curso." }))) return;
-    await api(`/api/admin/cursos/${id}`, null, "DELETE").catch(fallo); toast("Curso borrado."); location.hash = "cursos";
-  });
-  $("ocultarCurso")?.addEventListener("click", async () => { await api(`/api/admin/cursos/${id}`, { activo: !c.activo }, "PATCH").catch(fallo); recargar(); });
-  vista.onclick = async (e) => {
-    const nuevo = e.target.closest("[data-nuevo]"), editar = e.target.closest("[data-editar]"), borrar = e.target.closest("[data-borrar]");
-    if (nuevo?.dataset.nuevo === "etapa") hojaForm({ titulo: "Nueva etapa", boton: "Crear etapa", cuerpo: `<div class="a-campos">${campo("Título", '<input name="titulo" required maxlength="80" placeholder="Fundamentos">', "todo")}${campo("Descripción", '<input name="descripcion" maxlength="160">', "todo")}${campo("Primera sección", '<input name="seccion" maxlength="80" placeholder="Sección 1">', "todo")}</div>`,
-      enviar: async (v) => { await api(`/api/admin/cursos/${id}/etapas`, v); toast("Etapa creada."); recargar(); } });
-    else if (nuevo?.dataset.nuevo === "seccion") hojaForm({ titulo: "Nueva sección", boton: "Crear sección", cuerpo: campo("Título", '<input name="titulo" required maxlength="80" placeholder="Variables">'),
-      enviar: async (v) => { await api(`/api/admin/etapas/${nuevo.dataset.id}/secciones`, v); toast("Sección creada."); recargar(); } });
-    else if (nuevo?.dataset.nuevo === "nivel") hojaForm({ titulo: "Nueva lección", boton: "Crear lección", cuerpo: `<div class="a-campos">${campo("Título", '<input name="titulo" required maxlength="80" placeholder="Tu primera variable">', "todo")}
-        ${campo("Tipo", `<select name="tipo">${opciones([["leccion", "📘 Lección (con sus retos)"], ["practica", "🔁 Práctica (repasa lo visto)"], ["cofre", "🎁 Cofre"], ["trofeo", "🏆 Examen de la etapa"]], "leccion")}</select>`)}
-        ${campo("XP al completarla", '<input type="number" name="xp" value="15" min="1" max="200">')}</div>`,
-      enviar: async (v) => { const res = await api(`/api/admin/secciones/${nuevo.dataset.id}/niveles`, v); toast("Lección creada. Ahora agrégale retos."); if (v.tipo === "leccion") location.hash = `nivel/${res.id}`; else recargar(); } });
-    else if (editar) hojaForm({ titulo: "Cambiar título", cuerpo: campo("Título", `<input name="titulo" required maxlength="80" value="${esc(editar.dataset.titulo)}">`),
-      enviar: async (v) => { await api(`/api/admin/estructura/${editar.dataset.editar}`, v, "PATCH"); toast("Guardado."); recargar(); } });
-    else if (borrar) {
-      if (!(await confirmar("¿Borrar esta parte del camino?", { peligro: true, ok: "Borrar", detalle: "Se borra con todo lo que tiene dentro (lecciones y retos) y el progreso de esas lecciones." }))) return;
-      await api(`/api/admin/estructura/${borrar.dataset.borrar}`, null, "DELETE").then(() => { toast("Borrado."); recargar(); }).catch(fallo);
-    }
-  };
-}
-
-// ------------------------------------------------------------------------------- retos de una lección ----
-const TIPOS_RETO = { opcion: "Opción múltiple", completar: "Completar", error: "Encontrar el error", ordenar: "Ordenar", parejas: "Unir parejas", armar: "Armar la línea" };
-async function nivel(id) {
-  const r = await api(`/api/admin/niveles/${id}/retos`);
-  const n = r.nivel, esLeccion = n.tipo === "leccion";
-  cabecera(n.titulo, esLeccion ? `${r.retos.length} retos` : "Toma sus preguntas de las lecciones", esLeccion ? '<button class="a-btn pri sm" type="button" id="nuevoReto">＋ <span class="txt">Nuevo reto</span></button>' : "", "<");
-  const tarjeta = (x) => `<article class="a-reto ${x.oculto ? "oculto" : ""}" data-reto="${x.id}">
-    <div class="a-reto-cab"><span class="a-chip cian">${esc(TIPOS_RETO[x.tipo] || x.tipo)}</span>${x.origen === "panel" ? '<span class="a-chip verde">Tuyo</span>' : '<span class="a-chip">De fábrica</span>'}${x.editado ? '<span class="a-chip ama">editado</span>' : ""}${x.oculto ? '<span class="a-chip rojo">oculto</span>' : ""}</div>
-    <b>${esc(x.enunciado)}</b>${x.codigo ? `<pre>${esc(x.codigo)}</pre>` : ""}
-    ${x.tipo === "opcion" ? `<ul>${x.opciones.map((o) => `<li class="${o === x.respuesta ? "bien" : ""}">${esc(o)}${o === x.respuesta ? " ✓" : ""}</li>`).join("")}</ul>` : ""}
-    ${x.tipo === "completar" ? `<span class="a-sub">Respuesta: <b>${esc(x.respuesta.split("|").join(" · "))}</b></span>` : ""}
-    ${x.tipo === "error" ? `<span class="a-sub">Error en la línea <b>${esc(x.respuesta)}</b></span>` : ""}
-    ${x.tipo === "ordenar" ? `<ul>${(x.datos.piezas || []).map((o) => `<li>${esc(o)}</li>`).join("")}</ul>` : ""}
-    ${x.tipo === "parejas" ? `<ul>${(x.datos.pares || []).map(([a, b]) => `<li>${esc(a)} → ${esc(b)}</li>`).join("")}</ul>` : ""}
-    ${x.tipo === "armar" ? `<span class="a-sub">Solución: <b>${esc((x.datos.solucion || []).join(" "))}</b>${x.datos.trampas?.length ? ` · trampas: ${esc(x.datos.trampas.join(", "))}` : ""}</span>` : ""}
-    ${x.explicacion ? `<span class="a-sub">💡 ${esc(x.explicacion)}</span>` : ""}
-    <div class="a-chips" style="gap:6px">${TIPOS_RETO[x.tipo] ? '<button class="a-btn sm" type="button" data-r="editar">✏️ Editar</button>' : '<span class="a-sub">Este tipo se edita en el código.</span>'}
-      ${x.oculto || x.editado ? '<button class="a-btn sm ok" type="button" data-r="restaurar">↩️ Restaurar original</button>' : ""}
-      ${x.oculto ? "" : `<button class="a-btn sm ghost" type="button" data-r="borrar">${x.origen === "panel" ? "🗑 Borrar" : "🙈 Ocultar"}</button>`}</div></article>`;
-  vista.innerHTML = esLeccion ? `<div class="a-lista" style="gap:10px">${r.retos.map(tarjeta).join("") || vacio("🧩", "Esta lección aún no tiene retos. Crea el primero.")}</div>`
-    : vacio("🔁", "Las prácticas, cofres y exámenes toman sus preguntas de las lecciones de la etapa. Agrega retos a las lecciones.");
-  $("nuevoReto")?.addEventListener("click", () => formReto(id));
-  vista.onclick = async (e) => {
-    const b = e.target.closest("[data-r]");
-    if (!b) return;
-    const x = r.retos.find((y) => String(y.id) === b.closest("[data-reto]").dataset.reto);
-    try {
-      if (b.dataset.r === "editar") formReto(id, x);
-      else if (b.dataset.r === "restaurar") { await api(`/api/admin/retos/${x.id}/restaurar`, {}); toast(x.editado ? "Se mostrará el texto original en la próxima sincronización." : "Reto visible otra vez."); recargar(); }
-      else if (await confirmar(x.origen === "panel" ? "¿Borrar este reto?" : "¿Ocultar este reto de fábrica?", { peligro: x.origen === "panel", ok: x.origen === "panel" ? "Borrar" : "Ocultar", detalle: x.origen === "panel" ? "" : "Se puede restaurar cuando quieras." })) {
-        await api(`/api/admin/retos/${x.id}`, null, "DELETE"); toast("Listo."); recargar();
-      }
-    } catch (y) { fallo(y); }
-  };
-}
-
-function formReto(nivelId, x = null) {
-  let tipo = x?.tipo || "opcion";
-  const d = x?.datos || {};
-  const filaOpcion = (texto = "", bien = false) => `<div class="a-opcion"><input type="radio" name="correcta" ${bien ? "checked" : ""} title="Respuesta correcta"><input data-op value="${esc(texto)}" placeholder="Opción"><button type="button" class="a-icono" data-quitar-op aria-label="Quitar">✕</button></div>`;
-  const campos = {
-    opcion: () => `${campo("Opciones (marca la correcta)", `<div class="a-lista" id="ops">${(x?.tipo === "opcion" ? x.opciones : ["", "", ""]).map((o) => filaOpcion(o, x?.respuesta === o && !!o)).join("")}</div><button type="button" class="a-btn sm ghost" id="masOp" style="justify-self:start">＋ Opción</button>`, "todo")}`,
-    completar: () => campo("Respuestas aceptadas", `<input name="respuesta" value="${esc(x?.tipo === "completar" ? x.respuesta : "")}" placeholder="print|print()"><small>Separa varias respuestas válidas con |. En el código usa ___ para el hueco.</small>`, "todo"),
-    error: () => campo("Número de la línea con el error", `<input type="number" name="respuesta" min="1" value="${esc(x?.tipo === "error" ? x.respuesta : "1")}">`),
-    ordenar: () => campo("Piezas en el orden correcto (una por línea)", `<textarea name="piezas" class="codigo">${esc((d.piezas || []).join("\n"))}</textarea>`, "todo"),
-    parejas: () => campo("Parejas (una por línea: izquierda = derecha)", `<textarea name="pares">${esc((d.pares || []).map(([a, b]) => `${a} = ${b}`).join("\n"))}</textarea><small>Mínimo 3, sin repetir textos.</small>`, "todo"),
-    armar: () => `${campo("Fichas de la solución (en orden, una por línea)", `<textarea name="solucion" class="codigo">${esc((d.solucion || []).join("\n"))}</textarea><small>En el código pon ▁▁▁ donde va la línea a armar.</small>`, "todo")}${campo("Fichas trampa (una por línea)", `<textarea name="trampas" class="codigo">${esc((d.trampas || []).join("\n"))}</textarea>`, "todo")}`,
-  };
-  const pintar = (form) => {
-    form.querySelector("#camposTipo").innerHTML = campos[tipo]();
-    form.querySelectorAll("#segTipo button").forEach((b) => b.classList.toggle("on", b.dataset.t === tipo));
-  };
-  hojaForm({ titulo: x ? "Editar reto" : "Nuevo reto", boton: x ? "Guardar reto" : "Crear reto", ancha: true,
-    cuerpo: `${x ? "" : `<div class="a-seg" id="segTipo" style="margin-bottom:14px">${Object.entries(TIPOS_RETO).map(([k, t]) => `<button type="button" data-t="${k}">${t}</button>`).join("")}</div>`}
-      <div class="a-campos">${campo("Enunciado (la pregunta)", `<textarea name="enunciado" required>${esc(x?.enunciado || "")}</textarea>`, "todo")}
-      ${campo("Código (opcional)", `<textarea name="codigo" class="codigo" spellcheck="false">${esc(x?.codigo || "")}</textarea>`, "todo")}
-      <div class="todo a-campos" id="camposTipo"></div>
-      ${campo("Explicación de la respuesta correcta", `<textarea name="explicacion">${esc(x?.explicacion || "")}</textarea>`, "todo")}</div>`,
-    alAbrir: (form) => {
-      pintar(form);
-      form.addEventListener("click", (e) => {
-        const t = e.target.closest("#segTipo [data-t]");
-        if (t) { tipo = t.dataset.t; pintar(form); }
-        if (e.target.closest("#masOp")) form.querySelector("#ops").insertAdjacentHTML("beforeend", filaOpcion());
-        if (e.target.closest("[data-quitar-op]")) e.target.closest(".a-opcion").remove();
-      });
-    },
-    enviar: async (v, form) => {
-      const reto = { tipo, enunciado: v.enunciado, codigo: v.codigo, explicacion: v.explicacion, opciones: [], respuesta: "", datos: {} };
-      if (tipo === "opcion") {
-        const filas = [...form.querySelectorAll(".a-opcion")];
-        reto.opciones = filas.map((f) => f.querySelector("[data-op]").value.trim()).filter(Boolean);
-        const marcada = filas.find((f) => f.querySelector("[type=radio]").checked);
-        reto.respuesta = marcada ? marcada.querySelector("[data-op]").value.trim() : "";
-        if (!reto.respuesta) throw new Error("Marca cuál es la opción correcta.");
-      } else if (tipo === "completar" || tipo === "error") reto.respuesta = v.respuesta;
-      else if (tipo === "ordenar") reto.datos = { piezas: lineas(v.piezas) };
-      else if (tipo === "parejas") reto.datos = { pares: lineas(v.pares).map((l) => l.split("=").map((s) => s.trim())).filter((p) => p.length === 2 && p[0] && p[1]) };
-      else if (tipo === "armar") reto.datos = { solucion: lineas(v.solucion), trampas: lineas(v.trampas) };
-      if (x) await api(`/api/admin/retos/${x.id}`, reto, "PATCH"); else await api(`/api/admin/niveles/${nivelId}/retos`, reto);
-      toast(x ? "Reto guardado." : "Reto creado.");
-      recargar();
-    } });
-}
-
-// ------------------------------------------------------------------------------- Aprende ----
-const CAMPOS_LEC = [["t", "Título", "input"], ["m", "Módulo o etapa", "input"], ["x", "¿Qué es?", "textarea"], ["u", "¿Para qué sirve?", "textarea"],
-  ["p", "Puntos clave (uno por línea)", "lista"], ["c", "Código de ejemplo", "codigo"], ["h", "¿Qué hace el ejemplo?", "textarea"], ["r", "Ahora tú (práctica)", "textarea"],
-  ["e", "Error común", "textarea"], ["q", "Reto rápido (pregunta)", "input"], ["a", "Respuesta del reto", "input"]];
-async function aprende(slug) {
-  const { cursos: lista } = datosCursos || await api("/api/admin/cursos");
-  const c = lista.find((x) => x.slug === slug);
-  if (!c) throw new Error("Ese curso no existe.");
-  const [base, { lecciones: panel }] = await Promise.all([import(`/js/lecciones/${slug}.js`).then((m) => m.default).catch(() => []), api(`/api/admin/aprende/${encodeURIComponent(slug)}`)]);
-  cabecera(`Aprende · ${c.nombre}`, `${base.length} lecciones de fábrica · ${panel.filter((p) => !p.reemplaza).length} tuyas`, `<a class="a-btn sm ghost" href="/pages/aprende.html#${encodeURIComponent(slug)}" target="_blank" rel="noopener">👁 <span class="txt">Ver</span></a><button class="a-btn pri sm" type="button" id="nuevaLec">＋ <span class="txt">Nueva lección</span></button>`, `curso/${c.id}`);
-  const ocultas = new Map(panel.filter((x) => x.oculta && x.reemplaza).map((x) => [x.reemplaza, x]));
-  const reemplazos = new Map(panel.filter((x) => !x.oculta && x.reemplaza).map((x) => [x.reemplaza, x]));
-  // Lista como la verá el estudiante (las ocultas se muestran apagadas para poder restaurarlas)
-  const filas = base.map((o) => ({ original: o, panel: reemplazos.get(o.t) || ocultas.get(o.t) || null, oculta: ocultas.has(o.t) }));
-  for (const x of panel.filter((y) => !y.reemplaza && !y.oculta)) {
-    const visibles = filas.filter((f) => !f.oculta);
-    const destino = Math.min(x.posicion ?? visibles.length, visibles.length);
-    const antes = visibles[destino];
-    filas.splice(antes ? filas.indexOf(antes) : filas.length, 0, { nueva: x });
-  }
-  let n = 0;
-  vista.innerHTML = `<div class="a-aviso"><span>📖</span><div><b>Lecciones de teoría de ${esc(c.nombre)}</b><p>Edita las de fábrica (tu versión las reemplaza), ocúltalas o crea nuevas en la posición que quieras.</p></div></div>
-    <div class="a-lista" style="gap:8px">${filas.map((f, i) => {
-      const lec = f.nueva || (f.panel && !f.oculta ? f.panel : f.original);
-      const chip = f.nueva ? '<span class="a-chip verde">Nueva</span>' : f.oculta ? '<span class="a-chip rojo">Oculta</span>' : f.panel ? '<span class="a-chip ama">Editada</span>' : "";
-      return `<div class="a-leccion ${f.oculta ? "oculta" : ""}" data-i="${i}"><span class="n">${f.oculta ? "–" : ++n}</span><span><b>${esc(lec.t)}</b><small>${esc(lec.m || "")}</small></span>${chip}
-        <span class="a-acc">${f.oculta ? '<button class="a-btn sm ok" type="button" data-l="mostrar">👁 Mostrar</button>' : '<button class="a-btn sm" type="button" data-l="editar">✏️</button>'}
-        ${f.nueva ? '<button class="a-btn sm ghost" type="button" data-l="borrar">🗑</button>' : f.oculta ? "" : f.panel ? '<button class="a-btn sm ghost" type="button" data-l="original" title="Volver a la original">↩️</button><button class="a-btn sm ghost" type="button" data-l="ocultar">🙈</button>' : '<button class="a-btn sm ghost" type="button" data-l="ocultar" title="Ocultar">🙈</button>'}</span></div>`;
-    }).join("") || vacio("📖", "Este lenguaje aún no tiene lecciones. Crea la primera.")}</div>`;
-  const visiblesTitulos = filas.filter((f) => !f.oculta).map((f) => (f.nueva || f.panel || f.original).t);
-  $("nuevaLec").addEventListener("click", () => formLeccion(slug, null, { posiciones: visiblesTitulos }));
-  vista.onclick = async (e) => {
-    const b = e.target.closest("[data-l]");
-    if (!b) return;
-    const f = filas[Number(b.closest("[data-i]").dataset.i)];
-    try {
-      if (b.dataset.l === "editar") formLeccion(slug, f.nueva || f.panel || null, { original: f.nueva ? null : f.original });
-      else if (b.dataset.l === "ocultar") { if (f.panel) await api(`/api/admin/aprende/leccion/${f.panel.id}`, null, "DELETE"); await api(`/api/admin/aprende/${encodeURIComponent(slug)}`, { reemplaza: f.original.t, oculta: true }); toast("Lección oculta."); recargar(); }
-      else if (b.dataset.l === "mostrar" || b.dataset.l === "original") { await api(`/api/admin/aprende/leccion/${f.panel.id}`, null, "DELETE"); toast(b.dataset.l === "original" ? "Volvió la lección original." : "Lección visible."); recargar(); }
-      else if (b.dataset.l === "borrar" && await confirmar("¿Borrar esta lección?", { peligro: true, ok: "Borrar" })) { await api(`/api/admin/aprende/leccion/${f.nueva.id}`, null, "DELETE"); toast("Lección borrada."); recargar(); }
-    } catch (y) { fallo(y); }
-  };
-}
-function formLeccion(slug, x, { original = null, posiciones = null } = {}) {
-  const base = x || original || {};
-  hojaForm({ titulo: x ? "Editar lección" : original ? "Editar lección de fábrica" : "Nueva lección", boton: "Guardar lección", ancha: true,
-    cuerpo: `${original && !x ? '<p class="a-sub" style="margin-bottom:12px">Tu versión reemplaza a la original (puedes volver a ella cuando quieras).</p>' : ""}<div class="a-campos">
-      ${posiciones ? campo("Posición", `<select name="posicion"><option value="">Al final</option>${posiciones.map((t, i) => `<option value="${i}">Antes de «${esc(t)}»</option>`).join("")}</select>`, "todo") : ""}
-      ${CAMPOS_LEC.map(([k, t, tipo]) => campo(t, tipo === "input" ? `<input name="${k}" value="${esc(base[k] || "")}" ${k === "t" ? "required maxlength=\"120\"" : ""}>`
-        : tipo === "lista" ? `<textarea name="${k}">${esc((base[k] || []).join("\n"))}</textarea>`
-        : `<textarea name="${k}" ${tipo === "codigo" ? 'class="codigo" spellcheck="false"' : ""}>${esc(base[k] || "")}</textarea>`, ["x", "u", "c", "p", "h", "r", "e"].includes(k) ? "todo" : "")).join("")}</div>`,
-    enviar: async (v) => {
-      v.p = lineas(v.p);
-      if (x) await api(`/api/admin/aprende/leccion/${x.id}`, v, "PATCH");
-      else await api(`/api/admin/aprende/${encodeURIComponent(slug)}`, { ...v, reemplaza: original?.t || null });
-      toast("Lección guardada."); recargar();
-    } });
-}
-
 // =============================================================================== tienda ====
 let vigia = null;
 function vistasPerezosas(raiz) {
@@ -725,11 +807,7 @@ function formArticulo(a, ms) {
       form.__extra = est;
       pintar();
       form.addEventListener("click", async (e) => {
-        const pa = e.target.closest("[data-parte] [data-v]");
-    if (pa) { parteSel = pa.dataset.v; pintar(); return; }
-    const ps = e.target.closest("[data-pseg] [data-v]");
-    if (ps) { d.partes[parteSel][ps.closest("[data-pseg]").dataset.pseg] = ps.dataset.v; pintar(); return; }
-    const vs = e.target.closest("[data-vseg] [data-v]");
+        const vs = e.target.closest("[data-vseg] [data-v]");
         if (vs) { est.vitrina.efecto = vs.dataset.v; pintar(); }
         if (e.target.closest("[data-editar-img]")) { const u = await editarImagen(est.fuente || est.imagen, IMG_TIPO.articulo).catch((x) => { fallo(x); return null; }); if (u) { est.imagen = u; pintar(); } }
         if (e.target.closest("[data-quitar-img]")) { est.imagen = ""; est.fuente = ""; pintar(); }
@@ -783,12 +861,27 @@ const PLANTILLAS = {
     ["Lluvia de código", ["#020617", "#0f172a", "#38bdf8"], { estilo: "lineal", animacion: "ninguna", capa: "vineta", lluvia: "cae", lluvia_emojis: "0 1 </> {} ; ( ) =>", lluvia_cantidad: 30, oscuro: true, vitrina: { efecto: "flotar", aura: "#38bdf8", brillo: true, destellos: false } }],
     ["Fiesta de pizza", ["#7c2d12", "#ea580c", "#fde047"], { estilo: "diagonal", animacion: "ninguna", capa: "ninguna", lluvia: "remolino", lluvia_emojis: "🍕 🧀 🍅", lluvia_cantidad: 16, oscuro: true, vitrina: { efecto: "latido", aura: "#fde047", brillo: true, destellos: true } }],
     ["Burbujas mágicas", ["#0c4a6e", "#7c3aed", "#f0abfc"], { estilo: "aurora", animacion: "ninguna", capa: "brillo", lluvia: "sube", lluvia_emojis: "🫧 ✨ 💜 🦄", lluvia_cantidad: 22, oscuro: true, vitrina: { ...LEG, aura: "#f0abfc" } }],
+    ["Atardecer en la playa", ["#1e1b4b", "#f97316", "#fde047"], { estilo: "lineal", animacion: "ninguna", capa: "brillo", lluvia: "flota", lluvia_emojis: "🌴 🐚 ☀️", lluvia_cantidad: 10, oscuro: true, vitrina: { efecto: "flotar", aura: "#f97316", brillo: true, destellos: false } }],
+    ["Bosque de luciérnagas", ["#022c22", "#065f46", "#a3e635"], { estilo: "radial", animacion: "luciernagas", capa: "vineta", oscuro: true, vitrina: { ...LEG, aura: "#a3e635" } }],
+    ["Sakura", ["#4a044e", "#db2777", "#fbcfe8"], { estilo: "aurora", animacion: "sakura", capa: "brillo", oscuro: true, vitrina: { ...LEG, aura: "#f9a8d4" } }],
+    ["Océano profundo", ["#020617", "#0c4a6e", "#06b6d4"], { estilo: "lineal", animacion: "burbujas", capa: "vineta", lluvia: "sube", lluvia_emojis: "🐠 🐙 🫧 🐳", lluvia_cantidad: 12, oscuro: true, vitrina: { efecto: "flotar", aura: "#06b6d4", brillo: true, destellos: true } }],
+    ["Navidad", ["#052e16", "#b91c1c", "#fef2f2"], { estilo: "diagonal", animacion: "nieve", capa: "brillo", lluvia: "cae", lluvia_emojis: "🎄 🎁 ❄️ ⭐", lluvia_cantidad: 14, oscuro: true, vitrina: { ...LEG, aura: "#ef4444" } }],
+    ["Halloween", ["#0c0a09", "#7c2d12", "#f97316"], { estilo: "radial", animacion: "ninguna", capa: "vineta", lluvia: "remolino", lluvia_emojis: "🎃 👻 🦇 🕸️", lluvia_cantidad: 14, oscuro: true, vitrina: { ...LEG, aura: "#f97316" } }],
+    ["Volcán", ["#1c0a00", "#9a3412", "#facc15"], { estilo: "radial", animacion: "luciernagas", capa: "brillo", lluvia: "sube", lluvia_emojis: "🔥 ✨", lluvia_cantidad: 16, oscuro: true, vitrina: { efecto: "latido", aura: "#f97316", brillo: true, destellos: true } }],
+    ["Galaxia de corazones", ["#1e0533", "#9d174d", "#f0abfc"], { estilo: "aurora", animacion: "fugaces", capa: "estrellas", lluvia: "flota", lluvia_emojis: "💜 💖 ✨", lluvia_cantidad: 14, oscuro: true, vitrina: { ...LEG, aura: "#f0abfc" } }],
+    ["Retro arcade", ["#0f0326", "#4c1d95", "#22d3ee"], { estilo: "lineal", animacion: "ninguna", capa: "escaneo", lluvia: "cae", lluvia_emojis: "👾 🕹️ ⭐ 🍒", lluvia_cantidad: 12, oscuro: true, vitrina: { efecto: "inclinar", aura: "#22d3ee", brillo: true, destellos: false } }],
+    ["Cielo de día", ["#0ea5e9", "#7dd3fc", "#f0f9ff"], { estilo: "lineal", animacion: "ninguna", capa: "ninguna", lluvia: "flota", lluvia_emojis: "☁️ 🕊️ ☀️", lluvia_cantidad: 9, oscuro: false, vitrina: { efecto: "flotar", aura: "#7dd3fc", brillo: false, destellos: false } }],
   ],
   tema: [
     ["Arcade", ["#f43f5e", "#22d3ee", "#facc15"], { acc: "#f43f5e", acc2: "#9f1239", cy: "#22d3ee", fuente: "pixel", neon: true, fluir: true, vitrina: { ...LEG, aura: "#f43f5e" } }],
     ["Cuaderno", ["#2563eb", "#93c5fd", "#fbbf24"], { acc: "#2563eb", acc2: "#1e3a8a", cy: "#f59e0b", fuente: "manuscrita", neon: false, fluir: false, vitrina: { efecto: "flotar", aura: "", brillo: false, destellos: false } }],
     ["Hacker", ["#22c55e", "#14532d", "#a3e635"], { acc: "#22c55e", acc2: "#14532d", cy: "#a3e635", fuente: "mono", neon: true, fluir: false, vitrina: { efecto: "inclinar", aura: "#22c55e", brillo: true, destellos: false } }],
     ["Realeza", ["#a855f7", "#f59e0b", "#fde68a"], { acc: "#a855f7", acc2: "#581c87", cy: "#f59e0b", fuente: "elegante", neon: false, fluir: true, vitrina: { ...LEG, aura: "#f59e0b" } }],
+    ["Océano", ["#0891b2", "#164e63", "#5eead4"], { acc: "#0891b2", acc2: "#164e63", cy: "#5eead4", fuente: "redondeada", neon: false, fluir: true, vitrina: { efecto: "flotar", aura: "#0891b2", brillo: true, destellos: false } }],
+    ["Atardecer", ["#f97316", "#9a3412", "#facc15"], { acc: "#f97316", acc2: "#9a3412", cy: "#facc15", fuente: "redondeada", neon: false, fluir: true, vitrina: { ...LEG, aura: "#f97316" } }],
+    ["Dulce", ["#ec4899", "#9d174d", "#a78bfa"], { acc: "#ec4899", acc2: "#9d174d", cy: "#a78bfa", fuente: "manuscrita", neon: false, fluir: true, vitrina: { efecto: "latido", aura: "#f9a8d4", brillo: true, destellos: true } }],
+    ["Bosque", ["#16a34a", "#14532d", "#ca8a04"], { acc: "#16a34a", acc2: "#14532d", cy: "#ca8a04", fuente: "elegante", neon: false, fluir: false, vitrina: { efecto: "flotar", aura: "#16a34a", brillo: false, destellos: false } }],
+    ["Medianoche neón", ["#8b5cf6", "#3b0764", "#22d3ee"], { acc: "#8b5cf6", acc2: "#3b0764", cy: "#22d3ee", fuente: "mono", neon: true, fluir: true, vitrina: { ...LEG, aura: "#8b5cf6" } }],
   ],
   marco: [
     ["Plasma", ["#f0abfc", "#6366f1", "#22d3ee", "#a3e635"], { estilo: "holo", gira: true, velocidad: 8, brillo: true, grosor: 5, orbita: true, pulso: false, vitrina: { ...LEG, aura: "#6366f1" } }],
@@ -796,12 +889,20 @@ const PLANTILLAS = {
     ["Fuego azul", ["#0ea5e9", "#2563eb", "#e0f2fe"], { estilo: "fuego", gira: true, velocidad: 9, brillo: true, grosor: 5, orbita: false, pulso: false, vitrina: { ...LEG, aura: "#0ea5e9" } }],
     ["Diamante", ["#ecfeff", "#67e8f9", "#ffffff", "#a5f3fc"], { estilo: "aro", gira: true, velocidad: 6, brillo: true, grosor: 5, orbita: true, pulso: true, vitrina: { ...LEG, aura: "#a5f3fc" } }],
     ["Oro del jefe", ["#78350f", "#f59e0b", "#fde68a", "#d97706"], { estilo: "holo", gira: true, velocidad: 5, brillo: true, grosor: 6, orbita: true, pulso: true, vitrina: { ...LEG, aura: "#f59e0b" } }],
+    ["Arcoíris", ["#ef4444", "#f59e0b", "#84cc16", "#22d3ee", "#a855f7"], { estilo: "holo", gira: true, velocidad: 6, brillo: true, grosor: 5, orbita: false, pulso: false, vitrina: { ...LEG, aura: "#a855f7" } }],
+    ["Hielo", ["#e0f2fe", "#7dd3fc", "#ffffff"], { estilo: "neon", gira: false, velocidad: 4, brillo: true, grosor: 4, orbita: true, pulso: true, vitrina: { efecto: "flotar", aura: "#bae6fd", brillo: true, destellos: true } }],
+    ["Lava", ["#7f1d1d", "#ef4444", "#facc15"], { estilo: "fuego", gira: true, velocidad: 7, brillo: true, grosor: 6, orbita: false, pulso: true, vitrina: { ...LEG, aura: "#ef4444" } }],
+    ["Esmeralda", ["#064e3b", "#10b981", "#a7f3d0"], { estilo: "aro", gira: true, velocidad: 5, brillo: true, grosor: 5, orbita: true, pulso: false, vitrina: { ...LEG, aura: "#10b981" } }],
   ],
   teclado: [
     ["Teclas 3D", ["#334155"], { estilo: "3d", bg: "#334155", fg: "#f8fafc", borde: "#0f172a", enter: "#22c55e", fondo: "#0b1120", chispas: true, vitrina: { efecto: "inclinar", aura: "", brillo: true, destellos: false } }],
     ["Neón", ["#0f172a"], { estilo: "neon", bg: "#0f172a", fg: "#67e8f9", borde: "#22d3ee", enter: "#f472b6", fondo: "#020617", chispas: true, vitrina: { ...LEG, aura: "#22d3ee" } }],
     ["Cristal", ["#e0f2fe"], { estilo: "cristal", bg: "#e0f2fe", fg: "#0f172a", borde: "#bae6fd", enter: "#38bdf8", fondo: "#1e3a8a", chispas: false, vitrina: { efecto: "flotar", aura: "#bae6fd", brillo: true, destellos: false } }],
     ["Arcoíris", ["#ffffff"], { estilo: "arcoiris", bg: "#1e293b", fg: "#ffffff", borde: "#ffffff", enter: "#facc15", fondo: "#0f172a", chispas: true, vitrina: { ...LEG, aura: "#f472b6" } }],
+    ["Sakura", ["#fce7f3"], { estilo: "cristal", bg: "#fce7f3", fg: "#831843", borde: "#f9a8d4", enter: "#ec4899", fondo: "#500724", chispas: true, vitrina: { efecto: "flotar", aura: "#f9a8d4", brillo: true, destellos: true } }],
+    ["Matrix", ["#022c22"], { estilo: "neon", bg: "#022c22", fg: "#4ade80", borde: "#16a34a", enter: "#22c55e", fondo: "#000000", chispas: true, vitrina: { efecto: "inclinar", aura: "#22c55e", brillo: true, destellos: false } }],
+    ["Oro", ["#78350f"], { estilo: "3d", bg: "#92400e", fg: "#fef3c7", borde: "#451a03", enter: "#f59e0b", fondo: "#1c0a00", chispas: true, vitrina: { ...LEG, aura: "#f59e0b" } }],
+    ["Gboard oscuro", ["#3c4043"], { estilo: "plano", bg: "#3c4043", fg: "#e8eaed", borde: "#202124", enter: "#8ab4f8", fondo: "#202124", chispas: false, vitrina: { efecto: "ninguno", aura: "", brillo: false, destellos: false } }],
   ],
   efecto: [
     ["Fuegos artificiales", ["#f43f5e", "#facc15", "#22d3ee", "#a855f7", "#84cc16"], { forma: "estrella", cantidad: 18, vitrina: { ...LEG, aura: "#facc15" } }],
@@ -810,12 +911,43 @@ const PLANTILLAS = {
     ["Palabras de ánimo", ["#facc15", "#22d3ee", "#f472b6"], { forma: "texto", palabras: "+1 ¡Bien! 💯 ¡Crack! ¡Eso!", cantidad: 9, vitrina: { efecto: "latido", aura: "#facc15", brillo: true, destellos: false } }],
     ["Onda neón", ["#22d3ee", "#a855f7", "#f472b6"], { forma: "onda", cantidad: 3, vitrina: { efecto: "inclinar", aura: "#22d3ee", brillo: true, destellos: false } }],
     ["Explosión de emojis", ["#facc15"], { forma: "emoji", emojis: "🎉 🚀 💥 ⭐ 🔥", cantidad: 14, vitrina: { ...LEG, aura: "#f97316" } }],
+    ["Burbujas", ["#7dd3fc", "#c4b5fd", "#f0abfc"], { forma: "burbuja", cantidad: 12, vitrina: { efecto: "flotar", aura: "#7dd3fc", brillo: true, destellos: false } }],
+    ["Confeti", ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#a855f7"], { forma: "cuadro", cantidad: 22, vitrina: { ...LEG, aura: "#facc15" } }],
+    ["Píxeles retro", ["#22d3ee", "#f472b6", "#facc15"], { forma: "pixel", cantidad: 16, vitrina: { efecto: "inclinar", aura: "#f472b6", brillo: true, destellos: false } }],
+    ["Código que vuela", ["#38bdf8", "#a3e635"], { forma: "texto", palabras: "{ } </> ; () => 01", cantidad: 10, vitrina: { efecto: "flotar", aura: "#38bdf8", brillo: true, destellos: false } }],
   ],
   dedo: [
     ["Polvo de estrellas", ["#e0f2fe", "#a78bfa", "#fde047"], { forma: "estrella", vitrina: { ...LEG, aura: "#a78bfa" } }],
     ["Píxeles arcoíris", ["#f43f5e", "#f59e0b", "#84cc16", "#22d3ee", "#a855f7"], { forma: "pixel", vitrina: { efecto: "inclinar", aura: "#22d3ee", brillo: true, destellos: false } }],
+    ["Cometa", ["#fde047", "#f97316", "#ef4444"], { forma: "punto", cantidad: 14, vitrina: { ...LEG, aura: "#f97316" } }],
+    ["Burbujas", ["#bae6fd", "#c4b5fd"], { forma: "burbuja", cantidad: 8, vitrina: { efecto: "flotar", aura: "#bae6fd", brillo: true, destellos: false } }],
+    ["Corazones", ["#f43f5e", "#f9a8d4"], { forma: "corazon", cantidad: 8, vitrina: { efecto: "latido", aura: "#f43f5e", brillo: true, destellos: false } }],
+    ["Monedas", ["#facc15", "#f59e0b"], { forma: "moneda", cantidad: 8, vitrina: { efecto: "girar", aura: "#facc15", brillo: true, destellos: true } }],
+    ["Emojis felices", ["#facc15"], { forma: "emoji", emojis: "😄 🎉 ⭐ 🚀", cantidad: 8, vitrina: { ...LEG, aura: "#facc15" } }],
   ],
 };
+// Paletas listas (un toque cambia todos los colores del diseño)
+const PALETAS = [
+  ["Neón", ["#0b1026", "#a855f7", "#22d3ee", "#f472b6"]], ["Atardecer", ["#1e1b4b", "#f97316", "#facc15", "#ef4444"]], ["Océano", ["#020617", "#0c4a6e", "#06b6d4", "#a5f3fc"]],
+  ["Bosque", ["#022c22", "#166534", "#84cc16", "#fef08a"]], ["Dulce", ["#fdf2f8", "#f9a8d4", "#c4b5fd", "#a5f3fc"]], ["Fuego", ["#1c0a00", "#b91c1c", "#f97316", "#fde047"]],
+  ["Hielo", ["#f0f9ff", "#bae6fd", "#7dd3fc", "#e0e7ff"]], ["Oro", ["#1c1917", "#78350f", "#f59e0b", "#fde68a"]], ["Arcoíris", ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6"]],
+  ["Monocromo", ["#030712", "#374151", "#9ca3af", "#f9fafb"]], ["Vaporwave", ["#2e1065", "#f472b6", "#67e8f9", "#fde68a"]], ["Café", ["#1c1410", "#78350f", "#d6a77a", "#fef3c7"]],
+];
+const claridad = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+const azarDe = (lista) => lista[Math.floor(Math.random() * lista.length)];
+/** 🎲 Sorpréndeme: un diseño al azar que combina bien (paleta + opciones del tipo). */
+function disenoAlAzar(tipo, base) {
+  const [, pal] = azarDe(PALETAS);
+  const c = [...pal].sort(() => Math.random() - 0.5);
+  const v = { efecto: azarDe(["inclinar", "flotar", "girar", "latido"]), aura: c[2], brillo: true, destellos: Math.random() < 0.5 };
+  if (tipo === "fondo") return { ...base, estilo: azarDe(["lineal", "diagonal", "radial", "aurora"]), colores: pal.slice(0, 3), animacion: azarDe(Object.keys(NOMBRES_ANIM)), capa: azarDe(Object.keys(NOMBRES_CAPA)),
+    lluvia: azarDe(["ninguna", "ninguna", "cae", "sube", "flota", "remolino"]), lluvia_emojis: azarDe(["⭐ ✨ 💫", "🌸 🌷 🌼", "🍕 🍩 🍦", "👾 🕹️ 💥", "❄️ ☃️ ⛄", "{ } </> ;", "🐱 🐶 🐰", "💎 👑 ✨"]), lluvia_cantidad: 10 + Math.floor(Math.random() * 16), oscuro: claridad(pal[0]) < 0.55, vitrina: v };
+  if (tipo === "tema") return { ...base, acc: c[1], acc2: c[0], cy: c[2], fuente: azarDe(["sistema", "redondeada", "mono", "manuscrita", "pixel", "elegante"]), neon: Math.random() < 0.5, fluir: Math.random() < 0.5, vitrina: v };
+  if (tipo === "marco") return { ...base, estilo: azarDe(["aro", "neon", "holo", "fuego"]), colores: c.slice(0, 3), gira: Math.random() < 0.7, velocidad: 3 + Math.floor(Math.random() * 7), brillo: true, grosor: 3 + Math.floor(Math.random() * 4), orbita: Math.random() < 0.5, pulso: Math.random() < 0.5, vitrina: v };
+  if (tipo === "teclado") return { ...base, estilo: azarDe(["plano", "3d", "neon", "cristal", "arcoiris"]), bg: pal[1], fg: pal[3], borde: pal[0], enter: pal[2], fondo: pal[0], chispas: Math.random() < 0.6, vitrina: v };
+  if (tipo === "efecto" || tipo === "dedo") return { ...base, forma: azarDe(["punto", "estrella", "burbuja", "cuadro", "corazon", "moneda", "pixel"]), colores: c.slice(0, 3), cantidad: tipo === "efecto" ? 8 + Math.floor(Math.random() * 14) : 6 + Math.floor(Math.random() * 8), vitrina: v };
+  return { ...base, vitrina: v };
+}
 const NOMBRES_ANIM = { ninguna: "Sin animación", aurora: "Aurora (se mueve el degradado)", nieve: "Nieve", luciernagas: "Luciérnagas", lluvia: "Lluvia", burbujas: "Burbujas", sakura: "Pétalos de sakura", fugaces: "Estrellas fugaces", matrix: "Lluvia de código", hiper: "Hiperespacio", nebulosa: "Nebulosa", agujero: "Agujero negro" };
 const NOMBRES_FORMA = { punto: "Puntos de luz", estrella: "Estrellas", burbuja: "Burbujas", cuadro: "Confeti", corazon: "Corazones", moneda: "Monedas", pixel: "Píxeles", emoji: "Emojis", imagen: "Tu imagen o GIF", texto: "Palabras (+1, ¡Bien!, 💯…)", onda: "Onda expansiva" };
 const NOMBRES_CAPA = { ninguna: "Ninguna", vineta: "Viñeta (bordes oscuros)", rejilla: "Rejilla synthwave", estrellas: "Cielo estrellado", escaneo: "Líneas de pantalla retro", brillo: "Resplandor arriba" };
@@ -878,11 +1010,12 @@ async function disenar(clave = "") {
   let parteSel = "normal";
   cabecera(actual ? `Diseño: ${actual.nombre}` : "Diseñar cosmético", "Fondos, temas, marcos, punteros, efectos, rastros y teclados · con imágenes, 3D y efectos legendarios", "", actual ? "tienda" : null);
   const colores = (lista, min, max) => `<div class="a-colores" id="colores">${lista.map((c, i) => `<label>${i + 1}<input type="color" data-color="${i}" value="${esc(c)}"></label>`).join("")}
-      ${lista.length < max ? '<button type="button" class="a-btn sm ghost" data-mas-color>＋</button>' : ""}${lista.length > min ? '<button type="button" class="a-btn sm ghost" data-menos-color>−</button>' : ""}</div>`;
+      ${lista.length < max ? '<button type="button" class="a-btn sm ghost" data-mas-color>＋</button>' : ""}${lista.length > min ? '<button type="button" class="a-btn sm ghost" data-menos-color>−</button>' : ""}</div>${paletas()}`;
   const color = (k, t) => campo(t, `<input type="color" data-k="${k}" value="${esc(d[k])}">`);
   const seg = (k, lista) => `<div class="a-seg" data-seg="${k}">${lista.map(([v, t]) => `<button type="button" data-v="${v}" class="${d[k] === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
   const toggle = (k, t) => `<div><label class="a-interruptor"><input type="checkbox" data-b="${k}" ${d[k] ? "checked" : ""}> ${t}</label></div>`;
-  const plantillas = () => (PLANTILLAS[tipo] ? campo("✨ Plantillas legendarias (un clic y luego ajustas)", `<div class="a-plantillas">${PLANTILLAS[tipo].map(([n, c], i) => `<button type="button" data-plantilla="${i}"><i style="background:conic-gradient(${[...c, c[0]].join(",")})"></i>${esc(n)}</button>`).join("")}</div>`, "todo") : "");
+  const plantillas = () => (PLANTILLAS[tipo] ? campo(`✨ Plantillas legendarias (${PLANTILLAS[tipo].length}) · un clic y luego ajustas`, `<div class="a-plantillas"><button type="button" data-azar class="a-azar"><i>🎲</i>Sorpréndeme</button>${PLANTILLAS[tipo].map(([n, c], i) => `<button type="button" data-plantilla="${i}"><i style="background:conic-gradient(${[...c, c[0]].join(",")})"></i>${esc(n)}</button>`).join("")}</div>`, "todo") : "");
+  const paletas = () => `<div class="a-paletas">${PALETAS.map(([n, c], i) => `<button type="button" data-paleta="${i}" title="${esc(n)}"><i style="background:linear-gradient(90deg,${c.join(",")})"></i>${esc(n)}</button>`).join("")}</div>`;
   const panelTipo = () => {
     if (tipo === "fondo") return `${plantillas()}${campo("Estilo", seg("estilo", [["lineal", "Vertical"], ["diagonal", "Diagonal"], ["radial", "Círculo"], ["aurora", "Aurora"], ["imagen", "🖼 Imagen"]]), "todo")}
       ${d.estilo === "imagen" ? `${bloqueImagen(d.imagen, { texto: "Imagen o GIF de fondo" })}
@@ -928,14 +1061,14 @@ async function disenar(clave = "") {
       const p = d.partes[parteSel];
       const tipos = [["flecha", "➤ Flecha"], ["emoji", "😀 Solo emoji"], ["flecha_emoji", "➤😀 Flecha + emoji"], ["forma", "⭐ Forma"], ["imagen", "🖼 Imagen"], ["mano", "👆 Mano"], ["barra", "𝙸 Barra de texto"], ["sistema", "💻 La normal del equipo"]];
       const usaColor = ["flecha", "flecha_emoji", "forma", "mano", "barra"].includes(p.tipo);
-      return `${campo("Cada parte del puntero se diseña por separado", `<div class="a-seg" data-parte>${[["normal", "🖱️ Normal"], ["mano", "👆 Sobre botones y enlaces"], ["texto", "✏️ Sobre texto"]].map(([k, t]) => `<button type="button" data-v="${k}" class="${parteSel === k ? "on" : ""}">${t}</button>`).join("")}</div>`, "todo")}
+      return `<div class="todo a-aviso"><span>🖱️</span><div><b>Solo se ve en PC</b><p>El puntero aparece cuando se usa mouse. En celulares y tabletas no existe el puntero: allí se ven los «Rastros».</p></div></div>${campo("Cada parte del puntero se diseña por separado", `<div class="a-seg" data-parte>${[["normal", "🖱️ Normal"], ["mano", "👆 Sobre botones y enlaces"], ["texto", "✏️ Sobre texto"]].map(([k, t]) => `<button type="button" data-v="${k}" class="${parteSel === k ? "on" : ""}">${t}</button>`).join("")}</div>`, "todo")}
         ${campo("Qué se ve", `<div class="a-seg a-seg-envuelve" data-pseg="tipo">${tipos.map(([v, t]) => `<button type="button" data-v="${v}" class="${p.tipo === v ? "on" : ""}">${t}</button>`).join("")}</div>`, "todo")}
         ${["emoji", "flecha_emoji"].includes(p.tipo) ? campo("Emoji", `<input data-pk="emoji" maxlength="8" value="${esc(p.emoji)}">`) : ""}
         ${p.tipo === "forma" ? campo("Forma", `<select data-pk="forma">${opciones([["estrella", "Estrella"], ["corazon", "Corazón"], ["circulo", "Bolita"], ["mira", "Mira"], ["rombo", "Diamante"], ["punto", "Punto con aro"], ["rayo", "Rayo"]], p.forma)}</select>`) : ""}
         ${p.tipo === "imagen" ? bloqueImagen(p.imagen, { texto: "Imagen del puntero (PNG con fondo transparente queda mejor)", clave: `parte:${parteSel}` }) : ""}
         ${usaColor ? `${campo("Relleno", `<input type="color" data-pk="c1" value="${esc(p.c1)}">`)}${campo("Borde", `<input type="color" data-pk="c2" value="${esc(p.c2)}">`)}` : ""}
         ${["emoji", "forma", "imagen", "mano"].includes(p.tipo) ? campo("¿Dónde está la punta?", `<div class="a-seg" data-pseg="punta">${[["esquina", "↖ Esquina"], ["centro", "⊙ Centro"]].map(([v, t]) => `<button type="button" data-v="${v}" class="${p.punta === v ? "on" : ""}">${t}</button>`).join("")}</div>`) : ""}
-        ${campo(`Tamaño del puntero (${d.tam}px)`, `<input type="range" min="24" max="64" step="4" data-k="tam" value="${d.tam}">`, "todo")}
+        ${campo(`Tamaño del puntero (${d.tam}px)`, `<input type="range" min="16" max="96" step="4" data-k="tam" value="${d.tam}">`, "todo")}
         <small class="a-sub todo">Pasa el mouse por la vista previa para probar cada parte. Los GIF se ven quietos en el puntero (los navegadores no animan punteros): para algo animado usa un Rastro «mascota».</small>`;
     }
     if (tipo === "dedo" && d.modo === "mascota") return `${campo("Tipo de rastro", seg("modo", [["particulas", "✨ Partículas"], ["mascota", "🐾 Mascota que te sigue"]]), "todo")}
@@ -1024,6 +1157,13 @@ async function disenar(clave = "") {
       if (extra.vitrina?.destellos) form.rareza.value = "legendario";
       pintar(); return;
     }
+    if (e.target.closest("[data-azar]")) { d = nuevo(tipo, { ...disenoAlAzar(tipo, d), imagen: d.imagen }); pintar(); return; }
+    const pal = e.target.closest("[data-paleta]");
+    if (pal) {
+      const c = PALETAS[Number(pal.dataset.paleta)][1];
+      if (Array.isArray(d.colores)) d.colores = c.slice(0, Math.max(d.colores.length, tipo === "fondo" && d.estilo === "imagen" ? 1 : 2));
+      pintar(); return;
+    }
     const pa = e.target.closest("[data-parte] [data-v]");
     if (pa) { parteSel = pa.dataset.v; pintar(); return; }
     const ps = e.target.closest("[data-pseg] [data-v]");
@@ -1096,16 +1236,35 @@ const MED_PLANTILLAS = [
   ["Ingeniero", { forma: "engranaje", metal: "plata", c1: "#cbd5e1", c2: "#334155", emoji: "⚙️", cinta: "doble", cinta1: "#334155", cinta2: "#38bdf8", texto: "Maestro", anim: "girar", aura: false, estrellas: 2 }],
   ["Realeza", { forma: "corona", metal: "arcoiris", c1: "#f0abfc", c2: "#6d28d9", emoji: "👑", cinta: "laurel", texto: "Rey del código", anim: "flotar", aura: true, estrellas: 3 }],
 ];
+const MED_MEDIDAS = [["encargos", "🗓️ Encargos del día superados"], ["xp", "⭐ XP ganada en el mes"], ["lecciones", "📚 Lecciones de Aprende"], ["niveles", "🎯 Niveles de retos"],
+  ["perfectos", "💎 Niveles sin fallos"], ["dias", "📅 Días distintos practicando"], ["ia", "🤖 Preguntas al tutor de IA"], ["ejecuciones", "▶️ Veces que ejecuta código en Trabajo"]];
+const MES_NOMBRE = (c) => { const [a, m] = String(c || "").split("-").map(Number); return a ? `${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][m - 1]} ${a}` : ""; };
 async function medallas() {
-  cabecera("Medallas especiales", "Diséñalas a tu gusto y entrégalas desde la ficha de un usuario o con un artículo de la tienda", '<button class="a-btn pri sm" type="button" id="nuevaMed">＋ <span class="txt">Nueva medalla</span></button>');
+  cabecera("Medallas", "Medallas especiales (las entregas tú) y medallas del mes (se ganan completando experiencias, sin necesitar amigos)", '<button class="a-btn sm" type="button" id="nuevaMedMes">📅 <span class="txt">Medalla del mes</span></button><button class="a-btn pri sm" type="button" id="nuevaMed">＋ <span class="txt">Nueva medalla</span></button>');
   const { medallas: ms } = await api("/api/admin/medallas");
   vista.innerHTML = ms.length ? `<div class="a-medallas">${ms.map((m) => `<article class="a-med ${m.activa ? "" : "apagado"}" data-med="${m.id}">
       <div class="a-med-dibujo">${medallaSVG(m, 92)}</div><b>${esc(m.nombre)}</b><small>${esc(m.descripcion || "Sin descripción")}</small>
-      <span class="a-chip">${m.otorgadas} entregada${m.otorgadas === 1 ? "" : "s"}</span>
+      ${m.mes ? `<span class="a-chip a-chip-mes">📅 Medalla de ${esc(MES_NOMBRE(m.mes))} · ${m.experiencias.length} experiencia${m.experiencias.length === 1 ? "" : "s"}</span>` : `<span class="a-chip">${m.otorgadas} entregada${m.otorgadas === 1 ? "" : "s"}</span>`}
       <div class="a-med-pie"><button class="a-btn sm" type="button" data-m="editar">✏️ Editar</button><button class="a-btn sm ghost" type="button" data-m="activa" title="${m.activa ? "Ocultar" : "Activar"}">${m.activa ? "🙈" : "👁"}</button><button class="a-btn sm ghost" type="button" data-m="borrar" title="Borrar">🗑</button></div></article>`).join("")}</div>`
     : vacioCodi("Todavía no has creado medallas. ¡Diseña la primera, yo la estreno! 🏅", "saludo");
-  const form = (m = null) => {
+  const form = (m = null, delMes = false) => {
     const d = { ...MED_DEF, ...(m?.diseno || (m ? { emoji: m.icono, c1: m.color } : {})) };
+    // medalla del mes: mes y experiencias (lista editable)
+    const hoy = new Date(); const sig = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+    const mesD = { es: Boolean(m?.mes) || delMes, mes: m?.mes || `${sig.getFullYear()}-${String(sig.getMonth() + 1).padStart(2, "0")}`,
+      exps: (m?.experiencias?.length ? m.experiencias : [{ medida: "encargos", meta: 20, diamante: 150 }, { medida: "xp", meta: 800, diamante: 120 }, { medida: "lecciones", meta: 20, diamante: 120 }]).map((x) => ({ ...x })) };
+    const pintarMes = (f) => {
+      const caja = f.querySelector("#medMes");
+      caja.hidden = !mesD.es;
+      caja.innerHTML = `<div class="a-campos">${campo("Mes de la medalla", `<input type="month" data-mes value="${esc(mesD.mes)}" required>`)}
+        <p class="a-sub todo" style="margin:0">Para ganarla, la persona completa TODAS estas experiencias durante ese mes. Ninguna necesita tener amigos. Al ganarla recibe 500 💎, 150 XP, 5 vidas y 1 salvarrachas.</p></div>
+        <div class="a-exps">${mesD.exps.map((x, i) => `<div class="a-exp" data-exp="${i}">
+          <select data-ek="medida" aria-label="Experiencia">${MED_MEDIDAS.map(([v, t]) => `<option value="${v}" ${x.medida === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <label>Meta <input type="number" min="1" max="5000" data-ek="meta" value="${x.meta}"></label>
+          <label>Premio 💎 <input type="number" min="0" max="2000" step="10" data-ek="diamante" value="${x.diamante}"></label>
+          <button type="button" class="a-btn sm ghost" data-quitar-exp="${i}" aria-label="Quitar experiencia" ${mesD.exps.length < 2 ? "disabled" : ""}>✕</button></div>`).join("")}
+        ${mesD.exps.length < 6 ? '<button type="button" class="a-btn sm" data-agregar-exp>＋ Agregar experiencia</button>' : ""}</div>`;
+    };
     const seg = (k, lista) => `<div class="a-seg a-seg-envuelve" data-mseg="${k}">${lista.map(([v, t]) => `<button type="button" data-v="${v}" class="${d[k] === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
     const controles = () => `${m ? "" : campo("✨ Plantillas (un clic y luego ajustas)", `<div class="a-plantillas">${MED_PLANTILLAS.map(([t, x], i) => `<button type="button" data-mplant="${i}">${medallaSVG({ diseno: { ...MED_DEF, ...x, anim: "ninguna" } }, 40)}${esc(t)}</button>`).join("")}</div>`, "todo")}
       ${campo("Forma", seg("forma", FORMAS_MEDALLA), "todo")}${campo("Metal del borde", seg("metal", METALES_MEDALLA), "todo")}
@@ -1122,14 +1281,23 @@ async function medallas() {
       cuerpo: `<div class="a-med-editor"><div class="a-med-vista"><div id="medVista"></div><small class="a-sub">Así la verá el estudiante en su perfil</small></div>
         <div><div class="a-campos">${campo("Nombre", `<input name="nombre" required maxlength="50" value="${esc(m?.nombre || "")}" placeholder="Cazador de bugs">`)}
           ${campo("Descripción", `<input name="descripcion" maxlength="160" value="${esc(m?.descripcion || "")}" placeholder="Por reportar un error de la plataforma">`)}
-          <div class="todo">${interruptor("activa", "Activa", m ? m.activa : true)}</div></div>
+          <div class="todo">${interruptor("activa", "Activa", m ? m.activa : true)}</div>
+          <div class="todo"><div class="a-seg" data-tipo-med><button type="button" data-tm="especial" class="${mesD.es ? "" : "on"}">🏅 Especial (la entregas tú)</button><button type="button" data-tm="mes" class="${mesD.es ? "on" : ""}">📅 Medalla del mes</button></div></div></div>
+          <div id="medMes" class="a-med-mes"></div>
           <h3 style="margin:16px 0 10px;font-size:15px">Diseño</h3><div class="a-campos" id="medCtrl"></div></div></div>`,
       alAbrir: (f) => {
         const pintarVista = () => { f.querySelector("#medVista").innerHTML = medallaSVG({ nombre: f.nombre.value, diseno: d }, 170); };
         const pintar = () => { f.querySelector("#medCtrl").innerHTML = controles(); pintarVista(); };
         f.__diseno = d;
+        f.__mes = mesD;
         pintar();
+        pintarMes(f);
         f.addEventListener("click", async (e) => {
+          const tm = e.target.closest("[data-tm]");
+          if (tm) { mesD.es = tm.dataset.tm === "mes"; f.querySelectorAll("[data-tm]").forEach((b) => b.classList.toggle("on", b === tm)); pintarMes(f); return; }
+          if (e.target.closest("[data-agregar-exp]")) { const usadas = new Set(mesD.exps.map((x) => x.medida)); mesD.exps.push({ medida: (MED_MEDIDAS.find(([v]) => !usadas.has(v)) || MED_MEDIDAS[0])[0], meta: 10, diamante: 100 }); pintarMes(f); return; }
+          const qx = e.target.closest("[data-quitar-exp]");
+          if (qx) { mesD.exps.splice(Number(qx.dataset.quitarExp), 1); pintarMes(f); return; }
           const pl = e.target.closest("[data-mplant]");
           if (pl) { const [t, x] = MED_PLANTILLAS[Number(pl.dataset.mplant)]; Object.assign(d, MED_DEF, x); if (!f.nombre.value) f.nombre.value = t; pintar(); return; }
           const sg = e.target.closest("[data-mseg] [data-v]");
@@ -1138,6 +1306,9 @@ async function medallas() {
           if (e.target.closest("[data-quitar-img=medalla]")) { d.imagen = ""; d.centro = "emoji"; pintar(); }
         });
         f.addEventListener("input", (e) => {
+          if (e.target.matches("[data-mes]")) { mesD.mes = e.target.value; return; }
+          const ek = e.target.dataset.ek;
+          if (ek) { const x = mesD.exps[Number(e.target.closest("[data-exp]").dataset.exp)]; x[ek] = ek === "medida" ? e.target.value : Number(e.target.value); return; }
           const k = e.target.dataset.mk;
           if (k) { d[k] = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? Number(e.target.value) : e.target.value; if (e.target.type === "range") pintar(); else pintarVista(); }
           else if (e.target.name === "nombre") pintarVista();
@@ -1150,11 +1321,14 @@ async function medallas() {
       },
       enviar: async (v, f) => {
         v.diseno = f.__diseno;
+        v.mes = f.__mes.es ? f.__mes.mes : "";
+        v.experiencias = f.__mes.es ? f.__mes.exps : [];
         if (m) await api(`/api/admin/medallas/${m.id}`, v, "PATCH"); else await api("/api/admin/medallas", v);
         toast("Medalla guardada."); recargar();
       } });
   };
   $("nuevaMed").addEventListener("click", () => form());
+  $("nuevaMedMes")?.addEventListener("click", () => form(null, true));
   vista.onclick = async (e) => {
     if (e.target.closest("[data-codi-accion]")) { form(); return; }
     const b = e.target.closest("[data-m]");

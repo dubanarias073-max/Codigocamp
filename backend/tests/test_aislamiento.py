@@ -91,6 +91,10 @@ class CofreDelCaminoTest(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_cofre_da_diamantes_y_un_extra_una_sola_vez(self):
+        import os
+        from unittest import mock
+        # las experiencias de la medalla del mes también dan diamantes: aquí solo se mide el cofre
+        p = mock.patch.dict(os.environ, {"MEDALLAS_DESDE": "2099-01"}); p.start(); self.addCleanup(p.stop)
         from flask import g
         from models import Profile
         c = self.app.test_client(); c.get("/api/auth/me/"); h = {"X-CSRFToken": c.get_cookie("csrftoken").value}
@@ -104,7 +108,13 @@ class CofreDelCaminoTest(unittest.TestCase):
         self.assertEqual(len(tipos), 2 if tipos[-1] in {"salvarrachas", "vidas"} else 1)
         self.assertEqual(r["minerales_ganados"]["diamante"], r["premios"][0]["cantidad"])
         db.session.expire_all()
-        self.assertEqual(Profile.query.first().diamante - antes, r["premios"][0]["cantidad"])
+        # (los logros por la hora del día, como «Madrugador», también dan diamantes: no cuentan para el cofre)
+        from models import LogroObtenido
+        from servicios.enganche import POR_CLAVE_LOGRO
+        de_logros = sum(POR_CLAVE_LOGRO[l.clave][5] for l in LogroObtenido.query.all())
+        # (los encargos del día cambian con la fecha y también dan diamantes)
+        de_encargos = sum((d.get("datos") or {}).get("diamante", 0) for d in r.get("desafios_completados") or [])
+        self.assertEqual(Profile.query.first().diamante - antes - de_logros - de_encargos, r["premios"][0]["cantidad"])
         g.pop("_login_user", None)
         otra = c.post(f"/api/nivel/{self.cofre.id}/completar/", json={"fallos": 0}, headers=h).get_json()
         self.assertEqual(otra["premios"], [])   # abrirlo otra vez no da más

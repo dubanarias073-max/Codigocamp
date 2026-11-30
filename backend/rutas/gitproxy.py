@@ -22,6 +22,7 @@ HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org")
 _RUTA = re.compile(r"^[A-Za-z0-9._~/-]{1,300}/(info/refs|git-upload-pack|git-receive-pack)$")
 _CABECERAS_IDA = ("Authorization", "Content-Type", "Accept", "Git-Protocol", "Content-Encoding")
 _CABECERAS_VUELTA = ("Content-Type", "Cache-Control", "Expires", "Pragma", "WWW-Authenticate")
+_EQUIPO = re.compile(r"^git/(\d+)/([^/]+)/(info/refs|git-upload-pack|git-receive-pack)$")
 MAX_ENVIO = 2 * 1024 ** 3  # 2 GB por push
 
 
@@ -34,6 +35,11 @@ def _hosts():
 @login_required
 def proxy(host, ruta):
     host = host.lower()
+    propio = _EQUIPO.fullmatch(ruta)
+    if propio and host == (request.host or "").lower():
+        # Repositorio de un equipo alojado aquí mismo (Trabajo → Equipo): se atiende sin salir del servidor
+        from rutas.equipos import servir_git
+        return servir_git(int(propio.group(1)), propio.group(2), propio.group(3))
     if host not in _hosts():
         return api_error(f"CódigoCamp no permite Git con «{host}». Hosts permitidos: {', '.join(_hosts())}.", 403)
     if ".." in ruta or not _RUTA.fullmatch(ruta):

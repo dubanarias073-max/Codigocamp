@@ -1,94 +1,139 @@
 package com.codigocamp.app;
 
-import android.app.PendingIntent;
-import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProvider;
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Widget de pantalla de inicio: racha, semana, meta de hoy, vidas y diamantes. Se actualiza cada 30 minutos y al abrir la app. */
-public class WidgetRacha extends AppWidgetProvider {
+/**
+ * Racha de CódigoCamp como una ventana de terminal (diseño propio):
+ *  · el borde cambia de color según tu día: cian (empieza), ámbar (te falta practicar), rojo (últimas 3 horas), lima (a salvo);
+ *  · «$ racha --hoy» con el número grande en verde terminal;
+ *  · un 🔥 grande junto al número y un 🔥 por cada día practicado (⏳ hoy pendiente, · sin practicar);
+ *  · barra de XP de hoy y una línea de estado como la salida de un comando;
+ *  · toca a Codi y escribe en la terminal («codi> …»). Toca el resto y abre la lección.
+ */
+public class WidgetRacha extends WidgetBase {
+    private static final int[] COL = { R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5, R.id.c6 };
     private static final int[] LETRAS = { R.id.l0, R.id.l1, R.id.l2, R.id.l3, R.id.l4, R.id.l5, R.id.l6 };
-    private static final int[] ICONOS = { R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4, R.id.i5, R.id.i6 };
+    private static final int[] CUADROS = { R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4, R.id.i5, R.id.i6 };
+    static final int CIAN = 0xFF22D3EE, AMBAR = 0xFFFFB020, ROJO = 0xFFFF4D6D, LIMA = 0xFFB6F23C, TEXTO = 0xFFE5EAFF, GRIS = 0xFF8B95B8;
 
     @Override
-    public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        actualizar(context, manager, ids, goAsync());
+    RemoteViews vistas(Context c, JSONObject d, String error, boolean cerrada) {
+        return vistas(c, d, error, cerrada, 300, 200);
     }
 
-    /** Actualiza todos los widgets (lo llama la app al iniciar o cerrar sesión). */
-    static void actualizarTodos(Context context) {
-        AppWidgetManager m = AppWidgetManager.getInstance(context);
-        int[] ids = m.getAppWidgetIds(new ComponentName(context, WidgetRacha.class));
-        if (ids.length > 0) actualizar(context, m, ids, null);
-    }
-
-    private static void actualizar(Context context, AppWidgetManager manager, int[] ids, PendingResult pendiente) {
-        final Context app = context.getApplicationContext();
-        new Thread(() -> {
-            JSONObject d = null;
-            String error = null;
-            boolean cerrada = false;
-            try {
-                d = Datos.descargar(app);
-            } catch (Datos.SesionCerrada e) {
-                cerrada = true;
-                error = e.getMessage();
-            } catch (Exception e) {
-                error = e.getMessage();
-                d = Datos.ultimo(app);   // sin internet: se muestran los últimos datos
-            }
-            try {
-                for (int id : ids) manager.updateAppWidget(id, vistas(app, d, error, cerrada));
-            } finally {
-                if (pendiente != null) pendiente.finish();
-            }
-        }).start();
-    }
-
-    private static RemoteViews vistas(Context c, JSONObject d, String error, boolean cerrada) {
+    @Override
+    RemoteViews vistas(Context c, JSONObject d, String error, boolean cerrada, int ancho, int alto) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_racha);
-        // Tocar el widget abre la app (en la página para practicar si hay datos)
-        Intent abrir = new Intent(c, MainActivity.class);
-        if (d != null) abrir.putExtra(MainActivity.EXTRA_URL, d.optString("url_practicar", ""));
-        abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pi = PendingIntent.getActivity(c, 0, abrir, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        v.setOnClickPendingIntent(R.id.raiz, pi);
+        v.setOnClickPendingIntent(R.id.raiz, Widgets.abrirApp(c, d != null ? d.optString("url_practicar", "") : "", 0));
+        v.setOnClickPendingIntent(R.id.codi, Reaccion.alTocar(c, WidgetRacha.class, 10));
+        boolean angosto = ancho < 260, bajo = alto < 165;
+        v.setViewVisibility(R.id.barra, bajo ? View.GONE : View.VISIBLE);
 
         if (cerrada || d == null) {
+            v.setInt(R.id.raiz, "setBackgroundResource", R.drawable.term_gris);
+            v.setTextViewText(R.id.prompt, "$ codigocamp login");
             v.setTextViewText(R.id.racha, "—");
-            v.setTextViewText(R.id.vidas, "");
-            v.setTextViewText(R.id.meta, "");
-            v.setTextViewText(R.id.estado, error != null ? error : "Abre CódigoCamp e inicia sesión.");
-            v.setTextColor(R.id.estado, cerrada ? 0xFFFF9F1C : 0xFFFF6B6B);
+            v.setTextColor(R.id.racha, GRIS);
+            v.setTextViewText(R.id.unidad, "");
+            v.setTextViewText(R.id.fuego, "🔥");
+            v.setTextViewText(R.id.mensaje, "✗ " + (error != null ? error : "Abre la app e inicia sesión."));
+            v.setTextColor(R.id.mensaje, AMBAR);
+            v.setViewVisibility(R.id.vidas, View.GONE);
+            v.setViewVisibility(R.id.semana, View.GONE);
+            v.setViewVisibility(R.id.barra, View.GONE);
+            v.setImageViewResource(R.id.codi, Codi.imagen("dormido"));
+            linea(v, Reaccion.actual(c));
             return v;
         }
+
         int racha = d.optInt("racha", 0);
-        v.setTextViewText(R.id.titulo, "CódigoCamp · " + d.optString("nombre", ""));
-        v.setTextViewText(R.id.vidas, "❤️ " + d.optInt("vidas", 0) + "  💎 " + d.optInt("diamantes", 0));
-        v.setTextViewText(R.id.racha, String.valueOf(racha));
-        v.setTextViewText(R.id.rachaTxt, racha == 1 ? "día de racha" : "días de racha");
-        JSONArray encargos = d.optJSONArray("encargos");
-        String lineaEncargos = encargos != null && encargos.length() > 0 ? "\n📋 " + d.optInt("encargos_hechos", 0) + "/" + encargos.length() + " encargos" : "";
-        v.setTextViewText(R.id.meta, "🎯 " + d.optInt("xp_hoy", 0) + "/" + d.optInt("meta_xp", 0) + " XP\n" + d.optInt("progreso_hoy", 0) + "% de hoy" + lineaEncargos);
-        // Codi, la mascota (igual que en el widget web): cambia con tu racha y la hora
-        v.setImageViewResource(R.id.codi, Codi.imagen(d.optString("animo", "feliz")));
-        JSONArray semana = d.optJSONArray("semana");
-        for (int i = 0; i < 7; i++) {
-            JSONObject dia = semana != null ? semana.optJSONObject(i) : null;
-            if (dia == null) continue;
-            v.setTextViewText(LETRAS[i], dia.optString("letra"));
-            v.setTextColor(LETRAS[i], dia.optBoolean("hoy") ? 0xFFE5EAFF : 0xFF8B95B8);
-            v.setTextViewText(ICONOS[i], dia.optString("icono"));
+        boolean practicado = d.optBoolean("practicado_hoy");
+        boolean urgente = d.optBoolean("urgente");
+        String nombre = d.optString("nombre", "").toLowerCase().replaceAll("[^a-z0-9ñáéíóú]", "");
+        int borde, color;
+        String animo, estado;
+        if (practicado) {
+            borde = R.drawable.term_lima; color = LIMA; animo = racha >= 7 ? "fuego" : "celebra";
+            estado = racha > 0 && racha % 10 == 0 ? "✔ " + racha + " días: racha legendaria 🏆" : "✔ commit de hoy listo · racha a salvo";
+        } else if (urgente) {
+            borde = R.drawable.term_rojo; color = ROJO; animo = "alarma";
+            int s = d.optInt("segundos_restantes", 0);
+            estado = "⚠ quedan " + (s >= 3600 ? s / 3600 + "h " : "") + (s % 3600) / 60 + "m · ¡haz tu commit!";
+        } else if (racha > 0) {
+            borde = R.drawable.term_ambar; color = AMBAR; animo = "preocupado";
+            estado = "▸ pendiente: una lección mantiene tu racha";
+        } else {
+            borde = R.drawable.term_cian; color = CIAN; animo = "saludo";
+            estado = "▸ git init racha  · empieza hoy";
         }
-        String estado = error != null ? "Sin conexión · " + d.optString("actualizado", "") : d.optString("estado", "");
-        v.setTextViewText(R.id.estado, estado);
-        v.setTextColor(R.id.estado, d.optBoolean("practicado_hoy") ? 0xFFCAFF4E : 0xFFFF9F1C);
+        if (error != null) { estado = "⟳ sin conexión · " + d.optString("actualizado", ""); color = GRIS; }
+        v.setInt(R.id.raiz, "setBackgroundResource", borde);
+        v.setTextViewText(R.id.titulo, nombre.isEmpty() ? "~/codigocamp/racha" : "~/" + nombre + "/racha");
+        v.setTextViewText(R.id.prompt, "$ racha --hoy");
+        v.setTextViewText(R.id.racha, String.valueOf(racha));
+        v.setTextColor(R.id.racha, practicado ? LIMA : racha > 0 ? TEXTO : CIAN);
+        v.setTextViewText(R.id.unidad, racha == 1 ? "día" : "días");
+        // el 🔥 grande: encendido si la racha sigue viva; hielo si no hay racha
+        v.setTextViewText(R.id.fuego, racha > 0 ? "🔥" : "🧊");
+        v.setFloat(R.id.fuego, "setTextSize", practicado ? 38f : 30f);
+        v.setTextViewText(R.id.mensaje, estado);
+        v.setTextColor(R.id.mensaje, color);
+        v.setImageViewResource(R.id.codi, Codi.imagen(animo));
+        v.setViewVisibility(R.id.vidas, angosto ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.vidas, "❤ " + d.optInt("vidas", 0) + "  💎 " + d.optInt("diamantes", 0));
+        v.setProgressBar(R.id.barra, 100, Math.max(0, Math.min(100, d.optInt("progreso_hoy", 0))), false);
+
+        // Commit graph: los últimos días terminando hoy (5 si es angosto, 7 si cabe)
+        JSONArray dias = d.optJSONArray("ultimos");
+        if (dias == null) dias = d.optJSONArray("semana");
+        int n = dias != null ? dias.length() : 0;
+        int mostrar = angosto ? 5 : 7;
+        v.setViewVisibility(R.id.semana, n > 0 ? View.VISIBLE : View.GONE);
+        int seguidos = 0;
+        for (int i = 0; i < 7; i++) {
+            int k = n - 7 + i;
+            JSONObject dia = dias != null && k >= 0 ? dias.optJSONObject(k) : null;
+            if (dia == null || i < 7 - mostrar) { v.setViewVisibility(COL[i], View.GONE); continue; }
+            v.setViewVisibility(COL[i], View.VISIBLE);
+            String e = dia.optString("estado");
+            boolean hoy = dia.optBoolean("hoy");
+            boolean hecho = "hecho".equals(e);
+            seguidos = hecho ? seguidos + 1 : 0;
+            // Sin cuadros: cada día practicado es un 🔥 grande; hoy pendiente ⏳; días sin practicar un punto gris
+            boolean futuro = "futuro".equals(e);
+            v.setTextViewText(CUADROS[i], hecho ? "🔥" : hoy ? "⏳" : futuro ? "○" : "·");
+            v.setTextColor(CUADROS[i], hecho ? 0xFFFFFFFF : hoy ? AMBAR : 0xFF4B5578);
+            v.setFloat(CUADROS[i], "setTextSize", hecho ? (seguidos >= 3 ? 24f : 21f) : hoy ? 18f : 22f);
+            v.setTextViewText(LETRAS[i], dia.optString("letra"));
+            v.setTextColor(LETRAS[i], hoy ? TEXTO : 0xFF6B7499);
+            v.setViewVisibility(LETRAS[i], bajo ? View.GONE : View.VISIBLE);
+        }
+        linea(v, Reaccion.actual(c));
         return v;
+    }
+
+    /** Codi «escribe» en la terminal cuando lo tocas (y cambia de cara). */
+    static void linea(RemoteViews v, String[] r) {
+        if (r == null) {
+            v.setViewVisibility(R.id.globo, View.GONE);
+            v.setViewVisibility(R.id.mensaje, View.VISIBLE);
+            return;
+        }
+        v.setImageViewResource(R.id.codi, Codi.imagen(r[0]));
+        v.setTextViewText(R.id.globo, "codi> " + r[1]);
+        v.setViewVisibility(R.id.globo, View.VISIBLE);
+        v.setViewVisibility(R.id.mensaje, View.GONE);
+    }
+
+    @Override
+    void despues(Context c, JSONObject d) {
+        long fin = Widgets.finDelDia();
+        Widgets.programar(c, WidgetRacha.class, fin - Widgets.TRES_HORAS + 1000, 21);   // pasa a rojo
+        Widgets.programar(c, WidgetRacha.class, fin + 5000, 22);                        // día nuevo
     }
 }

@@ -18,7 +18,8 @@ final class Widgets {
 
     /** Actualiza todos los widgets de CódigoCamp (al abrir la app, iniciar o cerrar sesión). */
     static void actualizarTodos(Context c) {
-        WidgetRacha.actualizarTodos(c);
+        actualizar(c, WidgetRacha.class);
+        actualizar(c, WidgetPregunta.class);
         actualizar(c, WidgetReloj.class);
         actualizar(c, WidgetCodi.class);
         actualizar(c, WidgetMeta.class);

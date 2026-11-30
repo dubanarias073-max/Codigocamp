@@ -51,7 +51,7 @@ _colas = {}             # conector_id → [orden, …] pendientes para el equipo
 _ordenes = {}           # orden_id → {conector_id, usuario_id, texto, fin, codigo, creada}
 _visto = {}             # conector_id → time.monotonic() de la última pregunta del equipo
 _estado = {}            # conector_id → {antivirus: {...}, version, capacidades} que informa el equipo al conectarse
-VERSION_CONECTOR = 13    # la del programa frontend/descargas/codigocamp-conector.py (Trabajo avisa si el del equipo es más viejo)
+VERSION_CONECTOR = 14    # la del programa frontend/descargas/codigocamp-conector.py (Trabajo avisa si el del equipo es más viejo)
 ACCIONES_FS = {"listar", "leer", "leer_parte", "escribir_parte", "leer_varios", "servicios", "escribir", "carpeta", "borrar", "explorar", "nueva", "raiz", "git", "antivirus",
                "elegir_nativo", "mostrar", "http"}
 METODOS_HTTP = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
@@ -525,6 +525,15 @@ except ImportError:   # pragma: no cover - flask-sock es opcional
 sock = _Sock() if _Sock else None
 WS_PING = 20   # segundos sin órdenes → ping (mantiene vivos los proxies y marca el equipo como conectado)
 
+def _sin_nagle(ws):
+    """Cada tecla y su eco salen al instante por el WebSocket (sin el retraso de Nagle)."""
+    import socket
+    try:
+        ws.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except Exception:  # noqa: BLE001  (no es TCP o la librería no expone el socket)
+        pass
+
+
 def _encolar_accion(o, accion, data):
     """Lo que la terminal del navegador manda a una orden (teclas, tamaño, detener). Con el candado tomado."""
     extra = {"texto": str(data.get("texto", ""))[:20000]} if accion == "entrada" else {}
@@ -545,6 +554,7 @@ if sock:
             ws.send(json.dumps({"error": "Sesión no válida.", "fin": True}))
             return
         uid = current_user.id
+        _sin_nagle(ws)
         with _lock:
             o = _ordenes.get(oid)
             if not o or o["usuario_id"] != uid:
@@ -613,6 +623,7 @@ if sock:
             ws.send(json.dumps({"tipo": "error", "error": "Este equipo ya no está vinculado. Vuelve a conectarlo desde Trabajo.", "codigo": 401}))
             return
         cid, app = c.id, current_app._get_current_object()
+        _sin_nagle(ws)
         c.ultimo = _ahora()
         db.session.commit()
         vivo = threading.Event()

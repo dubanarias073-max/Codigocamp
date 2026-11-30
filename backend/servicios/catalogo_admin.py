@@ -138,6 +138,7 @@ def _limpiar_tipo(tipo, d):
                                  "opacidad": _num(st.get("opacidad"), 100, 10, 100), "girar": _num(st.get("girar"), 0, -180, 180)})
         return {"estilo": d.get("estilo") if d.get("estilo") in ESTILOS_FONDO else "lineal",
                 "modo": d.get("modo") if d.get("modo") in MODOS_IMAGEN else "cubrir", "mosaico": _num(d.get("mosaico"), 160, 24, 800),
+                "movil": "recortar" if d.get("movil") == "recortar" else "completa",
                 "movimiento": d.get("movimiento") if d.get("movimiento") in MOVIMIENTOS else "ninguno",
                 "desenfoque": _num(d.get("desenfoque"), 0, 0, 20), "stickers": stickers,
                 "lluvia": d.get("lluvia") if d.get("lluvia") in LLUVIAS else "ninguna", "lluvia_emojis": _emojis(d.get("lluvia_emojis")) or "⭐ ✨",
@@ -166,7 +167,7 @@ def _limpiar_tipo(tipo, d):
                             "imagen": d.get("imagen"), "punta": "centro" if d.get("centro") else "esquina"}}
         partes = d.get("partes") if isinstance(d.get("partes"), dict) else viejo
         defecto = {"normal": "flecha", "mano": "mano", "texto": "barra"}
-        return {"tam": _num(d.get("tam"), 32, 24, 64),
+        return {"tam": _num(d.get("tam"), 32, 16, 96),
                 "partes": {k: _parte_cursor(partes.get(k), defecto[k]) for k in ("normal", "mano", "texto")}}
     if tipo == "codi":
         return {"imagen": _img(d.get("imagen")), "capa": d.get("capa") if d.get("capa") in CAPAS_CODI else "cabeza",

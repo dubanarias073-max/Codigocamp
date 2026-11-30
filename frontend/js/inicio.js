@@ -1,4 +1,5 @@
 // Lógica de inicio.html: camino por etapas y secciones, cabecera fija, selector de curso y pantalla de etapas
+import { emblemaLiga } from "/js/emblemas-liga.js";
 import { iniciar, api, esc, aviso, elegirCurso } from "/js/app.js";
 import { logo } from "/js/logos.js";
 import { pintarSeccion } from "/js/camino.js";
@@ -174,3 +175,22 @@ cont.onclick = async (e) => {
   location.href = "/pages/reto.html?nivel=" + b.dataset.id;
 };
 await cargar();
+
+// ---- Hoy en CódigoCamp: repaso inteligente, tu liga, eventos de temporada y el resumen del año (una tira arriba del camino)
+api("/api/enganche/inicio/").then((d) => {
+  const tarjetas = [];
+  if (d.repaso) tarjetas.push(`<a class="eng-t repaso" href="/pages/reto.html?repaso=1"><span class="eng-ic">🧠</span><span><b>Repaso inteligente</b><small>${d.repaso} pregunta${d.repaso === 1 ? "" : "s"} que fallaste te esperan</small></span></a>`);
+  if (d.liga) tarjetas.push(`<a class="eng-t liga" href="/pages/liga.html" style="--c:${esc(d.liga.color)}"><span class="eng-ic eng-emb">${emblemaLiga(d.liga.indice ?? 0, 30, { titulo: `Liga ${d.liga.nombre}` })}</span><span><b>Liga ${esc(d.liga.nombre)}${d.liga_resultado ? " · ¡resultados!" : ""}</b><small>${d.liga.puesto ? `Vas #${d.liga.puesto} con ${d.liga.xp} XP esta semana` : "Gana XP para entrar a la liga de esta semana"}</small></span></a>`);
+  for (const e of d.eventos || []) {
+    const pct = Math.min(100, Math.round(e.xp / e.meta * 100));
+    tarjetas.push(`<a class="eng-t evento" href="/pages/recompensas.html#eventos" style="--c1:${esc(e.colores[0])};--c2:${esc(e.colores[1])}"><span class="eng-ic">${e.emoji}</span><span><b>${esc(e.nombre)}</b>
+      <small>${e.premio ? "✅ ¡Fondo exclusivo ganado!" : `${e.xp}/${e.meta} XP · quedan ${e.dias} días`}</small>${e.premio ? "" : `<i class="eng-barra"><i style="width:${pct}%"></i></i>`}</span></a>`);
+  }
+  if (d.resumen_anual) tarjetas.push(`<a class="eng-t anual" href="/pages/resumen.html?anio=${d.resumen_anual}"><span class="eng-ic">🎁</span><span><b>Tu ${d.resumen_anual} en CódigoCamp</b><small>Mira tu resumen del año</small></span></a>`);
+  if (d.logros_nuevos) tarjetas.push(`<a class="eng-t logro" href="/pages/liga.html#logros"><span class="eng-ic">🏅</span><span><b>¡Logros nuevos!</b><small>Tienes ${d.logros_nuevos} sin ver</small></span></a>`);
+  if (!tarjetas.length) return;
+  const tira = document.createElement("div");
+  tira.className = "eng-tira";
+  tira.innerHTML = tarjetas.join("");
+  document.getElementById("camino")?.before(tira);
+}).catch(() => {});

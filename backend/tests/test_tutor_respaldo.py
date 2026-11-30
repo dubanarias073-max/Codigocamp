@@ -77,10 +77,18 @@ if __name__ == "__main__":
 class NivelPensarTest(unittest.TestCase):
     def test_simple_rapido_y_errores_piensan_mas(self):
         from rutas.tutor import nivel_pensar
+        from rutas.tutor import es_facil
         self.assertEqual(nivel_pensar("hola"), "minimal")
-        self.assertEqual(nivel_pensar("por qué me sale TypeError en la línea 3"), "medium")
-        self.assertEqual(nivel_pensar("cambia el color del botón", copiloto=True), "medium")
-        self.assertEqual(nivel_pensar("refactoriza todo el proyecto", copiloto=True), "high")
+        self.assertEqual(nivel_pensar("qué es una variable en python"), "minimal")
+        self.assertEqual(nivel_pensar("no funciona mi código:\n```py\nprint(x)\n```"), "low")
+        self.assertEqual(nivel_pensar("cambia el color del botón", copiloto=True), "low")
+        self.assertEqual(nivel_pensar("refactoriza todo el proyecto", copiloto=True), "medium")
+        # lo fácil va al modelo rápido; código, errores, adjuntos y copiloto no
+        self.assertTrue(es_facil("qué es una variable"))
+        self.assertTrue(es_facil("hola codi"))
+        self.assertFalse(es_facil("no funciona:\n```js\nlet x\n```"))
+        self.assertFalse(es_facil("qué es esto", adjuntos=1))
+        self.assertFalse(es_facil("qué es una variable", copiloto=True))
 
 
 class CursosNuevosTest(unittest.TestCase):
@@ -160,3 +168,83 @@ class CodiPiensaTest(unittest.TestCase):
         r = c.post("/api/codi/pensar/", json={"motivo": "vida", "dichas": ["Hola"]}, headers={"X-CSRFToken": c.get_cookie("csrftoken").value})
         self.assertEqual(r.get_json(), {"frase": "Hoy los bits huelen a café ☕", "animo": "feliz"})
         self.assertIn("NO repitas", visto["prompt"])
+
+
+class ProveedoresIATest(unittest.TestCase):
+    """Otros proveedores de IA: el formato de Gemini se traduce y la respuesta vuelve como si fuera de Gemini."""
+
+    def setUp(self):
+        from unittest import mock
+        self.env = mock.patch.dict(os.environ, {"IA_PROVEEDOR": "openai", "OPENAI_API_KEY": "sk-prueba", "IA_MODELO": "gpt-prueba", "IA_RESPALDO": ""})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_traduce_a_openai_y_de_vuelta(self):
+        import io as _io
+        from unittest import mock
+        from servicios import ia_proveedores as ia
+        visto = {}
+
+        class R(_io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def falso(req, timeout=0):
+            visto["url"], visto["cuerpo"], visto["auth"] = req.full_url, json.loads(req.data), req.headers.get("Authorization")
+            return R(json.dumps({"choices": [{"message": {"content": "¡Hola!"}, "finish_reason": "stop"}]}).encode())
+        payload = json.dumps({"systemInstruction": {"parts": [{"text": "Eres Codi"}]},
+                              "contents": [{"role": "user", "parts": [{"text": "hola"}, {"inline_data": {"mime_type": "image/png", "data": "QUJD"}}]},
+                                           {"role": "model", "parts": [{"text": "¿qué tal?"}]}, {"role": "user", "parts": [{"text": "bien"}]}],
+                              "generationConfig": {"temperature": 0.3, "maxOutputTokens": 500}}).encode()
+        with mock.patch("urllib.request.urlopen", falso):
+            d = ia.generar("openai", payload)
+        self.assertEqual(d["candidates"][0]["content"]["parts"][0]["text"], "¡Hola!")
+        self.assertEqual(visto["url"], "https://api.openai.com/v1/chat/completions")
+        self.assertEqual(visto["auth"], "Bearer sk-prueba")
+        m = visto["cuerpo"]["messages"]
+        self.assertEqual(m[0], {"role": "system", "content": "Eres Codi"})
+        self.assertEqual(m[1]["content"][1]["image_url"]["url"], "data:image/png;base64,QUJD")
+        self.assertEqual([x["role"] for x in m], ["system", "user", "assistant", "user"])
+        self.assertEqual(visto["cuerpo"]["model"], "gpt-prueba")
+
+    def test_claude_alterna_turnos_y_stream(self):
+        import io as _io
+        from unittest import mock
+        from servicios import ia_proveedores as ia
+        os.environ.update({"IA_PROVEEDOR": "claude", "ANTHROPIC_API_KEY": "k"})
+        visto = {}
+
+        class R(_io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def falso(req, timeout=0):
+            visto["cuerpo"], visto["cab"] = json.loads(req.data), dict(req.header_items())
+            lineas = [{"type": "content_block_delta", "delta": {"text": "Ho"}}, {"type": "content_block_delta", "delta": {"text": "la"}}]
+            return R("".join(f"data: {json.dumps(x)}\n" for x in lineas).encode())
+        payload = {"contents": [{"role": "user", "parts": [{"text": "a"}]}, {"role": "user", "parts": [{"text": "b"}]}]}
+        with mock.patch("urllib.request.urlopen", falso):
+            self.assertEqual("".join(ia.trozos("anthropic", json.dumps(payload))), "Hola")
+        self.assertEqual(len(visto["cuerpo"]["messages"]), 1)          # dos turnos seguidos del usuario se unen
+        self.assertEqual(visto["cab"]["X-api-key"], "k")
+        self.assertEqual(ia.activo(), "anthropic")
+
+    def test_respaldo_si_el_principal_falla(self):
+        from unittest import mock
+        from app import create_app
+        from servicios import ia_proveedores as ia
+        os.environ.update({"IA_RESPALDO": "groq", "GROQ_API_KEY": "g"})
+        llamados = []
+
+        def gen(p, payload, timeout=120):
+            llamados.append(p)
+            if p == "openai":
+                raise urllib.error.HTTPError("x", 429, "cuota", None, io.BytesIO(b"{}"))
+            return {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
+        app = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite://", "SECRET_KEY": "x"})
+        with app.app_context(), mock.patch.object(ia, "generar", gen):
+            d, m = tutor.generar(b"{}", "k", "x")
+        self.assertEqual(llamados, ["openai", "groq"])
+        self.assertEqual(m, "llama-3.3-70b-versatile")

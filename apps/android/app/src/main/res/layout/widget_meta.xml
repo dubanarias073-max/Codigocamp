@@ -1,78 +1,166 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Meta de hoy: ventana de terminal con la XP de hoy (número grande y barra), tus encargos y dos botones. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/raiz"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/fondo_widget"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/term_cian"
+    android:orientation="vertical">
 
+    <!-- Barra de la ventana (mismo estilo que el widget de racha) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/cabecera_term"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/codi"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:contentDescription="Codi"
-            android:scaleType="fitCenter"
-            android:src="@drawable/codi_feliz" />
-
-        <LinearLayout
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="5dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textColor="#FFFF5F57" android:textSize="9sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:text="●" android:textColor="#FFFEBC2E" android:textSize="9sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:text="●" android:textColor="#FF28C840" android:textSize="9sp" />
+        <TextView
+            android:id="@+id/titulo"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🎯 Meta de hoy"
-                android:textColor="#FF8B95B8"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/xp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0 / 30 XP"
-                android:textColor="#FFE5EAFF"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="~/meta-de-hoy"
+            android:textColor="#FF8B95B8"
+            android:textSize="11sp" />
         <TextView
             android:id="@+id/pct"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="monospace"
             android:text="0%"
-            android:textColor="#FFCAFF4E"
-            android:textSize="14sp"
+            android:textColor="#FFB6F23C"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/barra"
-        style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="match_parent"
-        android:layout_height="8dp"
-        android:layout_marginTop="6dp"
-        android:max="100"
-        android:progressDrawable="@drawable/barra_widget" />
-
-    <TextView
-        android:id="@+id/encargos"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
         android:layout_weight="1"
-        android:maxLines="3"
-        android:text=""
-        android:textColor="#FFE5EAFF"
-        android:textSize="12sp" />
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/codi"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/codi_aro"
+                android:contentDescription="Codi"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/codi_feliz" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="$ xp --hoy"
+                    android:textColor="#FF22D3EE"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/xp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:includeFontPadding="false"
+                    android:text="0 / 30 XP"
+                    android:textColor="#FFE5EAFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/medalla"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="🎯"
+                android:textSize="30sp" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/barra"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="9dp"
+            android:layout_marginTop="7dp"
+            android:max="100"
+            android:progressDrawable="@drawable/barra_term" />
+
+        <TextView
+            android:id="@+id/encargos"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="7dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="3"
+            android:text=""
+            android:textColor="#FFE5EAFF"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/practicar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/boton_lima"
+                android:gravity="center"
+                android:padding="7dp"
+                android:text="▶ Practicar"
+                android:textColor="#FF0B1020"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/hablar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/boton_oscuro"
+                android:gravity="center"
+                android:padding="7dp"
+                android:text="💬 Codi"
+                android:textColor="#FFE5EAFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

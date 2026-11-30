@@ -6,3 +6,4 @@
   if (t !== "claro" && t !== "oscuro") t = "auto";
   document.documentElement.setAttribute("data-tema", t);
 })();
+

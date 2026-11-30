@@ -62,9 +62,11 @@ def tienda_comprar():
         return api_error("Ya tienes el máximo de vidas.")
     if item.clave == "vidas_llenas" and profile.vidas >= MAX_VIDAS_REGEN:
         return api_error("Tus vidas ya están llenas.")
-    if item.clave == "salvarracha" and profile.salvarrachas >= MAX_SALVARRACHAS:
+    from servicios.premium import tope_salvarrachas
+    tope_sr = tope_salvarrachas(profile.usuario_id, MAX_SALVARRACHAS)
+    if item.clave == "salvarracha" and profile.salvarrachas >= tope_sr:
         return api_error("Ya tienes el máximo de salvarrachas.")
-    if item.clave == "kit_experto" and (profile.vidas >= MAX_VIDAS and profile.salvarrachas >= MAX_SALVARRACHAS):   # en la tienda el tope es 2
+    if item.clave == "kit_experto" and (profile.vidas >= MAX_VIDAS and profile.salvarrachas >= tope_sr):   # en la tienda el tope es 2
         return api_error("Ya tienes el máximo de vidas y salvarrachas.")
     if item.clave in COSMETICOS and OwnedCosmetic.query.filter_by(usuario_id=current_user.id, clave=item.clave).first():
         return api_error("Ya tienes este artículo en tu colección.")
@@ -81,7 +83,7 @@ def tienda_comprar():
     if extra:   # artículo creado desde el panel de administrador
         premio = {k: getattr(extra, k) for k in ("xp", "vidas") if getattr(extra, k)} or None
         if extra.salvarrachas:
-            profile.salvarrachas = min(MAX_SALVARRACHAS, profile.salvarrachas + extra.salvarrachas)
+            profile.salvarrachas = min(tope_sr, profile.salvarrachas + extra.salvarrachas)
         if extra.medalla_id and not MedallaOtorgada.query.filter_by(usuario_id=current_user.id, medalla_id=extra.medalla_id).first():
             db.session.add(MedallaOtorgada(usuario_id=current_user.id, medalla_id=extra.medalla_id, motivo=f"Comprada en la tienda: {item.nombre}"[:160]))
     if item.clave == "impulso_xp":
@@ -104,7 +106,7 @@ def tienda_comprar():
         profile.salvarrachas += 1
     elif item.clave == "kit_experto":
         profile.vidas = min(MAX_VIDAS, profile.vidas + 3)
-        profile.salvarrachas = max(profile.salvarrachas, min(MAX_SALVARRACHAS, profile.salvarrachas + 1))
+        profile.salvarrachas = max(profile.salvarrachas, min(tope_sr, profile.salvarrachas + 1))
     db.session.add(Purchase(usuario_id=current_user.id, articulo=item, precio=item.precio, moneda="diamante"))
     if item.clave in COSMETICOS:
         db.session.add(OwnedCosmetic(usuario_id=current_user.id, clave=item.clave, origen="tienda"))

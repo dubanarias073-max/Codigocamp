@@ -15,6 +15,34 @@ CHROME_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML,
 GOOGLE = {"sub": "sub-1", "email": "ana@example.com", "email_verified": True, "name": "Ana Ruiz"}
 
 
+class GoogleAppAdminTest(unittest.TestCase):
+    """El administrador que entra con Google desde la app también ve «¿Cómo quieres entrar?»."""
+    def setUp(self):
+        import os
+        os.environ.pop("ADMIN_EMAIL", None)
+        self.app = create_app({"TESTING": True, "SECRET_KEY": "s", "SQLALCHEMY_DATABASE_URI": "sqlite://", "SESSION_COOKIE_SECURE": False,
+                               "GOOGLE_CLIENT_ID": "c", "GOOGLE_CLIENT_SECRET": "s"})
+        self.ctx = self.app.app_context(); self.ctx.push(); db.create_all()
+
+    def tearDown(self):
+        db.session.remove(); db.drop_all(); db.engine.dispose(); self.ctx.pop()
+
+    def test_admin_elige_en_la_app(self):
+        nav = self.app.test_client()
+        nav.environ_base.update(HTTP_USER_AGENT=CHROME_UA)
+        admin = {**GOOGLE, "sub": "sub-admin", "email": "dubanarias073@gmail.com", "name": "Cristian"}
+        with patch.object(oauth.google, "authorize_redirect", return_value=self.app.response_class("a", 302, headers={"Location": "https://accounts.google.com/"})):
+            nav.get("/auth/google/?app=1")
+        with patch.object(oauth.google, "authorize_access_token", return_value={"access_token": "x"}), patch.object(oauth.google, "userinfo", return_value=admin):
+            r = nav.get("/auth/google/callback/")
+        codigo = re.search(r"intent://entrar\?c=([A-Za-z0-9_-]+)", r.get_data(as_text=True)).group(1)
+        g.pop("_login_user", None)
+        app = self.app.test_client()
+        app.environ_base.update(HTTP_USER_AGENT=APP_UA)
+        r = app.get(f"/api/auth/app/entrar?c={codigo}")
+        self.assertIn("/pages/login.html?elegir=1&app=1", r.location)
+
+
 class GoogleAppTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app({"TESTING": True, "SECRET_KEY": "s", "SQLALCHEMY_DATABASE_URI": "sqlite://", "SESSION_COOKIE_SECURE": False,

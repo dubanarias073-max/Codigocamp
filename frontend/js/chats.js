@@ -4,6 +4,7 @@ import { sonar } from "/js/sonidos.js";
 import { iniciar, api, esc, aviso, fotoDe } from "/js/app.js";
 import { CSS_ADJUNTOS, crearAdjuntador, htmlAdjuntos } from "/js/adjuntar.js";
 await iniciar("chats");
+import("/js/pestanas-ligas.js").then((m) => m.pestanasLigas("chats"));
 document.head.insertAdjacentHTML("beforeend", `<style>${CSS_ADJUNTOS}</style>`);
 const $ = (id) => document.getElementById(id);
 let datos, activo = null, ultimo = 0;
@@ -227,7 +228,8 @@ async function abrirPerfil() {
     </section>
     ${p.intereses?.length ? `<section><h4>Le interesa</h4><div class="pf-tags">${p.intereses.map((i) => `<span>${esc(i)}</span>`).join("")}</div></section>` : ""}
     <p class="pf-fechas">En CódigoCamp desde el ${fecha(p.miembro_desde)} · Amigos desde el ${fecha(p.amigos_desde)}</p>
-    <button class="btn pri pf-escribir" type="button" id="pfEscribir">💬 Escribirle</button>`;
+    <button class="btn pri pf-escribir" type="button" id="pfEscribir">💬 Escribirle</button>
+    <button class="btn sm pf-reportar" type="button" id="pfReportar">🚩 Reportar a ${esc(p.nombre.split(" ")[0])}</button>`;
   try {
     const { estilosMedallas, vitrinaMedallas } = await import("/js/medallas.js");
     estilosMedallas();
@@ -238,6 +240,7 @@ async function abrirPerfil() {
     for (const el of c.querySelectorAll(".pf-prev[data-clave]:not([data-clave=''])")) { try { vistaPrevia(el, el.dataset.clave, el.dataset.tipo); } catch { /* sin vista previa */ } }
   } catch { /* sin vistas previas */ }
   $("pfEscribir").onclick = () => { dlg.close(); $("texto").focus(); };
+  $("pfReportar").onclick = async () => { dlg.close(); const { reportarPersona } = await import("/js/reportar.js"); reportarPersona({ amistad_id: activo, nombre: p.nombre }, "chat", aviso); };
 }
 $("verPerfil").onclick = abrirPerfil;
 $("cab").addEventListener("click", (e) => { if (e.target.closest("#cAv, .c-cab-txt")) abrirPerfil(); });
@@ -346,6 +349,12 @@ $("borrarChat").onclick = async () => {
     aviso("Chat eliminado solo para ti");
     cargarLista().catch(() => {});
   } catch (x) { aviso(x.message, true); }
+};
+$("reportarAmigo").onclick = async () => {
+  menu(false);
+  if (!activo) return;
+  const { reportarPersona } = await import("/js/reportar.js");
+  reportarPersona({ amistad_id: activo, nombre: document.querySelector(".c-cab-txt b, .c-cab-txt strong, #cNombre")?.textContent?.trim() }, "chat", aviso);
 };
 $("quitar").onclick = async () => {
   menu(false);

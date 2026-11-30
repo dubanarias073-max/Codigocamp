@@ -7,7 +7,7 @@ import { claveCuenta } from "./trabajo/cuenta.js";
 const ULTIMA = "cc_ultima_cuenta";
 // Claves de localStorage con datos de la persona (no ajustes neutros como el tema o el sonido).
 // «cc-github-»: la sesión de GitHub de Trabajo (git push). «cc-widget-»: la última racha que mostró el widget.
-const PREFIJOS = ["cc_trabajo_", "cc-git-global-", "cc_ia_", "cc_hechas", "cc_codigos_aprende", "cc_cosm", "cc-github-", "cc-widget-"];
+const PREFIJOS = ["cc_trabajo_", "cc-git-global-", "cc_ia_", "cc_hechas", "cc_codigos_aprende", "cc_cosm", "cc-github-", "cc-widget-", "cc_offline_"];
 // Bases de IndexedDB: copias del proyecto, carpetas vinculadas y el .git (LightningFS crea «cc-git-…» y «…_lock»).
 const BASES_FIJAS = ["codigocamp-proyectos", "codigocamp-carpetas"];
 const esBaseDeDatos = (n) => BASES_FIJAS.includes(n) || n.startsWith("cc-git-") || n === "fs" || n === "fs_lock";
@@ -37,6 +37,7 @@ export async function borrarDatosLocales() {
       if (k && k.startsWith("cc-github-")) sessionStorage.removeItem(k);
     }
   } catch { /* sin sessionStorage */ }
+  try { if (typeof caches !== "undefined") await caches.delete("cc-api-v1"); } catch { /* sin caché */ }   // datos guardados para «sin conexión»
   if (typeof indexedDB === "undefined") return;
   let nombres = [...BASES_FIJAS];
   try { if (indexedDB.databases) nombres = (await indexedDB.databases()).map((d) => d.name).filter((n) => n && esBaseDeDatos(n)); }

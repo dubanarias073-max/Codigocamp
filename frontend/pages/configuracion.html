@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <script src="/js/i18n.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Configuración · CódigoCamp</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -84,9 +84,12 @@
             <label class="preferencia-sonido"><input type="checkbox" data-correo="seguridad"><span><b>Alertas de seguridad</b><small>Inicio de sesión en un dispositivo nuevo y cambio de contraseña. Recomendado. (El correo de bienvenida al registrarte siempre se envía.)</small></span></label>
             <label class="preferencia-sonido"><input type="checkbox" data-correo="racha"><span><b>Avisos de racha</b><small>Si un día se te olvida entrar, te avisamos por la tarde (6 p. m.) y otra vez en las últimas horas (9 p. m.) antes de perder tu racha.</small></span></label>
             <label class="preferencia-sonido"><input type="checkbox" data-correo="novedades"><span><b>Novedades de CódigoCamp</b><small>Cursos nuevos y mejoras, muy de vez en cuando.</small></span></label>
+            <h3 style="margin:18px 0 6px">🔔 Notificaciones en este dispositivo</h3>
+            <label class="preferencia-sonido"><input type="checkbox" id="notifPush"><span><b>Avisos en el celular o el computador</b><small id="notifTxt">Te avisamos a la hora en que sueles practicar si tu racha está en peligro, si tienes preguntas para repasar y cuando la liga está por terminar. Funcionan aunque CódigoCamp esté cerrado.</small></span></label>
+            <button type="button" class="bj sec" id="notifProbar" hidden style="margin-top:8px">Probar notificación</button>
           </section>
           <section role="tabpanel" class="tarjeta conf-sec" id="app"><header class="sec-cab"><span class="sec-ic">📱</span><div><h2>App y widgets</h2><p>Instalar en tus dispositivos</p></div></header>
-            <p>Instala CódigoCamp como una app: se abre en su propia ventana, aparece en el menú de inicio o en la pantalla de inicio, funciona sin conexión y tiene accesos directos a Practicar, Trabajo, IA y Chats.</p>
+            <p>Instala CódigoCamp como una app: se abre en su propia ventana, aparece en el menú de inicio o en la pantalla de inicio, y tiene accesos directos a Practicar, Trabajo, IA y Chats.</p>
             <div class="inst-fila"><button class="bj" type="button" id="instalar" hidden>⬇️ Instalar CódigoCamp</button><p class="nota" id="instalarAyuda"></p></div>
             <div class="plataformas" id="plataformas">
               <details data-so="windows"><summary><span>🪟</span> Windows 10 y 11</summary><ol><li>Abre CódigoCamp en <b>Edge</b> o <b>Chrome</b> (la dirección debe empezar por <b>https://</b>).</li><li>Pulsa el botón <b>Instalar</b> de esta página o el ícono ⊕ de la barra de direcciones.</li><li>Queda en el menú Inicio y la barra de tareas. En Windows 11 agrega el <b>widget de racha</b>: tecla Windows + W → «+» → CódigoCamp.</li></ol></details>

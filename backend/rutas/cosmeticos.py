@@ -287,6 +287,15 @@ def _datos_widget(usuario):
         estado_dia = "hecho" if d in activos else ("hoy" if d == hoy else ("perdido" if d < hoy else "futuro"))
         semana.append({"letra": letra, "icono": {"hecho": "🔥", "hoy": "⏳", "perdido": "·", "futuro": "○"}[estado_dia], "hoy": d == hoy,
                        "estado": estado_dia, "fecha": d.isoformat()})
+    # Los últimos 7 días terminando HOY (como el widget de Duolingo: «Mi J V S D» con hoy al final)
+    previos = {a.fecha for a in DailyActivity.query.filter(DailyActivity.usuario_id == usuario.id, DailyActivity.fecha >= hoy - timedelta(days=6),
+                                                           DailyActivity.fecha < lunes) if a.xp > 0 or a.niveles > 0}
+    ultimos = []
+    for k in range(6, -1, -1):
+        d = hoy - timedelta(days=k)
+        hecho = d in activos or d in previos or d in racha_dias
+        ultimos.append({"letra": ["L", "M", "Mi", "J", "V", "S", "D"][d.weekday()], "hoy": d == hoy,
+                        "estado": "hecho" if hecho else ("hoy" if d == hoy else "perdido")})
     act = DailyActivity.query.filter_by(usuario_id=usuario.id, fecha=hoy).first()
     xp_hoy = act.xp if act else 0
     meta_xp = max(10, p.meta_minutos * 3)
@@ -321,7 +330,7 @@ def _datos_widget(usuario):
         reloj_titulo=("Tu racha está a salvo hoy" if practicado else
                       f"Quedan para salvar tu racha de {racha}" if racha else "Quedan para empezar tu racha"),
         url_mascota=f"{base}/img/codi/{animo}.png", encargos=encargos,
-        encargos_hechos=sum(1 for e in encargos if e["completado"]), pregunta=_pregunta_rapida(usuario, p),
+        encargos_hechos=sum(1 for e in encargos if e["completado"]), pregunta=_pregunta_rapida(usuario, p, request.args.get("otra", "")), ultimos=ultimos,
         racha=racha, racha_maxima=p.racha_maxima, xp=p.xp_total, diamantes=p.diamante, meta=p.meta_minutos,
         nombre=(usuario.nombre or "").split(" ")[0], practicado_hoy=practicado, estado=estado, salvarrachas=p.salvarrachas,
         dias_para_salvarrachas=10 - racha % 10, semana_dias=sum(1 for x in semana if x["icono"] == "🔥"),
@@ -329,14 +338,14 @@ def _datos_widget(usuario):
         progreso_hoy=min(100, round(xp_hoy * 100 / meta_xp)), vidas=p.vidas,
         mes=hoy.strftime("%m/%Y"), titulo=f"🔥 {racha} día{'s' if racha != 1 else ''}",
         # Direcciones absolutas: el panel de widgets de Windows y las apps de widgets no conocen la página de origen.
-        url_practicar=f"{base}/pages/inicio.html?app=1", url_cofres=f"{base}/pages/recompensas.html?app=1",
+        url_practicar=f"{base}/pages/inicio.html?app=1", url_cofres=f"{base}/pages/recompensas.html?app=1", url_codi=f"{base}/pages/ia.html?app=1",
         url_calendario=f"{base}/pages/perfil.html?app=1#calendario", actualizado=ahora.strftime("%H:%M"), zona=ahora.tzname(),
     )
 
 
-def _pregunta_rapida(usuario, p):
+def _pregunta_rapida(usuario, p, otra=""):
     """Una pregunta de opción múltiple para responder desde el widget: de lo que ya estudiaste en tu curso (repaso),
-    o de la primera sección si aún no empiezas. Cambia cada 30 minutos. Solo es práctica: no da XP ni gasta vidas."""
+    o de la primera sección si aún no empiezas. Cambia cada 30 minutos (o al pedir «otra» desde el widget). Solo es práctica: no da XP ni gasta vidas."""
     import random
     from datetime import datetime, timezone
     from models import Challenge, CompletedLevel, Level, Section, Stage
@@ -351,7 +360,8 @@ def _pregunta_rapida(usuario, p):
     if not ids:
         return None
     turno = int(datetime.now(timezone.utc).timestamp() // 1800)
-    reto = db.session.get(Challenge, random.Random(f"{usuario.id}:{turno}").choice(ids))
+    otra = str(otra)[:12] if str(otra).isdigit() else ""
+    reto = db.session.get(Challenge, random.Random(f"{usuario.id}:{turno}:{otra}").choice(ids))
     opciones = list(reto.opciones or [])
     if len(opciones) < 2 or reto.respuesta not in opciones:
         return None

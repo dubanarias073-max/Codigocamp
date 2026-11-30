@@ -588,6 +588,7 @@ export class Shell {
       io.err(`bash: ${nombre}: ${ruta !== null && FS.tieneArchivo(this.proyecto(), ruta) ? "Permiso denegado (no es un programa compilado)" : NO_EXISTE}\n`);
       return ruta !== null && FS.tieneArchivo(this.proyecto(), ruta) ? 126 : 127;
     }
+    if (salida.diferido) return enServidor(this, io, salida.diferido.lenguaje, salida.diferido.f);
     io.out(salida.texto);
     return salida.codigo;
   }
@@ -1385,7 +1386,8 @@ COMANDOS.python = async function python(a, io) {
   if (delServidor) return pythonEnServidor(this, io, f, a.slice(1), delServidor);
   // input(): los datos se piden en la terminal (o llegan pegados / por tubería) y Python los lee en orden.
   const lee = LEE_ENTRADA.python.test(f.codigo) || [...importsLocales(io.py(), f.ruta)].some((r) => LEE_ENTRADA.python.test(io.py().files[r] ?? ""));
-  const entrada = lee ? await pedirEntrada(io, "python", "input(") : io.entrada ?? null;
+  // Con JSPI el programa se pausa en cada input() y escribes en la terminal (como VS Code); si no, se piden antes.
+  const entrada = lee && !PAUSA_PYTHON ? await pedirEntrada(io, "python", "input(") : io.entrada ?? null;
   if (io.sesion.senal?.aborted) return 130;
   return ej({ ...contexto(this, io), ...extra, ruta: f.ruta, codigo: f.codigo, args: a.slice(1), entrada });
 };
@@ -1461,9 +1463,17 @@ function importsLocales(py, ruta) {
 }
 
 async function pythonEnServidor(shell, io, f, args, modulo) {
+  const archivos = archivosParaServidor(io.py(), f.ruta);
+  if ((io.entrada === null || io.entrada === undefined) && io.sesion.leerLinea && shell.ejecutores.sesionServidor
+      && (LEE_ENTRADA.python.test(f.codigo) || Object.values(archivos).some?.((a) => LEE_ENTRADA.python.test(a?.contenido ?? "")))) {
+    io.err(color.gris(`Ejecutando ${f.ruta} en el servidor (usa «${modulo}», instalado allí con pip)…\n`));
+    const r = await shell.ejecutores.pythonServidor({ ruta: f.ruta, archivos, args, interactivo: true });
+    if (r.sesion) return conversar(shell, io, r.sesion, r.salida);
+    (r.error ? io.err : io.out)(r.salida && !r.salida.endsWith("\n") ? r.salida + "\n" : r.salida || "");
+    return r.error ? 1 : 0;
+  }
   const entrada = await pedirEntrada(io, "python", f.codigo);
   if (io.sesion.senal?.aborted) return 130;
-  const archivos = archivosParaServidor(io.py(), f.ruta);
   io.err(color.gris(`Ejecutando ${f.ruta} en el servidor (usa «${modulo}», instalado allí con pip)…\n`));
   const { salida, error } = await shell.ejecutores.pythonServidor({ ruta: f.ruta, archivos, entrada, args });
   const texto = salida && !salida.endsWith("\n") ? salida + "\n" : salida || "";
@@ -1564,6 +1574,47 @@ export function archivosAuxiliares(py, lenguaje, rutaPrincipal) {
     .slice(0, 40).map((r) => ({ nombre: r, contenido: py.files[r] }));
 }
 
+/** ¿El navegador puede pausar Python mientras escribes? (JSPI: Chrome/Edge 137+, también en Android) */
+export const PAUSA_PYTHON = typeof globalThis.WebAssembly?.Suspending === "function";
+
+/** Conversa con un programa que corre en el servidor: muestra lo que imprime y le manda cada línea que escribes
+ *  (como la terminal de VS Code). Ctrl+D = fin de la entrada; Ctrl+C = detener. */
+async function conversar(shell, io, sid, inicial = "") {
+  const ss = shell.ejecutores.sesionServidor;
+  if (inicial) io.out(inicial);
+  const { sesion } = io;
+  let detenido = false, leyendo = true;
+  const detener = () => { if (!detenido) { detenido = true; ss.detener(sid).catch(() => {}); } };
+  sesion.senal?.addEventListener("abort", detener, { once: true });
+  (async () => {
+    while (leyendo) {
+      const v = await sesion.leerLinea("");
+      if (!leyendo) break;
+      if (v === null) { if (sesion.senal?.aborted) detener(); else ss.eof(sid).catch(() => {}); break; }
+      ss.entrada(sid, v + "\n").catch(() => {});
+    }
+  })();
+  let desde = 0, fallos = 0, codigo = 0;
+  for (;;) {
+    let r;
+    try {
+      r = await ss.leer(sid, desde);
+      fallos = 0;
+    } catch (e) {
+      if (/ya no existe/i.test(e.message)) break;
+      if (++fallos > 4) { io.err(`\n${color.rojo(e.message)}\n`); codigo = 1; break; }
+      await new Promise((ok) => setTimeout(ok, 700 * fallos));
+      continue;
+    }
+    if (r.texto) io.out(r.texto.replace(/\r\n/g, "\n"));
+    desde = r.desde;
+    if (r.fin) { codigo = r.codigo ?? 0; break; }
+  }
+  leyendo = false;
+  sesion.cancelarLectura?.();
+  return detenido ? 130 : codigo;
+}
+
 async function pedirEntrada(io, lenguaje, codigo) {
   if (io.entrada !== null && io.entrada !== undefined) return io.entrada;   // programa < datos.txt  o  echo 5 | programa
   if (!LEE_ENTRADA[lenguaje]?.test(codigo) || !io.sesion.leerLinea) return "";
@@ -1581,6 +1632,24 @@ const AVISO_EN_LINEA = new Set();
 async function enServidor(shell, io, lenguaje, f, { guardarComo } = {}) {
   const ej = shell.ejecutores.servidor;
   if (!ej) return ejecutorNo(io, "La ejecución en servidor");
+  const lee = (io.entrada === null || io.entrada === undefined) && io.sesion.leerLinea && shell.ejecutores.sesionServidor && LEE_ENTRADA[lenguaje]?.test(f.codigo);
+  if (lee && guardarComo) {
+    // gcc main.c -o main / javac Main.java: el programa lee del teclado, así que se compila y ejecuta de forma
+    // interactiva cuando lo lances (./main, java Main) para que escribas mientras corre.
+    io.sesion.binarios[guardarComo] = { texto: "", codigo: 0, diferido: { lenguaje, f: { ruta: f.ruta, codigo: f.codigo } } };
+    return 0;
+  }
+  if (lee) {
+    const archivos = archivosAuxiliares(io.py(), lenguaje, f.ruta);
+    io.err(color.gris(`Compilando y ejecutando ${f.ruta}${archivos.length ? ` (+${archivos.length} archivo${archivos.length === 1 ? "" : "s"} del proyecto)` : ""}…\n`));
+    const r = await ej({ lenguaje, codigo: f.codigo, archivos, interactivo: true });
+    if (r.sesion) return conversar(shell, io, r.sesion, r.salida);
+    if (!r.sinInteractivo) {   // no compiló: se muestran los errores
+      (r.error ? io.err : io.out)(r.salida && !r.salida.endsWith("\n") ? r.salida + "\n" : r.salida || "");
+      return r.error ? 1 : 0;
+    }
+    // El servidor no tiene ese compilador (se compila en línea): los datos se piden antes, como siempre.
+  }
   const entrada = await pedirEntrada(io, lenguaje, f.codigo);
   if (io.sesion.senal?.aborted) return 130;
   const archivos = archivosAuxiliares(io.py(), lenguaje, f.ruta);
@@ -1633,6 +1702,7 @@ COMANDOS.java = async function java(a, io) {
     const jar = ruta(io, a[1] ?? "");
     const guardado = io.sesion.binarios[`jar:${jar}`];
     if (!guardado) { io.err(`Error: no se puede acceder al archivo jar ${a[1] ?? ""}. Compílalo primero con kotlinc.\n`); return 1; }
+    if (guardado.diferido) return enServidor(this, io, guardado.diferido.lenguaje, guardado.diferido.f);
     io.out(guardado.texto);
     return guardado.codigo;
   }
@@ -1643,6 +1713,7 @@ COMANDOS.java = async function java(a, io) {
   }
   const guardado = arg ? io.sesion.binarios[`clase:${arg}`] : null;
   if (!guardado) { io.err(`Error: no se ha encontrado o cargado la clase principal ${arg ?? ""}.\nUsa «java Archivo.java» o compila antes con javac Archivo.java\n`); return 1; }
+  if (guardado.diferido) return enServidor(this, io, guardado.diferido.lenguaje, guardado.diferido.f);
   io.out(guardado.texto);
   return guardado.codigo;
 };

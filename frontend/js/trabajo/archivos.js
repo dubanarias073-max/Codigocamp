@@ -130,6 +130,10 @@ export class ClienteArchivos {
     if (!r.ok) {
       const e = new Error(datos.error || (r.status === 401 ? "Tu sesión venció: recarga la página." : r.status === 413 ? "El archivo es demasiado grande." : r.status >= 500 ? `Error del servidor (${r.status}). Si acabas de actualizar CódigoCamp, reinicia Flask; si sigue, revisa la terminal donde corre.` : `El servidor respondió ${r.status}.`));
       e.estado = r.status;
+      if (datos.incidente) {   // el escudo lo detuvo: queda en cuarentena y se puede escribir al administrador
+        e.incidente = datos.incidente;
+        try { globalThis.dispatchEvent?.(new CustomEvent("cc-escudo", { detail: { motivo: datos.error, incidente: datos.incidente, nombre: this.ultimoNombre || "" } })); } catch { /* sin DOM */ }
+      }
       throw e;
     }
     return datos;
@@ -191,6 +195,7 @@ export class ClienteArchivos {
   }
 
   async subir(datos, { nombre = "", progreso = () => {} } = {}) {
+    this.ultimoNombre = nombre;
     if (this.local) return this.#subirLocal(datos, nombre);
     const tamano = tamanoDe(datos);
     if (!tamano) throw new Error("El archivo está vacío.");

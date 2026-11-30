@@ -209,8 +209,8 @@ K("Proxy inverso con Nginx", d="servidor delante de Node que reparte las peticio
   mas="Nginx recibe en el puerto 80/443 y reenvía a Node en el 3000 con proxy_pass. También comprime, sirve estáticos y maneja los certificados. En Express activa app.set(\"trust proxy\", 1).",
   k=["Nginx recibe las peticiones y las reenvía a Node.", "proxy_pass indica a dónde reenviar.", "Detrás de un proxy se activa trust proxy en Express."],
   sit="Quieres que tu API en el puerto 3000 responda en https://midominio.com. ¿Qué pones delante de Node?",
-  cod="""# /etc/nginx/sites-enabled/api
-# location / { proxy_pass http://localhost:3000; }
+  cod="""// /etc/nginx/sites-enabled/api
+// location / { proxy_pass http://localhost:3000; }
 console.log("Nginx :443 -> Node :3000");""", h="describe cómo Nginx reenvía a Node",
   pr=("La instrucción de Nginx para reenviar a Node es proxy___ (5 letras con guion bajo)", "_pass"),
   pr2=("Detrás de un proxy, Express necesita trust ___ (5 letras)", "proxy"),

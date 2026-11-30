@@ -55,7 +55,7 @@ import urllib.request
 SERVIDOR = "%SERVIDOR%"   # al descargarlo desde CódigoCamp ya viene con la dirección correcta
 CONFIG = os.path.join(os.path.expanduser("~"), ".codigocamp-conector.json")
 WINDOWS = os.name == "nt"
-VERSION_CONECTOR = 13
+VERSION_CONECTOR = 14
 
 # Explorador de archivos del sistema con tkinter (se ejecuta aparte para no trabar el Conector).
 DIALOGO_TK = r"""
@@ -179,6 +179,11 @@ class CanalWS:
         seguro = u.scheme == "https"
         puerto = u.port or (443 if seguro else 80)
         crudo = socket.create_connection((u.hostname, puerto), timeout=espera)
+        # Sin esperas de Nagle: cada tecla y cada eco salen al instante (la terminal se siente local)
+        try:
+            crudo.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
         self.sock = _contexto_tls().wrap_socket(crudo, server_hostname=u.hostname) if seguro else crudo
         clave = base64.b64encode(os.urandom(16)).decode()
         host = u.hostname + ("" if u.port is None else f":{u.port}")
@@ -692,7 +697,7 @@ class Agente:
             except queue.Empty:
                 continue
             lote = [primero]
-            time.sleep(0.02)   # junta lo que llega casi al mismo tiempo (la terminal real responde rápido)
+            time.sleep(0.003)   # junta lo que llega casi al mismo tiempo, sin retrasar el eco de las teclas
             while not self.salidas.empty() and len(lote) < 200:
                 lote.append(self.salidas.get())
             juntos = {}

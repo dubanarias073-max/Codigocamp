@@ -86,10 +86,13 @@ class UsuariosTest(Base):
         self.post(self.yo, f"/api/admin/usuarios/{self.uid}", {"vidas": 2, "avisar": False}, "patch")
         self.assertEqual(len(self.correos()), n)
 
-    def test_alias_repetido_y_valores_fuera_de_rango(self):
-        self.post(self.yo, f"/api/admin/usuarios/{self.uid}", {"alias": "anita"}, "patch")
-        yo_id = User.query.filter_by(email=ADMIN).one().id
-        self.assertEqual(self.post(self.yo, f"/api/admin/usuarios/{yo_id}", {"alias": "anita"}, "patch").status_code, 400)
+    def test_el_admin_no_cambia_nombre_ni_alias_y_limita_valores(self):
+        u = db.session.get(User, self.uid); antes = u.nombre
+        alias = Profile.query.filter_by(usuario_id=self.uid).one().alias
+        self.post(self.yo, f"/api/admin/usuarios/{self.uid}", {"nombre": "Otro Nombre", "alias": "anita"}, "patch")
+        db.session.expire_all()
+        self.assertEqual(db.session.get(User, self.uid).nombre, antes)
+        self.assertEqual(Profile.query.filter_by(usuario_id=self.uid).one().alias, alias)
         self.post(self.yo, f"/api/admin/usuarios/{self.uid}", {"salvarrachas": 99}, "patch")
         self.assertEqual(Profile.query.filter_by(usuario_id=self.uid).one().salvarrachas, 10)
 
@@ -258,79 +261,12 @@ class AntivirusPanelTest(Base):
         self.assertEqual(self.post(self.ana, "/api/admin/antivirus/probar").status_code, 404, "solo el administrador")
 
 
-class CursosPanelTest(Base):
-    def test_crear_lenguaje_con_camino_retos_y_aprende(self):
-        r = self.post(self.yo, "/api/admin/cursos", {"slug": "dart", "nombre": "Dart", "sigla": "DART", "color": "#00b4ab", "activo": True})
-        self.assertEqual(r.status_code, 201, r.get_json())
-        cid = r.get_json()["curso"]["id"]
-        cursos = {c["slug"]: c for c in self.get(self.ana, "/api/cursos/").get_json()["cursos"]}
-        self.assertEqual(cursos["dart"]["motor"], "ver")
-        arbol = self.get(self.yo, f"/api/admin/cursos/{cid}/arbol").get_json()
-        self.assertTrue(arbol["editable"])
-        sid = arbol["etapas"][0]["secciones"][0]["id"]
-        nid = self.post(self.yo, f"/api/admin/secciones/{sid}/niveles", {"titulo": "Variables"}).get_json()["id"]
-        malo = self.post(self.yo, f"/api/admin/niveles/{nid}/retos", {"tipo": "opcion", "enunciado": "¿?", "opciones": ["a", "b"], "respuesta": "c", "explicacion": "x"})
-        self.assertEqual(malo.status_code, 400)
-        self.assertIn("respuesta no está entre las opciones", malo.get_json()["error"])
-        ok = self.post(self.yo, f"/api/admin/niveles/{nid}/retos", {"tipo": "opcion", "enunciado": "¿Cómo se declara?", "opciones": ["var x", "x :="],
-                                                                       "respuesta": "var x", "explicacion": "Dart usa var."})
-        self.assertEqual(ok.status_code, 201, ok.get_json())
-        self.post(self.yo, f"/api/admin/niveles/{nid}/retos", {"tipo": "parejas", "enunciado": "Une", "datos": {"pares": [["a", "1"], ["b", "2"], ["c", "3"]]}})
-        # El estudiante lo juega
-        nivel = self.get(self.ana, f"/api/nivel/{nid}/")
-        self.assertEqual(nivel.status_code, 200, nivel.get_json())
-        self.assertEqual(len(nivel.get_json()["retos"]), 2)
-        # Aprende: lección nueva del panel
-        self.post(self.yo, "/api/admin/aprende/dart", {"t": "Hola Dart", "x": "Dart es…", "p": ["uno", "dos"], "c": "void main(){}"})
-        lec = self.get(self.ana, "/api/aprende/dart/").get_json()["lecciones"]
-        self.assertEqual((lec[0]["t"], lec[0]["p"]), ("Hola Dart", ["uno", "dos"]))
-        # Borrar el curso entero
-        self.assertEqual(self.post(self.yo, f"/api/admin/cursos/{cid}", None, "delete").get_json()["borrado"], True)
-        self.assertIsNone(Course.query.filter_by(slug="dart").first())
-
-    def test_aprende_reemplazar_y_ocultar_original(self):
-        db.session.add(Course(slug="python", nombre="Python", tipo="lenguaje", sigla="PY", color="#60a5fa", descripcion="", orden=1, activo=True))
-        db.session.commit()
-        self.post(self.yo, "/api/admin/aprende/python", {"reemplaza": "Qué es Python", "t": "Qué es Python (nuevo)", "x": "Otra explicación"})
-        self.post(self.yo, "/api/admin/aprende/python", {"reemplaza": "Variables", "oculta": True})
-        lec = self.get(self.ana, "/api/aprende/python/").get_json()["lecciones"]
-        self.assertEqual({(x["reemplaza"], x["oculta"]) for x in lec}, {("Qué es Python", False), ("Variables", True)})
-
-
-class CursosFabricaTest(Base):
-    catalogo = True
-
-    def test_retos_del_panel_y_editados_sobreviven_a_sync_retos(self):
-        from models import Challenge, Level, RetoAdmin, Section, Stage
-        from retos import sincronizar_catalogo
-        py = Course.query.filter_by(slug="python").one()
-        nivel = Level.query.join(Section).join(Stage).filter(Stage.curso_id == py.id, Level.tipo == "leccion").first()
-        arbol = self.get(self.yo, f"/api/admin/cursos/{py.id}/arbol").get_json()
-        self.assertFalse(arbol["editable"])
-        self.assertEqual(self.post(self.yo, f"/api/admin/cursos/{py.id}/etapas", {"titulo": "x"}).status_code, 403)
-        original = sorted(nivel.retos, key=lambda r: r.orden)[0]
-        self.post(self.yo, f"/api/admin/retos/{original.id}", {"tipo": "completar", "enunciado": "Editado", "respuesta": "print", "explicacion": "x"}, "patch")
-        segundo = sorted(nivel.retos, key=lambda r: r.orden)[1]
-        self.assertTrue(self.post(self.yo, f"/api/admin/retos/{segundo.id}", None, "delete").get_json()["oculto"])
-        nuevo = self.post(self.yo, f"/api/admin/niveles/{nivel.id}/retos", {"tipo": "completar", "enunciado": "Mío", "respuesta": "x", "explicacion": "y"}).get_json()["id"]
-        self.assertGreaterEqual(db.session.get(Challenge, nuevo).orden, 500)
-        sincronizar_catalogo(db.session)   # lo que corre `flask sync-retos`
-        db.session.expire_all()
-        self.assertEqual(db.session.get(Challenge, original.id).enunciado, "Editado")
-        self.assertIsNotNone(db.session.get(Challenge, nuevo))
-        self.assertTrue(db.session.get(RetoAdmin, segundo.id).oculto)
-        # El estudiante no ve el oculto y sí ve el nuevo
-        from servicios.retos import level_challenges
-        ids = {c.id for c in level_challenges(db.session.get(Level, nivel.id))}
-        self.assertIn(nuevo, ids)
-        self.assertNotIn(segundo.id, ids)
-        # seed-retos sigue viendo el catálogo completo (no cuenta lo del panel)
-        from retos import poblar_catalogo
-        self.assertFalse(poblar_catalogo(db.session))
-        # Editar el nombre de un curso de fábrica se respeta en la sincronización
-        self.post(self.yo, f"/api/admin/cursos/{py.id}", {"descripcion": "Mi descripción"}, "patch")
-        sincronizar_catalogo(db.session)
-        self.assertEqual(db.session.get(Course, py.id).descripcion, "Mi descripción")
+class ContenidoCerradoTest(Base):
+    def test_el_panel_ya_no_crea_ni_ve_retos(self):
+        for metodo, ruta in (("get", "/api/admin/cursos"), ("post", "/api/admin/cursos"), ("get", "/api/admin/niveles/1/retos"),
+                             ("post", "/api/admin/niveles/1/retos"), ("patch", "/api/admin/retos/1"), ("get", "/api/admin/aprende/python")):
+            r = self.post(self.yo, ruta, {}, metodo) if metodo != "get" else self.yo.get(ruta)
+            self.assertEqual(r.status_code, 404, ruta)
 
 
 if __name__ == "__main__":

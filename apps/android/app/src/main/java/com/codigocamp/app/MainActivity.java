@@ -12,6 +12,8 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -93,6 +95,8 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);              // window.open (inicio de sesión con GitHub) → ventana dentro de la app
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setTextZoom(100);                             // el tamaño de letra del sistema no desarma el diseño
+        // Sin internet: lo que el teléfono ya tenga guardado (además del modo «Todo sin conexión» de Premium)
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(s.getUserAgentString() + " CodigoCampApp/2.0");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
@@ -105,6 +109,25 @@ public class MainActivity extends Activity {
         if (estado != null) web.restoreState(estado);
         else web.loadUrl(urlInicial(getIntent()));
     }
+
+    /** ¿Hay internet ahora? */
+    @SuppressWarnings("deprecation")
+    boolean hayRed() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo n = cm != null ? cm.getActiveNetworkInfo() : null;
+            return n != null && n.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+    }
+
 
     private String urlInicial(Intent intent) {
         String entrar = urlDeEntrada(intent);
@@ -143,6 +166,19 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- puente con la página ----
     /** Métodos que la página de CódigoCamp puede llamar: window.CodigoCampApp.xxx(...) */
+    private VozNativa voz;
+
+    @Override
+    protected void onDestroy() {
+        if (voz != null) voz.destruir();
+        super.onDestroy();
+    }
+
+    VozNativa voz() {
+        if (voz == null) voz = new VozNativa(this, web);
+        return voz;
+    }
+
     final class Puente {
         /** La página (con sesión iniciada) entrega el token de SU sesión: el widget queda conectado a la app. */
         @JavascriptInterface
@@ -162,6 +198,25 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() { return BuildConfig.VERSION_NAME; }
+
+        // Voz para la videollamada de entrevista con Codi (ver VozNativa)
+        @JavascriptInterface
+        public boolean tieneVoz() { return true; }
+
+        @JavascriptInterface
+        public void hablar(String texto) { voz().hablar(texto == null ? "" : texto); }
+
+        @JavascriptInterface
+        public void callar() { voz().callar(); }
+
+        @JavascriptInterface
+        public boolean puedeEscuchar() { return voz().puedeEscuchar(); }
+
+        @JavascriptInterface
+        public void escuchar() { voz().escuchar(); }
+
+        @JavascriptInterface
+        public void pararEscucha() { voz().pararEscucha(); }
 
         /** Pide permiso para leer los contactos (solo la primera vez) y se los entrega a la página con window.ccContactosApp(json). */
         @JavascriptInterface
@@ -273,6 +328,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int codigo, String[] permisos, int[] resultados) {
         super.onRequestPermissionsResult(codigo, permisos, resultados);
+        if (codigo == VozNativa.PEDIR_MICROFONO) {
+            voz().permiso(resultados.length > 0 && resultados[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (codigo == PEDIR_CONTACTOS) {
             if (resultados.length > 0 && resultados[0] == PackageManager.PERMISSION_GRANTED) leerContactos();
             else enviarContactos("{\"error\":\"permiso\"}");
@@ -400,9 +459,11 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView vista, WebResourceRequest pedido, WebResourceError error) {
             if (!pedido.isForMainFrame()) return;
+            String extra = hayRed() ? "Revisa que el servidor esté encendido y vuelve a intentarlo."
+                    : "No tienes internet. CódigoCamp necesita conexión: revisa tu wifi o tus datos y vuelve a intentarlo.";
             String html = "<!DOCTYPE html><html lang=es><meta name=viewport content='width=device-width,initial-scale=1'>"
                     + "<body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1020;color:#e5eaff;font:16px system-ui;text-align:center;padding:24px'>"
-                    + "<div><div style='font-size:48px'>📡</div><h2>Sin conexión con CódigoCamp</h2><p style='opacity:.75'>Revisa tu internet (o que el servidor esté encendido) y vuelve a intentarlo.</p>"
+                    + "<div><div style='font-size:48px'>📡</div><h2>Sin conexión con CódigoCamp</h2><p style='opacity:.75'>" + extra + "</p>"
                     + "<button onclick=\"location.href='" + base + "/pages/inicio.html?app=1'\" style='margin-top:12px;padding:12px 22px;border:0;border-radius:10px;background:#caff4e;font-weight:800;font-size:16px'>Reintentar</button></div></body></html>";
             vista.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
         }

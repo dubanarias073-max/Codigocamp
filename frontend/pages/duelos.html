@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <script src="/js/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Duelos y retos · CódigoCamp</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b1a">
+  <script src="/js/carga.js"></script>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/social.css">
+  <link rel="stylesheet" href="/css/tema.css">
+</head>
+<body class="cargando">
+  <div class="app">
+    <nav class="lado" id="lado" aria-label="Principal"></nav>
+    <main class="centro" id="contenido">
+      <section class="so-cab"><h1 class="titulo-pag">⚔️ Duelos</h1><p class="sub">Organiza un duelo con uno o varios amigos (hasta 8 personas): todos responden las mismas preguntas. Gana quien acierte más (si empatan, el más rápido). Premios: 🥇 <b>+30 💎</b> · 🥈 +15 💎 · 🥉 +5 💎.</p>
+        <div class="so-stats" id="duStats"></div></section>
+      <form class="so-retar so-organizar" id="formDuelo">
+        <fieldset class="so-amigos"><legend>¿A quiénes retas?</legend><div id="duAmigos"><p class="so-vacio">Cargando amigos…</p></div></fieldset>
+        <label>Curso<select name="curso" id="duCurso"><option value="">Tu curso actual</option></select></label>
+        <label>Dificultad<select name="dificultad" id="duDificultad"><option value="facil">🟢 Fácil</option><option value="media">🟡 Media</option><option value="dificil">🔴 Difícil</option><option value="progresiva">📈 De fácil a difícil</option></select></label>
+        <label>Preguntas<select name="preguntas"><option value="5">5</option><option value="7">7</option><option value="10">10</option></select></label>
+        <button class="bj" type="submit">⚔️ Organizar duelo</button></form>
+      <section class="so-lista" id="duLista" aria-live="polite"><p class="so-vacio">Cargando…</p></section>
+      <section class="so-cab" id="retos"><h2>🤝 Retos entre amigos</h2><p class="sub">Una meta para los dos antes de una fecha. Quien la cumpla gana <b>+50 💎</b>.</p></section>
+      <form class="so-retar" id="formReto"><select name="amigo_id" id="reAmigo" required aria-label="Amigo"><option value="">Elige a un amigo…</option></select>
+        <select name="tipo" id="reTipo" aria-label="Tipo de reto"><option value="xp">Ganar XP</option><option value="niveles">Completar niveles</option><option value="dias">Practicar días</option></select>
+        <input type="number" name="meta" id="reMeta" min="1" value="300" aria-label="Meta"><select name="dias" aria-label="Plazo"><option value="3">en 3 días</option><option value="7" selected>en 7 días</option><option value="14">en 14 días</option></select>
+        <button class="bj" type="submit">🤝 Proponer</button></form>
+      <section class="so-lista" id="reLista"></section>
+      <div class="so-juego" id="juego" hidden></div>
+    </main>
+    <aside class="der" id="der" aria-label="Tus estadísticas"></aside>
+  </div>
+  <nav class="inf" id="inf" aria-label="Principal"></nav>
+  <script type="module" src="/js/duelos.js"></script>
+  <script type="module" src="/js/pwa.js"></script>
+</body>
+</html>

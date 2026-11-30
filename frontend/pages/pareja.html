@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <script src="/js/i18n.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Programar en pareja · CódigoCamp</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b1a">
+  <script src="/js/carga.js"></script>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/pareja.css">
+  <link rel="stylesheet" href="/css/tema.css">
+</head>
+<body class="cargando">
+  <div class="app ancho compacta">
+    <nav class="lado" id="lado" aria-label="Principal"></nav>
+    <main class="centro" id="contenido">
+      <section class="pa" id="pareja" aria-live="polite">
+        <header class="pa-cab"><div><h1 id="paTitulo">👥 Programar en pareja</h1><div class="pa-personas" id="paPersonas"></div></div>
+          <div class="pa-acciones"><button type="button" class="bj sec" id="paInvitar">🔗 Invitar</button><button type="button" class="bj" id="paGuardar">💾 Guardar en mi Trabajo</button><button type="button" class="bj sec" id="paSalir">Salir</button></div></header>
+        <div class="pa-cuerpo">
+          <aside class="pa-archivos"><div class="pa-arch-cab"><b>Archivos</b><button type="button" id="paNuevo" title="Nuevo archivo" aria-label="Nuevo archivo">＋</button></div><ul id="paLista"></ul></aside>
+          <div class="pa-editor"><div class="pa-ed-cab"><b id="paRuta">…</b><button type="button" class="bj" id="paEjecutar">▶ Ejecutar</button></div><div class="pa-monaco" id="paMonaco"><p class="pa-carga">Conectando a la sala…</p></div></div>
+          <aside class="pa-lado"><div class="pa-salida"><div class="pa-lado-cab"><b>Salida</b></div><pre id="paSalida">Aquí aparece lo que imprime tu programa.</pre><iframe id="paVista" title="Vista previa" sandbox="allow-scripts allow-modals" hidden></iframe></div>
+            <div class="pa-chat"><div class="pa-lado-cab"><b>💬 Chat</b></div><ol id="paChat"></ol><form id="paChatForm"><input name="m" maxlength="1000" placeholder="Escribe un mensaje…" autocomplete="off"><button class="bj" type="submit">Enviar</button></form></div></aside>
+        </div>
+      </section>
+    </main>
+    <aside class="der" id="der" aria-label="Tus estadísticas"></aside>
+  </div>
+  <nav class="inf" id="inf" aria-label="Principal"></nav>
+  <script type="module" src="/js/pareja.js"></script>
+  <script type="module" src="/js/pwa.js"></script>
+</body>
+</html>

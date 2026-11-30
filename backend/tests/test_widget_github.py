@@ -74,6 +74,16 @@ class WidgetTest(Base):
         self.assertEqual(r.status_code, 200)
         self.assertIn("semana_texto", r.get_json())
 
+    def test_widget_android_ultimos_dias_y_otra_pregunta(self):
+        d = self.c.get("/api/widget/").get_json()
+        self.assertEqual(len(d["ultimos"]), 7)
+        self.assertTrue(d["ultimos"][-1]["hoy"], "el último día es hoy (como Duolingo)")
+        self.assertIn(d["ultimos"][-1]["estado"], ("hecho", "hoy"))
+        self.assertTrue(all(x["letra"] in ("L", "M", "Mi", "J", "V", "S", "D") for x in d["ultimos"]))
+        self.assertIn("url_codi", d)
+        self.assertEqual(self.c.get("/api/widget/?otra=3").status_code, 200)
+        self.assertEqual(self.c.get("/api/widget/?otra=abc").status_code, 200, "un valor raro no rompe nada")
+
     def test_la_sesion_dura_hasta_cerrarla(self):
         self.assertGreaterEqual(self.app.config["REMEMBER_COOKIE_DURATION"].days, 365)
         self.assertTrue(self.app.config["REMEMBER_COOKIE_REFRESH_EACH_REQUEST"])

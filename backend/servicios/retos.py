@@ -66,14 +66,22 @@ def level_challenges(level):
     """Lección: sus 10 preguntas. Práctica: 10 al azar de lo visto en la etapa hasta esa sección.
     Trofeo (examen): 10 al azar de todas las lecciones de la etapa."""
     from models import RetoAdmin
-    ocultos = {r.reto_id for r in RetoAdmin.query.filter_by(oculto=True).all()}   # retos que el administrador quitó
+    from retos import ORDEN, ORDEN_ADMIN
+    del_codigo = level.seccion.etapa.course.slug in ORDEN
+    if del_codigo:
+        # Los cursos del código mandan sus retos (revisados por lenguaje): no se mezclan retos ni ocultos del panel
+        ocultos = set()
+        valido = lambda r: r.orden < ORDEN_ADMIN
+    else:
+        ocultos = {r.reto_id for r in RetoAdmin.query.filter_by(oculto=True).all()}
+        valido = lambda r: True
     if level.tipo == "leccion":
-        return [r for r in level.retos if r.id not in ocultos]
+        return [r for r in level.retos if r.id not in ocultos and valido(r)]
     query = Challenge.query.join(Level).join(Section).filter(
         Section.etapa_id == level.seccion.etapa_id, Level.tipo == "leccion")
     if level.tipo == "practica":
         query = query.filter(Section.orden <= level.seccion.orden)
-    pool = [r for r in query.all() if r.id not in ocultos]
+    pool = [r for r in query.all() if r.id not in ocultos and valido(r)]
     return random.sample(pool, min(REPASO_PREGUNTAS, len(pool)))
 
 
@@ -116,3 +124,45 @@ def estados_niveles(user, course):
 def allowed_level(user, level):
     course = level.seccion.etapa.course
     return estados_niveles(user, course).get(level.id) in ("hecho", "actual", "pendiente")
+
+
+def evaluar_respuesta(challenge, data):
+    """¿La respuesta es correcta? Devuelve (correcta, respuesta que se muestra). La usan los retos, el repaso y los duelos."""
+    from utilidades import normalize, parse_integer
+    extra = challenge.datos or {}
+    if challenge.tipo == "opcion":
+        correct, answer = str(data.get("respuesta", "")) == challenge.respuesta, challenge.respuesta
+    elif challenge.tipo == "completar":
+        accepted = challenge.respuesta.split("|")
+        correct = normalize(data.get("respuesta", "")) in {normalize(item) for item in accepted}
+        answer = accepted[0]
+    elif challenge.tipo == "error":
+        correct = str(data.get("respuesta", "")).strip() == challenge.respuesta.strip()
+        answer = f"la línea {challenge.respuesta}"
+    elif challenge.tipo == "ordenar":
+        pieces = extra.get("piezas", [])
+        given = data.get("respuesta")
+        correct = isinstance(given, list) and [str(item) for item in given] == pieces
+        answer = "  →  ".join(pieces)
+    elif challenge.tipo == "parejas":
+        from servicios.retos import id_pareja, tolerancia_parejas
+        pares = extra.get("pares", [])
+        dada = data.get("respuesta") if isinstance(data.get("respuesta"), dict) else {}
+        unidas = dada.get("pares") if isinstance(dada.get("pares"), list) else []
+        fallos = max(0, min(parse_integer(dada.get("fallos"), 99), 99))
+        bien = {(i, id_pareja(challenge.id, i)) for i in range(len(pares))}
+        try:
+            puestas = {(int(p[0]), str(p[1])) for p in unidas if isinstance(p, list) and len(p) == 2}
+        except (TypeError, ValueError):
+            puestas = set()
+        correct = puestas == bien and fallos <= tolerancia_parejas(len(pares))
+        answer = "; ".join(f"{a} → {b}" for a, b in pares)
+    elif challenge.tipo == "armar":
+        sol = [str(x) for x in extra.get("solucion", [])]
+        given = data.get("respuesta")
+        junto = lambda fichas: "".join("".join(str(x).split()) for x in fichas)
+        correct = isinstance(given, list) and len(given) <= 40 and junto(given) == junto(sol)
+        answer = " ".join(sol)
+    else:
+        correct, answer = bool(data.get("correcto")), ""
+    return correct, answer

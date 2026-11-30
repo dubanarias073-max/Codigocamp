@@ -81,7 +81,8 @@ class ArchivosAPITest(unittest.TestCase):
             self.assertEqual(r.status_code, 422, nombre)
             self.assertIn("🛡️", r.get_json()["error"])
         self.assertEqual(WorkspaceFile.query.count(), 0)
-        self.assertEqual([p for p in Path(self.dir).rglob("*") if p.is_file()], [])
+        # Nada queda entre los archivos de la persona: solo en la cuarentena (sin acceso; el admin decide en 24 h)
+        self.assertEqual([p for p in Path(self.dir).rglob("*") if p.is_file() and "_cuarentena" not in p.parts], [])
 
     def test_rango_para_videos_y_descarga_forzada(self):
         huella = self._subir(MP4, "v.mp4").get_json()["hash"]

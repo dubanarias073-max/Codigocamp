@@ -10,9 +10,9 @@ import { modulosDePagina, proxyDeVite, usaModulos } from "/js/trabajo/modulos.js
 import { resolverDestino, urlDeArchivo } from "/js/trabajo/virtual.js";
 
 const $ = (id) => document.getElementById(id);
-const partes = location.pathname.split("/");          // ["", "live", clave, ...ruta]
+const partes = location.pathname.split("/");          // ["", "live", clave, ...ruta]  (o ["", "c", id, ...] en la Comunidad)
 const clave = partes[2];
-const BASE = `/live/${clave}`;
+const BASE = `/${partes[1] === "c" ? "c" : "live"}/${clave}`;
 let marco = $("ccVista");
 const estado = $("ccEstado");
 const CLAVE_ALMACEN = `cc-live-${clave}`;

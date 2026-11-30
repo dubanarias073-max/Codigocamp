@@ -140,14 +140,51 @@ def limpiar_huerfanas(usuario_id, archivos, git):
     return len(borrar)
 
 
+_EXTRA_CACHE = {}
+
+
+def _uso_extra(usuario_id):
+    """Proyecto de Trabajo (proyecto.json) + historial de versiones: también cuentan en el espacio («de todo»)."""
+    import time as _t
+    hit = _EXTRA_CACHE.get(usuario_id)
+    if hit and _t.time() - hit[0] < 60:
+        return hit[1]
+    base = _almacen() / str(int(usuario_id))
+    total = 0
+    try:
+        p = base / "proyecto.json"
+        total += p.stat().st_size if p.exists() else 0
+        v = base / "_versiones"
+        if v.is_dir():
+            total += sum(f.stat().st_size for f in v.iterdir() if f.is_file())
+    except OSError:
+        pass
+    _EXTRA_CACHE[usuario_id] = (_t.time(), total)
+    return total
+
+
+def olvidar_uso(usuario_id):
+    _EXTRA_CACHE.pop(usuario_id, None)
+
+
 def _uso(usuario_id):
+    """Todo lo que ocupa la cuenta: archivos binarios + proyecto + historial de versiones."""
     return int(db.session.query(func.coalesce(func.sum(WorkspaceFile.tamano), 0)).filter(
-        WorkspaceFile.usuario_id == usuario_id).scalar() or 0)
+        WorkspaceFile.usuario_id == usuario_id).scalar() or 0) + _uso_extra(usuario_id)
+
+
+def _cuota(usuario_id=None):
+    """Espacio total de la cuenta: 1 GB gratis, 5 GB con Premium (CUOTA_ARCHIVOS_GB de .env si se puso, como tope del servidor)."""
+    from flask_login import current_user
+    from servicios.premium import cuota
+    uid = usuario_id or (current_user.id if current_user.is_authenticated else None)
+    servidor = current_app.config["CUOTA_ARCHIVOS"]
+    return min(cuota(uid), servidor) if uid else servidor
 
 
 def _limites(usuario_id):
     c = current_app.config
-    return {"uso": _uso(usuario_id), "limite": c["CUOTA_ARCHIVOS"], "max_archivo": c["MAX_ARCHIVO"]}
+    return {"uso": _uso(usuario_id), "limite": _cuota(usuario_id), "max_archivo": c["MAX_ARCHIVO"]}
 
 
 def _gb(n):
@@ -155,14 +192,28 @@ def _gb(n):
 
 
 def _sin_espacio(uso, extra):
-    libre = max(0, current_app.config["CUOTA_ARCHIVOS"] - uso)
-    return api_error(
-        f"No queda espacio en tu cuenta para este archivo ({_gb(extra)}): usas {_gb(uso)} de {_gb(current_app.config['CUOTA_ARCHIVOS'])} "
-        f"y quedan {_gb(libre)}. Borra archivos que ya no uses; el espacio se libera una hora después de guardar.", 413)
+    return api_error(mensaje_sin_espacio(uso, extra), 413)
+
+
+def mensaje_sin_espacio(uso, extra, usuario_id=None):
+    from flask_login import current_user
+    from servicios.premium import activo, es_premium, pagado
+    uid = usuario_id or current_user.id
+    cuota = _cuota(uid)
+    texto = f"No queda espacio ({_gb(extra)} más): usas {_gb(uso)} de {_gb(cuota)}. "
+    perfil = __import__("models").Profile.query.filter_by(usuario_id=uid).first()
+    termino = activo() and not es_premium(uid) and perfil is not None and perfil.premium_hasta is not None and not pagado(perfil)
+    if termino or uso > cuota:
+        texto += (f"Tu Premium terminó y ahora tu espacio es de {_gb(cuota)}. " if termino else "") + \
+            "Tus archivos están a salvo (no se borra nada): puedes abrirlos, descargarlos y borrar. Para guardar cosas nuevas libera espacio" + \
+            (" o renueva Premium 👑." if activo() else ".")
+    else:
+        texto += "Borra archivos que ya no uses (el espacio se libera una hora después de guardar)" + (" o hazte Premium 👑 para tener 5 GB." if activo() and not es_premium(uid) else ".")
+    return texto
 
 
 def _liberar_si_falta(usuario_id, uso, extra):
-    if uso + extra <= current_app.config["CUOTA_ARCHIVOS"]:
+    if uso + extra <= _cuota(usuario_id):
         return uso
     from rutas.trabajo import leer_proyecto
     proyecto = leer_proyecto(UserWorkspace.query.filter_by(usuario_id=usuario_id).first())
@@ -192,7 +243,7 @@ def subir():
     uso = _uso(current_user.id)
     if largo:
         uso = _liberar_si_falta(current_user.id, uso, largo)
-        if uso + largo > current_app.config["CUOTA_ARCHIVOS"]:
+        if uso + largo > _cuota():
             return _sin_espacio(uso, largo)
     carpeta = _almacen() / str(int(current_user.id))
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -228,17 +279,28 @@ def subir():
 
     # Antivirus: programas ejecutables, virus conocidos, macros, bombas zip… se borran al instante (servicios/antivirus.py)
     from servicios.antivirus import revisar_archivo_completo
-    try:
-        hallazgo = revisar_archivo_completo(str(temporal), request.args.get("nombre", "")[:200])
-    except OSError:
-        hallazgo = None
+    from servicios import cuarentena
+    nombre_subida = request.args.get("nombre", "")[:200]
+    hallazgo = None
+    if not cuarentena.permitido(current_user.id, huella.hexdigest()):   # el admin ya lo revisó y lo dejó pasar
+        try:
+            hallazgo = revisar_archivo_completo(str(temporal), nombre_subida)
+        except OSError:
+            hallazgo = None
     peligro = hallazgo["motivo"] if hallazgo else None
     if peligro:
-        temporal.unlink(missing_ok=True)
+        # No se borra: queda en cuarentena (sin acceso) hasta que el administrador lo revise.
+        try:
+            token = cuarentena.guardar(current_user.id, ruta_origen=temporal, nombre=nombre_subida or "archivo", origen="subida",
+                                       tipo=tipo_de(cabeza, nombre_subida))
+        except OSError:
+            temporal.unlink(missing_ok=True)
+            token = None
         from servicios.moderacion import registrar
-        registrar(current_user, "archivo", peligro, evidencia=hallazgo["evidencia"], origen=_origen_subida(),
-                  gravedad=hallazgo["gravedad"], explicacion=hallazgo["explicacion"])
-        return api_error(f"🛡️ Bloqueamos este archivo: {peligro}. CódigoCamp no guarda archivos que puedan dañar tu equipo o el de otros.", 422)
+        inc = registrar(current_user, "archivo", peligro, evidencia=hallazgo["evidencia"], origen=_origen_subida(),
+                        gravedad=hallazgo["gravedad"], explicacion=hallazgo["explicacion"], cuarentena=token, archivo_nombre=nombre_subida)
+        return jsonify(error=f"🛡️ Bloqueamos este archivo: {peligro}. Quedó en cuarentena: si crees que es un error, escríbele al "
+                             "administrador y él puede devolvértelo.", incidente=inc.id if inc is not None else None), 422
 
     hexa = huella.hexdigest()
     tipo = tipo_de(cabeza, request.args.get("nombre", "")[:200])
@@ -254,7 +316,7 @@ def subir():
         tipo = existente.tipo
     else:
         uso = _liberar_si_falta(current_user.id, _uso(current_user.id), total)
-        if uso + total > current_app.config["CUOTA_ARCHIVOS"]:
+        if uso + total > _cuota():
             temporal.unlink(missing_ok=True)
             return _sin_espacio(uso, total)
         final.parent.mkdir(parents=True, exist_ok=True)

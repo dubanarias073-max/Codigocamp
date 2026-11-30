@@ -85,13 +85,25 @@ def q_situacion_completar(c):
     return C(c["sit"], c["t"], explicacion=f"En esa situación encaja «{c['t']}»: {c['u']}.")
 
 
-_FRASES_CIERTA = ("¿Cuál de estas ideas es cierta sobre «{t}»?", "Elige la afirmación correcta sobre «{t}»:", "¿Qué afirmación sobre «{t}» es verdadera?")
+# Las opciones falsas son frases CIERTAS de otros temas: por eso se pregunta de qué tema habla la frase, no si es
+# verdadera (antes «¿Qué afirmación es verdadera?» tenía varias respuestas correctas).
+_FRASES_CIERTA = ("¿Cuál de estas frases habla de «{t}»?", "Elige la frase que corresponde a «{t}»:", "¿Qué frase explica «{t}»?")
 
 
 def q_cierta(c, vs, n=1):
-    """Una idea cierta de c (k[n]) frente a ideas de otros conceptos."""
-    return O(_FRASES_CIERTA[n].format(t=c["t"]), c["k"][n], *[v["k"][(n + 1) % 3] for v in vs],
-             explicacion=f"{_nombre(c['t'])}: {c['d'].rstrip('.')}. Las otras frases son de otros temas.")
+    """Una idea de c (k[n]) frente a ideas de otros conceptos que NO mencionan c (si no, también encajarían)."""
+    propias = {_raiz(w) for w in _palabras(_nombre(c["t"])) if len(w) >= 4}
+    falsas = []
+    for v in vs:
+        for m in ((n + 1) % 3, (n + 2) % 3, n):
+            frase = v["k"][m]
+            if not ({_raiz(w) for w in _palabras(frase)} & propias) and _clave(frase) != _clave(c["k"][n]):
+                falsas.append(frase)
+                break
+    if len(falsas) < len(vs):    # sin alternativas limpias: las de siempre
+        falsas = [v["k"][(n + 1) % 3] for v in vs]
+    return O(_FRASES_CIERTA[n].format(t=c["t"]), c["k"][n], *falsas,
+             explicacion=f"{_nombre(c['t'])}: {c['d'].rstrip('.')}. Las otras frases hablan de otros temas.")
 
 
 def q_situacion(c, vs):
@@ -100,7 +112,7 @@ def q_situacion(c, vs):
 
 
 def q_falsa(c, vs):
-    return O(f"¿Cuál de estas frases NO es cierta sobre «{c['t']}»?", vs[0]["k"][0], *c["k"],
+    return O(f"¿Cuál de estas frases NO habla de «{c['t']}»?", vs[0]["k"][0], *c["k"],
              explicacion=f"Esa afirmación describe «{vs[0]['t']}», no «{c['t']}».")
 
 

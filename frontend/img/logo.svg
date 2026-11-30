@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="fondo" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#10313a"/>
+      <stop offset="0.55" stop-color="#0a1c24"/>
+      <stop offset="1" stop-color="#050d12"/>
+    </radialGradient>
+    <linearGradient id="cian" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7df9ff"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="verde" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a3ff7a"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <filter id="neon" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b1"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b2"/>
+      <feMerge><feMergeNode in="b1"/><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="punto" x="-200%" y="-200%" width="500%" height="500%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect id="caja" width="512" height="512" rx="112" fill="url(#fondo)"/>
+  <g id="logo" transform="translate(256 262) scale(1) translate(-256 -262)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Llaves { } -->
+    <g filter="url(#neon)" stroke="url(#cian)" stroke-width="13">
+      <path d="M176 92c-26 0-34 10-34 34v42c0 18-8 28-26 30 18 2 26 12 26 30v42c0 24 8 34 34 34"/>
+      <path d="M336 92c26 0 34 10 34 34v42c0 18 8 28 26 30-18 2-26 12-26 30v42c0 24-8 34-34 34"/>
+    </g>
+    <!-- </> -->
+    <g filter="url(#neon)" stroke="#67e8f9" stroke-width="10">
+      <path d="M222 108l-26 20 26 20"/>
+      <path d="M266 100l-20 56"/>
+      <path d="M290 108l26 20-26 20"/>
+    </g>
+    <!-- Plataforma (servidor) -->
+    <g filter="url(#neon)" stroke-width="7">
+      <path d="M256 286l120 48-120 48-120-48z" stroke="url(#cian)"/>
+      <path d="M136 334v54l120 48 120-48v-54" stroke="url(#cian)"/>
+      <path d="M256 382v54" stroke="url(#cian)"/>
+      <path d="M150 352l106 42 106-42M150 368l106 42 106-42M150 384l106 42 106-42" stroke="url(#verde)" stroke-width="6"/>
+    </g>
+    <!-- Base de datos -->
+    <g filter="url(#neon)" stroke-width="8">
+      <path d="M200 196v108c0 13 25 24 56 24s56-11 56-24V196" stroke="url(#verde)" fill="#0b2420"/>
+      <ellipse cx="256" cy="196" rx="56" ry="22" stroke="url(#verde)" fill="#0d2b26"/>
+      <path d="M200 232c0 13 25 24 56 24s56-11 56-24M200 268c0 13 25 24 56 24s56-11 56-24" stroke="#5eead4" stroke-width="7"/>
+    </g>
+    <!-- Puntos de luz -->
+    <g filter="url(#punto)" fill="#d9ffe9">
+      <circle cx="136" cy="334" r="7"/><circle cx="376" cy="334" r="7"/><circle cx="256" cy="382" r="7"/>
+      <circle cx="256" cy="436" r="7"/><circle cx="136" cy="388" r="6"/><circle cx="376" cy="388" r="6"/>
+    </g>
+  </g>
+</svg>

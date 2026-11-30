@@ -194,8 +194,8 @@ def entrar_desde_app():
         return redirect("/pages/login.html?error=google_inactive")
     _entrar(user, "Google")
     _avisar_inicio(user, "Google", fila.nuevo)
-    destino = "/pages/inicio.html" if user.profile and user.profile.onboarding_completo else "/pages/onboarding.html"
-    return redirect(destino + "?app=1")
+    destino = _destino(user)        # el administrador también elige aquí: panel o su cuenta (antes la app lo saltaba)
+    return redirect(destino + ("&" if "?" in destino else "?") + "app=1")
 
 
 @bp.post("/api/auth/app/esperar")

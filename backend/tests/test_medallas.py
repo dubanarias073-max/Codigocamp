@@ -30,7 +30,7 @@ class MedallasTest(unittest.TestCase):
         metas = {e["medida"]: e["meta"] for e in POOL}
         for i in range(1, 21):
             db.session.add(DailyActivity(usuario_id=self.u.id, fecha=dia.replace(day=i), xp=metas["xp"], niveles=metas["niveles"], perfectos=metas["perfectos"],
-                                         lecciones=metas["lecciones"], mensajes=metas["mensajes"], ia=metas["ia"], ejecuciones=metas["ejecuciones"]))
+                                         lecciones=metas["lecciones"], mensajes=metas.get("mensajes", 0), ia=metas["ia"], ejecuciones=metas["ejecuciones"]))
         db.session.commit()
         e = estado_del_mes(self.u.id, dia)
         self.assertTrue(e["antes_de_inicio"])
@@ -55,7 +55,7 @@ class MedallasTest(unittest.TestCase):
         metas = {e["medida"]: e["meta"] for e in POOL}
         for i in range(1, 21):   # 20 días de práctica con todo
             db.session.add(DailyActivity(usuario_id=self.u.id, fecha=dia.replace(day=i), xp=metas["xp"], niveles=metas["niveles"], perfectos=metas["perfectos"],
-                                         lecciones=metas["lecciones"], mensajes=metas["mensajes"], ia=metas["ia"], ejecuciones=metas["ejecuciones"]))
+                                         lecciones=metas["lecciones"], mensajes=metas.get("mensajes", 0), ia=metas["ia"], ejecuciones=metas["ejecuciones"]))
         for i in range(1, 51):   # 50 encargos en el mes: llena la barra (y sus cofres) y la experiencia del desafío
             db.session.add(DailyChallenge(usuario_id=self.u.id, clave=f"x{i}", fecha=dia.replace(day=(i % 28) + 1)))
         db.session.commit()
