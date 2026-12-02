@@ -96,9 +96,9 @@ def _ya(usuario_id, tipo, hoy):
 
 
 def revisar(app, ahora_fn=None):
-    """Una pasada: decide a quién avisar ahora. Devuelve [(usuario_id, tipo)] de lo enviado."""
-    from models import LigaMiembro, Profile, SuscripcionPush, db
-    from servicios.enganche import lunes, pendientes_repaso
+    """Una pasada: decide a quién avisar ahora (servicios/notificaciones.py). Devuelve [(usuario_id, tipo)] de lo enviado."""
+    from models import Profile, SuscripcionPush, db
+    from servicios.notificaciones import pendientes
     from servicios.zona import ahora_de
     enviados = []
     ids = [u for (u,) in db.session.query(SuscripcionPush.usuario_id).distinct().all()]
@@ -107,30 +107,11 @@ def revisar(app, ahora_fn=None):
         if not p:
             continue
         ahora = (ahora_fn or ahora_de)(p)
-        hoy, h = ahora.date(), ahora.hour
-        if h < 8 or h >= 22:              # nunca de noche
-            continue
-        habitual = p.hora_habitual if p.hora_habitual is not None else 19
-        hora_aviso = min(21, max(habitual, 9))   # a su hora de siempre (y si ya pasó sin practicar, a más tardar a las 21)
-        practico = p.ultima_actividad == hoy
-        if not practico and p.racha_actual > 0 and h >= hora_aviso and not _ya(uid, "racha", hoy):
-            n = p.racha_actual
-            if enviar(app, uid, f"🔥 ¡Tu racha de {n} día{'s' if n != 1 else ''} está en peligro!", "Una lección rápida y la salvas. Codi te espera 💙",
-                      "/pages/inicio.html", "racha"):
-                enviados.append((uid, "racha"))
-            continue
-        if not practico and p.racha_actual == 0 and h >= hora_aviso:
-            pend = pendientes_repaso(uid, hoy)
-            if pend >= 3 and not _ya(uid, "repaso", hoy):
-                if enviar(app, uid, "🧠 Hora de repasar", f"Tienes {pend} preguntas que fallaste esperando. ¡Que no se te olviden!", "/pages/reto.html?repaso=1", "repaso"):
-                    enviados.append((uid, "repaso"))
-                continue
-        if hoy.weekday() == 6 and 17 <= h < 21:
-            yo = LigaMiembro.query.filter_by(usuario_id=uid, semana=lunes(hoy)).first()
-            if yo and not _ya(uid, "liga", hoy):
-                puesto = LigaMiembro.query.filter(LigaMiembro.semana == yo.semana, LigaMiembro.grupo == yo.grupo, LigaMiembro.xp > yo.xp).count() + 1
-                if enviar(app, uid, "🏆 La liga termina hoy", f"Vas #{puesto} con {yo.xp} XP. ¡Unas lecciones más y subes!", "/pages/liga.html", "liga"):
-                    enviados.append((uid, "liga"))
+        avisos = pendientes(p, ahora, canal="push")
+        db.session.commit()
+        for x in avisos:
+            if enviar(app, uid, x["titulo"], x["cuerpo"], x["url"], x["tipo"]):
+                enviados.append((uid, x["tipo"]))
     return enviados
 
 
@@ -155,6 +136,12 @@ def avisar_premium(app, ahora=None):
         else:
             tipo, titulo = "premium-fin", "👑 Tu Premium terminó"
             cuerpo = "No se borró nada: tus proyectos, diamantes y equipos siguen ahí. Vuelven los límites gratis (1 GB, Codi 50 cada 5 h). Renuévalo cuando quieras."
+        try:
+            from servicios.notificaciones import ajustes_de
+            if not ajustes_de(p.usuario_id).premium:
+                continue
+        except Exception:  # noqa: BLE001
+            pass
         if _ya(p.usuario_id, tipo, hasta.date()):
             continue
         enviar(app, p.usuario_id, titulo, cuerpo, "/pages/premium.html", tipo)

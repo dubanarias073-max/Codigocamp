@@ -331,10 +331,39 @@ def ver_fondo():
     return jsonify(fondo=leer_fondo(p), puede=P.es_premium(current_user.id))
 
 
+MAX_CUADROS = 300   # un GIF muy largo se recorta (para que no pese ni trabe el celular)
+
+
+def _procesar_fondo(datos):
+    """Imagen → WebP limpio. Fotos: máx. 2560 px, calidad alta. Animadas: máx. 1280 px y todos sus cuadros con su tiempo."""
+    from PIL import Image, ImageOps, ImageSequence
+    Image.MAX_IMAGE_PIXELS = 60_000_000
+    img = Image.open(io.BytesIO(datos))
+    img.verify()
+    img = Image.open(io.BytesIO(datos))
+    salida = io.BytesIO()
+    if getattr(img, "is_animated", False) and getattr(img, "n_frames", 1) > 1:
+        cuadros, tiempos = [], []
+        for k, cuadro in enumerate(ImageSequence.Iterator(img)):
+            if k >= MAX_CUADROS:
+                break
+            c = cuadro.convert("RGBA")
+            c.thumbnail((1280, 1280), Image.LANCZOS)
+            cuadros.append(c)
+            tiempos.append(max(20, int(cuadro.info.get("duration", img.info.get("duration", 80)) or 80)))
+        cuadros[0].save(salida, "WEBP", save_all=True, append_images=cuadros[1:], duration=tiempos, loop=0, quality=86, method=4)
+        return salida
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((2560, 2560), Image.LANCZOS)
+    img.save(salida, "WEBP", quality=92, method=6)
+    return salida
+
+
 @bp.post("/api/premium/fondo")
 @login_required
 def subir_fondo():
-    """Sube tu propia imagen de fondo. Se vuelve a guardar como WebP (sin datos ocultos ni metadatos, máx. 2560 px)."""
+    """Sube tu propia imagen de fondo. Se vuelve a guardar como WebP (sin datos ocultos ni metadatos, máx. 2560 px).
+    Los GIF y WebP animados SIGUEN MOVIÉNDOSE (antes se quedaba solo el primer cuadro)."""
     if not P.es_premium(current_user.id):
         return api_error("Poner tu propio fondo es parte de Premium 👑.", 402)
     if too_many(f"fondo:{current_user.id}", 20, 3600):
@@ -346,18 +375,7 @@ def subir_fondo():
     if len(datos) > MAX_FONDO:
         return api_error("La imagen pesa más de 12 MB.")
     try:
-        from PIL import Image, ImageOps
-        Image.MAX_IMAGE_PIXELS = 60_000_000
-        img = Image.open(io.BytesIO(datos))
-        img.verify()
-        img = Image.open(io.BytesIO(datos))
-        img = ImageOps.exif_transpose(img)
-        if getattr(img, "is_animated", False):
-            img.seek(0)
-        img = img.convert("RGB")
-        img.thumbnail((2560, 2560))
-        salida = io.BytesIO()
-        img.save(salida, "WEBP", quality=84, method=4)
+        salida = _procesar_fondo(datos)
     except Exception:
         return api_error("Ese archivo no es una imagen válida (usa JPG, PNG, WebP o GIF).")
     import secrets
@@ -368,8 +386,8 @@ def subir_fondo():
     for viejo in carpeta.glob("*.webp"):
         if viejo.name != nombre:
             viejo.unlink(missing_ok=True)
-    oscurecer = parse_integer(request.form.get("oscurecer"), 35)
-    _guardar_fondo(p, nombre, max(0, min(80, oscurecer if oscurecer is not None else 35)), True)
+    oscurecer = parse_integer(request.form.get("oscurecer"), 10)
+    _guardar_fondo(p, nombre, max(0, min(80, oscurecer if oscurecer is not None else 10)), True)
     db.session.commit()
     return jsonify(fondo=leer_fondo(p), cosmetico=fondo_para_cosmeticos(current_user.id))
 

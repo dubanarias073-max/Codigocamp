@@ -9,11 +9,11 @@ body{font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:v
 .wg-cab{display:flex;align-items:center;gap:8px}
 .wg-tabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 .wg-tabs::-webkit-scrollbar{display:none}
-.wg-vidas{flex:none;white-space:nowrap}
 @media (max-width:440px){.wg-tabs button span{display:none}.wg-tabs button{padding:3px 8px;font-size:14px}}
 .wg-tabs button{flex:0 1 auto;padding:3px 8px;border:1px solid var(--borde);border-radius:99px;background:none;color:var(--sub);font:600 12px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .wg-tabs button[aria-selected="true"]{color:var(--txt);border-color:var(--verde);background:color-mix(in srgb,var(--verde) 14%,transparent)}
-.wg-vidas{font-weight:700;font-size:12px;white-space:nowrap}
+.wg-vidas{flex:none;display:flex;gap:4px;font-weight:800;font-size:11.5px;white-space:nowrap}
+.wg-vidas span{padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--txt) 8%,transparent);border:1px solid var(--borde)}
 .wg-cuerpo{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:0}
 .wg-grande{display:flex;align-items:center;gap:10px}
 .wg-grande .ic{font-size:clamp(28px,12vmin,48px);line-height:1}
@@ -90,3 +90,41 @@ body{font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:v
 .wg-ops button:disabled{cursor:default}
 .wg-fb{margin:0;font-size:12px;font-weight:700}.wg-fb.ok{color:var(--verde)}.wg-fb.no{color:var(--rojo)}
 @media (max-height:200px){.wg-codi .codi{width:52px}.wg[data-vista="racha"] .wg-semana{display:none}}
+
+
+/* ===== Pulido general ===== */
+.wg-tabs button{transition:background .15s,border-color .15s,color .15s}
+.wg-tabs button:hover{color:var(--txt)}
+.wg-tabs button:focus-visible,.wg-ic:focus-visible,.wg-btn:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+.wg-btn{transition:filter .15s,transform .1s}.wg-btn:hover{filter:brightness(1.08)}.wg-btn:active{transform:translateY(1px)}
+.wg-ic:hover{background:color-mix(in srgb,var(--txt) 8%,transparent)}
+.wg-ic:disabled{opacity:.5;cursor:default}
+.wg-ic:disabled#recargar{animation:wgGira .8s linear infinite}
+@keyframes wgGira{to{transform:rotate(360deg)}}
+.wg-cuerpo>*{animation:wgEntra .22s ease}
+@keyframes wgEntra{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.wg-cuerpo>*,.wg-ic:disabled#recargar{animation:none}}
+
+/* Hoy y medalla: la lista no se monta sobre el enlace; cada fila muestra su avance */
+.wg[data-vista="hoy"] .wg-cuerpo,.wg[data-vista="medalla"] .wg-cuerpo{justify-content:flex-start;overflow:hidden}
+.wg-encargos{flex:1 1 auto;padding-right:2px}
+.wg-encargos li{position:relative;padding:3px 6px;border-radius:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--verde) 13%,transparent) var(--p,0%),transparent var(--p,0%))}
+.wg-encargos li.listo{background:none}
+.wg-mas{flex:none}
+
+/* ===== 🏅 Medalla del mes ===== */
+.wg-med{display:flex;align-items:center;gap:12px;flex:none}
+.wg-med-dib{position:relative;flex:none;display:grid;place-items:center}
+.wg-med-ok{position:absolute;right:-2px;bottom:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--verde);color:#111508;font-weight:900;font-size:13px;box-shadow:0 0 0 2px var(--bg1)}
+.wg-med.ganada .wg-med-dib{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--fuego) 55%,transparent))}
+.wg-med-txt{display:grid;gap:4px;min-width:0;flex:1}
+.wg-med-txt small{color:var(--sub);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.wg-med-txt b{font-size:16px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wg-med-pie{font-size:12px;color:var(--sub);font-weight:600}
+.wg-exps{margin-top:4px}
+
+/* Reto sin curso */
+.wg-vacio{display:grid;justify-items:center;gap:4px;text-align:center;margin:auto}
+.wg-vacio p{margin:0;color:var(--sub);font-size:12.5px;max-width:260px}
+.wg-vacio .codi{width:58px}
+@media (max-height:200px){.wg-med-dib .cc-ins,.wg-med-dib .cc-ins-esp{--t:52px!important}.wg-exps{display:none}}

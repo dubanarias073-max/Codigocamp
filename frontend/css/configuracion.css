@@ -63,3 +63,39 @@
 .idioma-op input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 /* Textos largos (correo, ID) no se salen de la tarjeta */
 #correo, .nota b { overflow-wrap: anywhere; word-break: break-word; }
+
+/* ===== 🔔 Notificaciones (como Duolingo) ===== */
+.nt-disp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 18px;padding:14px 16px;border-radius:16px;border:1.5px solid var(--borde);background:var(--panel2)}
+.nt-disp.ok{border-color:color-mix(in srgb,var(--acc) 45%,var(--borde));background:color-mix(in srgb,var(--acc) 8%,var(--panel2))}
+.nt-disp.no{border-color:color-mix(in srgb,#f59e0b 45%,var(--borde));background:color-mix(in srgb,#f59e0b 8%,var(--panel2))}
+.nt-disp>div{flex:1;min-width:180px;display:grid;gap:2px}
+.nt-disp small{color:var(--sub)}
+.nt-disp-ic{font-size:26px;line-height:1}
+.nt-disp .bj{margin:0}
+.nt-h3{margin:22px 0 8px;font-size:16px}
+.nt-lista{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.nt-op{min-width:0;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--borde);border-radius:14px;background:var(--panel2);cursor:pointer;transition:border-color .15s}
+.nt-op.on{border-color:color-mix(in srgb,var(--acc) 35%,var(--borde))}
+.nt-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:20px;background:color-mix(in srgb,var(--txt) 7%,transparent)}
+.nt-tx{flex:1;min-width:0;display:grid;gap:2px}
+.nt-tx small{color:var(--sub);font-weight:400;line-height:1.4}
+.nt-hora{margin-top:6px;font-size:13px;font-weight:700}
+.nt-hora select{max-width:100%;margin:4px 0 0;display:block;padding:5px 8px;border-radius:9px;border:1px solid var(--borde);background:var(--panel);color:var(--txt);font:inherit}
+.nt-sw{position:relative;flex:none;width:46px;height:26px}
+.nt-sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.nt-sw i{position:absolute;inset:0;border-radius:99px;background:color-mix(in srgb,var(--txt) 22%,transparent);transition:background .15s}
+.nt-sw i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.nt-sw input:checked+i{background:var(--acc)}
+.nt-sw input:checked+i::after{transform:translateX(20px)}
+.nt-sw input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
+.nt-dia{margin:14px 0 4px;padding:14px 16px;border-radius:14px;border:1px dashed var(--borde);font-size:13.5px}
+.nt-dia ol{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+.nt-dia li{display:grid;justify-items:center;gap:2px;padding:8px 6px;border-radius:12px;background:var(--panel2);text-align:center;font-weight:700;font-size:12.5px}
+.nt-dia li span{font-size:20px}
+.nt-dia li small{color:var(--sub);font-weight:600}
+.nt-dia li.fin{opacity:.7}
+@media (prefers-reduced-motion:reduce){.nt-sw i,.nt-sw i::after{transition:none}}
+/* Con las barras laterales abiertas la columna del centro queda angosta aunque la pantalla sea grande:
+   se decide por el ancho REAL de la columna (consulta de contenedor), no por el de la ventana */
+#contenido:has(> .conf){container-type:inline-size}
+@container (max-width:760px){.conf{grid-template-columns:1fr;gap:14px}.conf-nav{position:static;display:flex;overflow-x:auto;gap:6px;padding:6px;scrollbar-width:none}.conf-nav a{flex:0 0 auto;padding:8px 12px}.cn-tx small{display:none}.conf-sec{padding:20px 18px}}

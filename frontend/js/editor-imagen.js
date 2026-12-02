@@ -22,7 +22,7 @@ function csrf() { return decodeURIComponent((document.cookie.match(/csrftoken=([
 
 /** Sube una imagen (File o Blob) al panel. Devuelve su URL (/api/admin-img/…). */
 export async function subirImagen(blob) {
-  if (blob.size > 4 * 1024 * 1024) throw new Error("La imagen pesa más de 4 MB.");
+  if (blob.size > 15 * 1024 * 1024) throw new Error("La imagen pesa más de 15 MB.");
   const r = await fetch("/api/admin/imagen", { method: "POST", body: blob, headers: { "X-CSRFToken": csrf(), "Content-Type": "application/octet-stream" }, credentials: "same-origin" });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "No se pudo subir la imagen.");
@@ -62,6 +62,8 @@ function dibujar(lienzo, img, st, fondo) {
   if (fondo) { ctx.fillStyle = fondo; ctx.fillRect(0, 0, W, H); }
   const margen = st.forma !== "cuadro" && st.contorno ? st.grosor * (W / 256) + 4 : 0;
   if (st.forma !== "cuadro") { camino(ctx, W, H, st, margen); ctx.clip(); }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";   // al achicar fotos grandes no quedan «pixeladas» ni borrosas
   const girada = st.rot % 180 !== 0;
   const sw = girada ? img.height : img.width, sh = girada ? img.width : img.height;
   const esc = Math.max(W / sw, H / sh) * st.zoom;
@@ -177,9 +179,14 @@ export async function editarImagen(src, { titulo = "Editar imagen", salida = [51
       else if (a === "listo") {
         const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "Subiendo…";
         try {
-          const final = document.createElement("canvas"); final.width = W; final.height = H;
+          // Nítida en pantallas de celular (2x o 3x): si la foto original tiene detalle, se guarda al doble del tamaño
+          // pedido (sin inventar píxeles que la foto no tiene). Se guarda en WebP: pesa menos y no pierde calidad visible.
+          const girada = st.rot % 180 !== 0, sw = girada ? img.height : img.width, sh = girada ? img.width : img.height;
+          const factor = Math.max(1, Math.min(2, 1 / (Math.max(W / sw, H / sh) * st.zoom)));
+          const final = document.createElement("canvas"); final.width = Math.round(W * factor); final.height = Math.round(H * factor);
           dibujar(final, img, st, formato === "jpg" ? "#000000" : "");
-          const blob = await new Promise((ok) => final.toBlob(ok, formato === "jpg" ? "image/jpeg" : "image/png", 0.9));
+          let blob = await new Promise((ok) => final.toBlob(ok, "image/webp", 0.93));
+          if (!blob || blob.type !== "image/webp") blob = await new Promise((ok) => final.toBlob(ok, formato === "jpg" ? "image/jpeg" : "image/png", 0.93));
           resultado = await subirImagen(blob);
           dlg.close();
         } catch (x) { dlg.querySelector("[data-err]").textContent = x.message; btn.disabled = false; btn.textContent = animada ? "Usar editada (sin animación)" : "Usar imagen"; }
@@ -194,7 +201,7 @@ export async function editarImagen(src, { titulo = "Editar imagen", salida = [51
 /** Elige un archivo, sube la original y abre el editor. Devuelve { imagen, fuente } o null. */
 export async function elegirYEditar(archivo, opciones) {
   if (!archivo) return null;
-  if (archivo.size > 4 * 1024 * 1024) throw new Error("La imagen pesa más de 4 MB.");
+  if (archivo.size > 15 * 1024 * 1024) throw new Error("La imagen pesa más de 15 MB.");
   const fuente = await subirImagen(archivo);
   const imagen = await editarImagen(fuente, opciones);
   return imagen ? { imagen, fuente } : null;

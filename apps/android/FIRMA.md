@@ -17,3 +17,14 @@ Cada APK nuevo que salga de GitHub se instala **encima** del anterior (Actualiza
 El número de versión sube solo en cada compilación.
 
 Si pierdes la llave, ningún APK nuevo podrá actualizar la app instalada: guárdala bien.
+
+## Enlaces de CódigoCamp que se abren en la app (Android App Links)
+Los enlaces `https://<tu servidor>/` y `https://<tu servidor>/pages/...` (los que te mandan por WhatsApp, correo, etc.)
+se abren **directo en la app** si está instalada. Para eso Android revisa `https://<tu servidor>/.well-known/assetlinks.json`,
+que el servidor arma solo con la huella de la llave sacada del APK que está en `frontend/descargas/CodigoCamp.apk`.
+- Si no tienes ese APK en el servidor, pon la huella en `backend/.env`: `ANDROID_SHA256=AA:BB:...`
+  (sale de `keytool -list -v -keystore tu-llave.jks`, línea «SHA256»).
+- El servidor tiene que ser **https** (Tailscale Funnel lo es) y la app debe estar compilada con la misma dirección (`codigocampUrl`).
+- Para comprobarlo en el celular: Ajustes → Apps → CódigoCamp → Abrir de forma predeterminada → debe salir tu servidor como «verificado».
+- Si ya estás navegando CódigoCamp en Chrome, sale el aviso «📱 Abrir en la app».
+

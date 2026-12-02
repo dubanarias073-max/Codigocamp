@@ -97,10 +97,24 @@ function observar() {
   vigia = new IntersectionObserver((entradas) => {
     for (const e of entradas) {
       e.target.classList.toggle("fuera", !e.isIntersecting);
-      if (e.isIntersecting) e.target.querySelectorAll("[data-prev]:not([data-lista])").forEach(armarVista);
+      if (e.isIntersecting) e.target.querySelectorAll("[data-prev]:not([data-lista])").forEach(encolar);
     }
   }, { rootMargin: "300px 0px" });
   tarjetas.forEach((t) => { t.classList.add("fuera"); vigia.observe(t); });
+}
+/* Las vistas se arman de a una por cuadro (antes se armaban varias de golpe al bajar y el celular se trababa) */
+const cola = [];
+let armando = false;
+function encolar(el) {
+  if (el.dataset.enCola) return;
+  el.dataset.enCola = "1";
+  cola.push(el);
+  if (!armando) { armando = true; requestAnimationFrame(siguiente); }
+}
+function siguiente() {
+  const t0 = performance.now();
+  while (cola.length && performance.now() - t0 < 8) { const el = cola.shift(); if (el.isConnected && !el.dataset.lista) armarVista(el); }
+  if (cola.length) requestAnimationFrame(siguiente); else armando = false;
 }
 function armarVista(el) {
   el.dataset.lista = "1";

@@ -35,9 +35,24 @@ export function aplicarTema(tema) {
 export function fotoDe(u, { tam = 40, marco = u?.cosmeticos?.marco } = {}) {
   const inicial = esc((u?.nombre || "?").charAt(0).toUpperCase());
   const dentro = u?.foto
-    ? `<img class="foto-perfil" src="${esc(u.foto)}" alt="" width="${tam}" height="${tam}" style="width:${tam}px;height:${tam}px;object-fit:cover;border-radius:50%;display:block">`
+    ? `<img class="foto-perfil" src="${esc(u.foto)}" alt="" data-inicial="${inicial}" width="${tam}" height="${tam}" style="width:${tam}px;height:${tam}px;object-fit:cover;border-radius:50%;display:block">`
     : `<span class="foto-perfil foto-inicial" style="width:${tam}px;height:${tam}px;font-size:${Math.round(tam * .45)}px">${inicial}</span>`;
   return conMarco(dentro, marco);
+}
+
+// Si una foto de perfil no carga (se borró del servidor, sin conexión…), se ve la inicial y no un círculo en blanco.
+if (typeof window !== "undefined" && !window.__ccFotoRespaldo) {
+  window.__ccFotoRespaldo = true;
+  addEventListener("error", (e) => {
+    const img = e.target;
+    if (img?.tagName !== "IMG" || !img.classList.contains("foto-perfil")) return;
+    const tam = img.width || parseInt(img.style.width, 10) || 40;
+    const span = document.createElement("span");
+    span.className = "foto-perfil foto-inicial";
+    span.style.cssText = `width:${tam}px;height:${tam}px;font-size:${Math.round(tam * .45)}px`;
+    span.textContent = img.dataset.inicial || "?";
+    img.replaceWith(span);
+  }, true);
 }
 
 export function aviso(texto, error = false) {

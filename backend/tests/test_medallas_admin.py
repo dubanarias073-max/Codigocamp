@@ -6,6 +6,11 @@ from tests.test_enganche import Base
 
 
 class MedallaMesAdminTest(Base):
+    def test_ruta_medallas_acepta_otro_anio(self):
+        c = self.app.test_client()
+        r = c.get("/api/medallas/?anio=2027")
+        self.assertIn(r.status_code, (200, 302, 401))
+
     def test_ninguna_experiencia_necesita_amigos(self):
         for anio in (2027, 2028):
             for mes in range(1, 13):

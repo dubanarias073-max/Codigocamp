@@ -816,6 +816,33 @@ class AvisoEnviado(db.Model):
     fecha = db.Column(db.Date, nullable=False)
 
 
+class RachaPerdida(db.Model):
+    """La última racha que se perdió (para «recuperarla con diamantes» unos días después, como en Duolingo)."""
+    __tablename__ = "rachas_perdidas"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_racha_perdida_usuario"), primary_key=True)
+    racha = db.Column(db.Integer, nullable=False)              # días que tenía
+    ultima = db.Column(db.Date, nullable=False)                # último día que practicó antes de perderla
+    volvio = db.Column(db.Date, nullable=False)                # día en que volvió (y la racha empezó de nuevo)
+    reparada = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class AjustesAvisos(db.Model):
+    """Qué notificaciones quiere cada persona (como en Duolingo) y a qué hora le llega el recordatorio del día.
+    Valen para la app de Android y para las notificaciones del navegador; los correos tienen los suyos (EmailSettings)."""
+    __tablename__ = "ajustes_avisos"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_ajustes_avisos_usuario"), primary_key=True)
+    recordatorio = db.Column(db.Boolean, nullable=False, default=True)        # recordatorio diario para practicar
+    hora = db.Column(db.SmallInteger, nullable=True)                          # hora del recordatorio (None = la de siempre)
+    ultimas_horas = db.Column(db.Boolean, nullable=False, default=True)       # 3, 2 y 1 hora antes de perder la racha
+    encargos = db.Column(db.Boolean, nullable=False, default=True)            # encargos del día sin terminar
+    repaso = db.Column(db.Boolean, nullable=False, default=True)              # preguntas falladas para repasar
+    liga = db.Column(db.Boolean, nullable=False, default=True)                # la liga termina hoy
+    medalla = db.Column(db.Boolean, nullable=False, default=True)             # últimos días para la medalla del mes
+    premium = db.Column(db.Boolean, nullable=False, default=True)             # Premium por vencer
+
+
 # ======================================================================= Tanda 2: duelos, retos y comunidad ==========
 class Duelo(db.Model):
     """Duelo entre amigos (2 a 8 personas): las mismas preguntas para todos, con la dificultad que elige quien lo organiza.

@@ -11,13 +11,21 @@
 .flecha{opacity:.7;transition:transform .2s}
 .curso-sel[aria-expanded="true"] .flecha{transform:rotate(180deg)}
 .top-prog{font-size:13px;font-weight:800;color:var(--sub);white-space:nowrap}
-.banner-etapa{display:flex;align-items:stretch;justify-content:space-between;margin-top:10px;overflow:hidden;border-radius:16px;color:var(--ban-ink,#0b1020);background:var(--ban,var(--cy));box-shadow:0 4px 0 color-mix(in srgb,var(--ban,var(--cy)) 62%,#000)}
+/* Banner limpio: fondo del panel con un toque del color del curso, franja a la izquierda y SIN sombras
+   (ni de caja ni de texto, aunque el tema que tengas puesto le agregue brillo a los títulos) */
+.banner-etapa{position:relative;display:flex;align-items:stretch;justify-content:space-between;margin-top:10px;overflow:hidden;border-radius:16px;
+  color:var(--txt);background:color-mix(in srgb,var(--ban,var(--cy)) 9%,var(--panel));background-image:none;
+  border:1.5px solid color-mix(in srgb,var(--ban,var(--cy)) 38%,var(--borde));box-shadow:none!important}
+.banner-etapa::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--ban,var(--cy))}
+.banner-etapa,.banner-etapa *{text-shadow:none!important}
 .banner-etapa[hidden]{display:none}
-.banner-txt{min-width:0;padding:12px 16px}
-.banner-txt small{display:block;font-size:12px;font-weight:800;letter-spacing:.1em}
-.banner-txt h2{margin:2px 0 0;font-size:20px;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
-.banner-btn{flex:none;display:grid;place-items:center;width:62px;border:0;border-left:2px solid rgba(0,0,0,.18);background:rgba(0,0,0,.08);color:inherit;cursor:pointer;transition:background .15s}
-.banner-btn:hover{background:rgba(0,0,0,.18)}
+.banner-txt{min-width:0;padding:11px 16px 11px 22px}
+.banner-txt small{display:block;font-size:11.5px;font-weight:800;letter-spacing:.1em;color:color-mix(in srgb,var(--ban,var(--cy)) 72%,var(--txt))!important}
+.banner-txt h2{margin:2px 0 0;font-size:20px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt)!important}
+.banner-btn{flex:none;display:grid;place-items:center;width:58px;border:0;border-left:1.5px solid color-mix(in srgb,var(--ban,var(--cy)) 30%,var(--borde));background:transparent;
+  color:color-mix(in srgb,var(--ban,var(--cy)) 75%,var(--txt));cursor:pointer;box-shadow:none!important;transition:background .15s}
+.banner-btn:hover{background:color-mix(in srgb,var(--ban,var(--cy)) 14%,transparent)}
+.banner-btn:focus-visible{outline:2px solid var(--ban,var(--cy));outline-offset:-4px}
 
 /* ===== Camino: separador de etapa y secciones ===== */
 .etapa-div{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;margin:40px 0 6px;scroll-margin-top:170px}

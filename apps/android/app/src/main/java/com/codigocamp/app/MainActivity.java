@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private static final int PEDIR_ARCHIVOS = 41;
     private static final int PEDIR_PERMISO = 42;
     private static final int PEDIR_CONTACTOS = 43;
+    private static final int PEDIR_NOTIFICACIONES = 44;
 
     private WebView web;
     private ValueCallback<Uri[]> alElegirArchivos;
@@ -106,7 +107,9 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Cromo());
         web.setDownloadListener((url, agente, disposicion, tipo, largo) -> descargarUrl(url, agente, disposicion, tipo));
 
-        if (estado != null) web.restoreState(estado);
+        String enlace = urlDeEnlace(getIntent());
+        Notificador.crearCanales(this);
+        if (estado != null && enlace == null) web.restoreState(estado);
         else web.loadUrl(urlInicial(getIntent()));
     }
 
@@ -126,12 +129,15 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Datos.configurado(this)) Notificador.programar(this, 5 * 60 * 1000L);   // que nunca quede sin programar
     }
 
 
     private String urlInicial(Intent intent) {
         String entrar = urlDeEntrada(intent);
         if (entrar != null) return entrar;
+        String enlace = urlDeEnlace(intent);
+        if (enlace != null) return enlace;
         String u = intent != null ? intent.getStringExtra(EXTRA_URL) : null;
         if (u != null && u.startsWith(base)) return u;
         return base + "/pages/inicio.html?app=1";
@@ -142,6 +148,8 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String entrar = urlDeEntrada(intent);
         if (entrar != null) { web.loadUrl(entrar); return; }
+        String enlace = urlDeEnlace(intent);
+        if (enlace != null) { web.loadUrl(enlace); return; }
         String u = intent.getStringExtra(EXTRA_URL);
         if (u != null && u.startsWith(base)) web.loadUrl(u);
     }
@@ -187,6 +195,56 @@ public class MainActivity extends Activity {
             String b = servidor != null && servidor.startsWith("http") ? servidor.replaceAll("/+$", "") : base;
             Datos.guardar(MainActivity.this, b, token);
             Widgets.actualizarTodos(MainActivity.this);
+            Notificador.revisarPronto(MainActivity.this);   // deja programados los avisos del día
+            // El permiso lo pide la página después de que Codi explica para qué sirve (js/aviso-notificaciones.js)
+        }
+
+        /** Estado de las notificaciones de la app: "activas", "sin-permiso" o "bloqueadas" (apagadas en Ajustes). */
+        @JavascriptInterface
+        public String estadoNotificaciones() {
+            if (Notificador.permitido(MainActivity.this)) return "activas";
+            if (Build.VERSION.SDK_INT >= 33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                    && Datos.prefs(MainActivity.this).getBoolean("notif_pedido", false)) return "bloqueadas";
+            return Build.VERSION.SDK_INT >= 33 ? "sin-permiso" : "bloqueadas";
+        }
+
+        /** Pide el permiso (o abre los ajustes de la app si Android ya no deja preguntar). */
+        @JavascriptInterface
+        public void pedirNotificaciones() {
+            runOnUiThread(() -> {
+                if (Notificador.permitido(MainActivity.this)) { avisarNotif(); return; }
+                if (Build.VERSION.SDK_INT >= 33 && !"bloqueadas".equals(estadoNotificaciones())) {
+                    Datos.prefs(MainActivity.this).edit().putBoolean("notif_pedido", true).apply();
+                    requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PEDIR_NOTIFICACIONES);
+                } else abrirAjustesNotificaciones();
+            });
+        }
+
+        @JavascriptInterface
+        public void abrirAjustesNotificaciones() {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                startActivity(i);
+            } catch (Exception e) {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            }
+        }
+
+        /** Notificación de prueba (sale al instante, sin pasar por el servidor). */
+        @JavascriptInterface
+        public boolean probarNotificacion() {
+            if (!Notificador.permitido(MainActivity.this)) return false;
+            try {
+                JSONObject a = new JSONObject();
+                a.put("tipo", "prueba"); a.put("canal", "recordatorio"); a.put("url", "/pages/inicio.html");
+                a.put("titulo", "👋 ¡Hola desde CódigoCamp!");
+                a.put("cuerpo", "Así te avisaremos cuando quede poco para perder tu racha. 🔥");
+                Notificador.mostrar(MainActivity.this, a);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         /** Al cerrar sesión en la app, el widget deja de mostrar tus datos. */
@@ -325,11 +383,22 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.evaluateJavascript("window.ccContactosApp&&window.ccContactosApp(" + json + ")", null));
     }
 
+    /** Le dice a la página (Configuración) cómo quedaron las notificaciones. */
+    void avisarNotif() {
+        String e = Notificador.permitido(this) ? "activas" : "bloqueadas";
+        runOnUiThread(() -> web.evaluateJavascript("window.ccNotifApp&&window.ccNotifApp('" + e + "')", null));
+    }
+
     @Override
     public void onRequestPermissionsResult(int codigo, String[] permisos, int[] resultados) {
         super.onRequestPermissionsResult(codigo, permisos, resultados);
         if (codigo == VozNativa.PEDIR_MICROFONO) {
             voz().permiso(resultados.length > 0 && resultados[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
+        if (codigo == PEDIR_NOTIFICACIONES) {
+            avisarNotif();
+            if (Notificador.permitido(this)) Notificador.revisarPronto(this);
             return;
         }
         if (codigo == PEDIR_CONTACTOS) {
@@ -412,6 +481,26 @@ public class MainActivity extends Activity {
         return base + "/api/auth/app/entrar?c=" + c;
     }
 
+    /** Enlace de CódigoCamp que abrió la app: https://<servidor>/pages/… (WhatsApp, correo, otra app) o
+     *  codigocamp-app://abrir?ruta=/pages/… (botón «Abrir en la app» de la página). Devuelve la dirección a cargar. */
+    private String urlDeEnlace(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return null;
+        Uri d = intent.getData();
+        String e = d.getScheme() == null ? "" : d.getScheme();
+        String ruta = null;
+        if (("https".equals(e) || "http".equals(e)) && esDeCodigoCamp(d)) {
+            ruta = d.getEncodedPath() == null || d.getEncodedPath().isEmpty() ? "/" : d.getEncodedPath();
+            if (d.getEncodedQuery() != null) ruta += "?" + d.getEncodedQuery();
+            if (d.getEncodedFragment() != null) ruta += "#" + d.getEncodedFragment();
+        } else if ("codigocamp-app".equals(e) && "abrir".equals(d.getHost())) {
+            ruta = d.getQueryParameter("ruta");
+        }
+        // solo páginas de CódigoCamp (nada de otros dominios ni de la API)
+        if (ruta == null || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.contains("\\") || ruta.startsWith("/api/")) return null;
+        if ("/".equals(ruta) || ruta.startsWith("/?") || ruta.startsWith("/#")) return base + "/pages/inicio.html?app=1";
+        return base + ruta;
+    }
+
     /** Google no deja iniciar sesión dentro de una app: se hace en el navegador y vuelve con el código. */
     private boolean esInicioGoogle(Uri u) {
         String p = u.getPath() == null ? "" : u.getPath();
@@ -441,6 +530,7 @@ public class MainActivity extends Activity {
             if ("codigocamp-app".equals(esquema)) {
                 Intent i = new Intent(Intent.ACTION_VIEW, u);
                 String entrar = urlDeEntrada(i);
+                if (entrar == null) entrar = urlDeEnlace(i);
                 if (entrar != null) vista.loadUrl(entrar);
                 return true;
             }

@@ -1,5 +1,6 @@
 import { escenaArticulo } from "/js/escenas-tienda.js";
 import { escenaTemporada } from "/js/escenas-temporada.js";
+import { FONDOS_CON_MOVIMIENTO, movimientoFondo, paisaje } from "/js/escenas-fondos.js";
 import { ACCESORIOS_CODI, codiSVG, ponerAccesorioCodi, redibujarCodis } from "/js/codi.js";
 // Cosméticos de la tienda y los cofres: cómo se ve cada fondo, puntero, tema, marco, efecto y rastro, y cómo se aplican
 // en todas las páginas. Todo es original (CSS, SVG y canvas), sin imágenes externas.
@@ -188,6 +189,23 @@ export const FONDOS = {
   fondo_marte: { css: "background:radial-gradient(circle at 80% 18%,#fecaca 0 2%,transparent 2.5%),radial-gradient(circle at 70% 26%,#fde68a 0 1.2%,transparent 1.6%),radial-gradient(1px 1px at 20% 20%,#fff,transparent),radial-gradient(1px 1px at 40% 10%,#fff,transparent),radial-gradient(1px 1px at 60% 35%,#fff,transparent),radial-gradient(140% 50% at 50% 115%,#c2410c 45%,#7c2d12 60%,transparent 61%),linear-gradient(#1c0a05,#431407 60%,#7c2d12)", oscuro: true },
   fondo_aurora_polar: { css: "background:radial-gradient(70% 40% at 30% 25%,rgba(52,211,153,.55),transparent 70%),radial-gradient(60% 35% at 70% 20%,rgba(34,211,238,.45),transparent 70%),radial-gradient(50% 30% at 50% 35%,rgba(167,139,250,.4),transparent 70%),linear-gradient(180deg,#020617 0%,#0f172a 60%,#e2e8f0 60.3%,#cbd5e1 100%);background-size:200% 200%,200% 200%,200% 200%,100% 100%;animation:cc-aurora 12s ease-in-out infinite alternate", oscuro: true },
 };
+// Los fondos de paisaje se dibujan como ilustraciones por capas (js/escenas-fondos.js), no como manchas de degradado.
+// Misma clave y mismo precio: quien ya los tenía los ve mejorados sin hacer nada.
+for (const [clave, id] of Object.entries({ fondo_aurora: "aurora", fondo_aurora_polar: "aurora_polar", fondo_atardecer: "atardecer", fondo_bosque: "bosque",
+  fondo_desierto: "desierto", fondo_marte: "marte", fondo_arrecife: "arrecife", fondo_oceano: "oceano", fondo_noche_campo: "noche_campo",
+  fondo_galaxia: "galaxia", fondo_nebulosa: "nebulosa", fondo_nebulosa_rosa: "nebulosa_rosa", fondo_salto_luz: "salto_luz" })) {
+  if (!FONDOS[clave]) continue;
+  // se dibuja la primera vez que se usa (no en cada página que carga cosmeticos.js)
+  let hecho = null;
+  Object.defineProperty(FONDOS, clave, { enumerable: true, configurable: true, get: () => (hecho ||= (() => { const p = paisaje(id); return { css: p.css, capas: p.capas, oscuro: Boolean(p.oscuro) }; })()) });
+}
+// Los épicos y legendarios se mueven como un GIF: a los que eran quietos se les pone una capa animada encima
+for (const clave of FONDOS_CON_MOVIMIENTO) {
+  const f = FONDOS[clave];
+  if (!f || f.capas) continue;
+  let capas = null;
+  Object.defineProperty(f, "capas", { enumerable: true, configurable: true, get: () => (capas ||= movimientoFondo(clave)) });
+}
 
 // -------------------------------------------------------------------------------------- marcos ----
 /* ===== Diseños del Teclado de CódigoCamp en el celular (teclado completo, barra de símbolos y teclas de la terminal) =====
@@ -831,7 +849,7 @@ function veloFondo() {
   // Tema claro + fondo oscuro (o al revés): el texto que va directo sobre el fondo no se leería → velo más fuerte.
   const temaOscuro = luminancia(solido.bg) < 0.4;
   const fondoOscuro = html.classList.contains("cc-fondo-oscuro");
-  reglas.push(`--cc-velo:color-mix(in srgb,${solido.bg} ${temaOscuro === fondoOscuro ? 10 : 42}%,transparent)`);
+  reglas.push(`--cc-velo:color-mix(in srgb,${solido.bg} ${temaOscuro === fondoOscuro ? 4 : 30}%,transparent)`);
   estilo("cc-cosm-velo", `html.cc-con-fondo body,html.cc-con-fondo .trabajo-app{${reglas.join(";")}}`);
   if (!observadorTema) {
     observadorTema = new MutationObserver(() => veloFondo());
@@ -941,9 +959,9 @@ function fondoPanel(d) {
   if (conImagen) {
     const modo = d.modo === "mosaico" ? `0 0/${d.mosaico || 160}px auto repeat` : d.modo === "centrar" ? "center/contain no-repeat" : "center/cover no-repeat";
     const borde = d.desenfoque ? -d.desenfoque * 2 : 0;
-    // En pantallas verticales (celular) una imagen horizontal con «cubrir» se agrandaba y recortaba muchísimo.
-    // Por defecto se ve completa y la misma imagen, difuminada, rellena los bordes (como los fondos del teléfono).
-    const completa = d.modo !== "mosaico" && d.movil !== "recortar";
+    // En el celular la imagen LLENA la pantalla (nítida, como un fondo de pantalla). Solo si en el panel se eligió
+    // «verla completa» se achica y los bordes se rellenan con la misma imagen difuminada.
+    const completa = d.modo !== "mosaico" && d.movil === "ver_completa";
     if (completa) html += `<div class="ccf ccf-relleno" style="background:url('${d.imagen}') center/cover no-repeat"></div>`;
     html += `<div class="ccf ccf-img ccf-m-${d.movimiento || "ninguno"}${completa ? " ccf-mov-completa" : ""}" style="inset:${borde}px;background:url('${d.imagen}') ${modo};${d.desenfoque ? `filter:blur(${d.desenfoque}px);` : ""}"></div>`;
   }
@@ -989,7 +1007,7 @@ const CSS_MARCO_PANEL = `@keyframes cc-pm-pulso{0%,100%{filter:brightness(1)}50%
 @media (prefers-reduced-motion:reduce){.cc-marco::before,.cc-marco::after{animation:none!important}}
 .ccf{position:absolute;inset:0;pointer-events:none}
 .ccf-caja{position:absolute;inset:0;overflow:hidden;container-type:size;pointer-events:none}
-.ccf-relleno{display:none;inset:-40px!important;filter:blur(22px) brightness(.75) saturate(1.1)}
+.ccf-relleno{display:none;inset:-40px!important;filter:blur(22px) saturate(1.1)}
 @container (max-aspect-ratio: 4/5){
   .ccf-relleno{display:block}
   .ccf-mov-completa{background-size:contain!important;background-position:center!important}
@@ -1170,8 +1188,34 @@ let ultimosDisenos = [];
 export function prepararVistas() { estilo("cc-cosmeticos-base", CSS_BASE); }
 /** Panel de administrador: prueba un diseño en vivo sin guardarlo. */
 export function probarDiseno(item) { const resto = ultimosDisenos.filter((x) => x.clave !== item.clave); registrarDisenos([...resto, item]); ultimosDisenos = resto; }
+/* Rediseños de cosméticos de fábrica: en el panel se puede rediseñar, por ejemplo, «Aurora boreal» (diseno.reemplaza).
+   Quien ya lo tiene lo ve con el diseño nuevo. Se guarda el original para poder volver a él (apagando el rediseño). */
+const ORIGINALES = new Map();
+const mapasCos = () => [FONDOS, TEMAS, MARCOS, CURSORES, EFECTOS, DEDOS, TECLADOS, ACCESORIOS_CODI, INSIGNIAS, VITRINA, COLOR_DEDO];
+function restaurarOriginales() {
+  for (const [llave, desc] of ORIGINALES) {
+    const [i, k] = llave.split("|"); const mapa = mapasCos()[Number(i)];
+    if (desc) Object.defineProperty(mapa, k, desc); else delete mapa[k];
+    if (Number(i) === 1) TEMAS_LEGENDARIOS.delete(k);
+  }
+  for (const k of ORIGINALES_LEG) TEMAS_LEGENDARIOS.add(k);
+  ORIGINALES.clear(); ORIGINALES_LEG.clear();
+}
+const ORIGINALES_LEG = new Set();
+function aplicarRediseno(desde, hacia) {
+  mapasCos().forEach((mapa, i) => {
+    const llave = `${i}|${hacia}`;
+    if (!ORIGINALES.has(llave)) ORIGINALES.set(llave, Object.getOwnPropertyDescriptor(mapa, hacia));
+    if (desde in mapa) Object.defineProperty(mapa, hacia, { value: mapa[desde], writable: true, configurable: true, enumerable: true });
+  });
+  if (TEMAS_LEGENDARIOS.has(hacia)) ORIGINALES_LEG.add(hacia);
+  TEMAS_LEGENDARIOS.delete(hacia);
+  if (TEMAS_LEGENDARIOS.has(desde)) TEMAS_LEGENDARIOS.add(hacia);
+}
+
 export function registrarDisenos(lista = []) {
   ultimosDisenos = lista;
+  restaurarOriginales();
   for (const k of DE_PANEL) { delete FONDOS[k]; delete TEMAS[k]; delete MARCOS[k]; delete CURSORES[k]; delete EFECTOS[k]; delete DEDOS[k]; delete TECLADOS[k]; delete VITRINA[k]; delete INSIGNIAS[k]; TEMAS_LEGENDARIOS.delete(k); if (ACCESORIOS_CODI[k]?.panel) delete ACCESORIOS_CODI[k]; }
   DE_PANEL.clear();
   const cssMarcos = [];
@@ -1216,6 +1260,12 @@ export function registrarDisenos(lista = []) {
     else if (tipo === "dedo" && d.modo === "mascota" && urlOk(d.imagen)) { DEDOS[clave] = mascotaQueSigue(d); COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
     else if (tipo === "dedo") { DEDOS[clave] = { mover: (x, y, i) => { if (i % 2 === 0) particulaPanel(d, x, y, i, { suave: true }); } }; COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
     else if (tipo === "teclado") TECLADOS[clave] = tecladoPanel(d);
+  }
+  // Rediseños de cosméticos de fábrica (solo los activos)
+  for (const { clave, tipo, activo, diseno: d = {} } of lista) {
+    if (!d.reemplaza || activo === false || !DE_PANEL.has(clave) || d.reemplaza === clave) continue;
+    aplicarRediseno(clave, d.reemplaza);
+    if (tipo === "marco") cssMarcos.push(`.cc-marco[data-marco="${d.reemplaza}"]::before{animation:none;background:none;box-shadow:none;filter:none;border:0}`, cssMarcoPanel(d.reemplaza, d));
   }
   estilo("cc-marcos-panel", `${CSS_MARCO_PANEL}\n${cssMarcos.join("\n")}`);
   try { redibujarCodis(); } catch { /* aún no hay Codi en la página */ }

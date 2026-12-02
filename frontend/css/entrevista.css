@@ -355,3 +355,41 @@ body.con-codigo .ev-trans { display: none; }
 .en-borrar-todas { margin-top: 10px; border: 0; background: none; color: #ef4444; font: 700 13px inherit; font-family: inherit; cursor: pointer; text-decoration: underline; padding: 4px 0; }
 .ev-borrar { color: #fca5a5 !important; }
 @media print { .ev-borrar { display: none !important; } }
+
+/* ------------------------------------------------------------------- 📈 Cómo vas (panel) ---- */
+.en-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.en-stats > div { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--tarjeta, rgba(127,127,127,.07)); border: 2px solid color-mix(in srgb, currentColor 10%, transparent); }
+.en-stats b { font: 900 26px/1.05 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.en-stats small { font-size: 12px; font-weight: 700; opacity: .72; }
+.en-prog-dos { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-top: 10px; }
+.en-caja { padding: 12px 14px; border-radius: 16px; background: var(--tarjeta, rgba(127,127,127,.07)); border: 2px solid color-mix(in srgb, currentColor 10%, transparent); min-width: 0; }
+.en-caja-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+.en-caja-cab small { opacity: .7; font-weight: 700; font-size: 12px; }
+.en-graf { display: block; width: 100%; height: auto; max-height: 160px; overflow: visible; }
+.en-graf-meta { stroke: #22c55e; stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .7; vector-effect: non-scaling-stroke; }
+.en-graf-linea { fill: none; stroke: #6366f1; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.en-graf circle { stroke: var(--fondo, #0b1020); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.en-nota-meta { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 11.5px; opacity: .72; }
+.en-nota-meta i { width: 16px; border-top: 2px dashed #22c55e; }
+.en-tend { padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 800; background: color-mix(in srgb, currentColor 10%, transparent); white-space: nowrap; }
+.en-tend.sube { color: #16a34a; background: rgba(34,197,94,.14); }
+.en-tend.baja { color: #ef4444; background: rgba(239,68,68,.12); }
+.en-comps { display: grid; gap: 7px; }
+.en-comp { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(60px, 1.3fr) 30px; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.en-comp span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.en-comp i { height: 8px; border-radius: 99px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
+.en-comp em { display: block; height: 100%; border-radius: inherit; transition: width .6s; }
+.en-comp b { text-align: right; font-variant-numeric: tabular-nums; }
+.en-refuerza { margin: 10px 0 0; }
+.en-h-repetir:hover, .en-h-repetir:focus-visible { border-color: #6366f1 !important; background: rgba(99,102,241,.14) !important; }
+.en-go-listo { animation: en-listo 1.2s ease 2; }
+@keyframes en-listo { 50% { transform: scale(1.04); box-shadow: 0 5px 0 #3730a3, 0 0 0 8px rgba(99,102,241,.25); } }
+@media (max-width: 700px) {
+  .en-h-fila { display: grid; grid-template-columns: minmax(0, 1fr) 42px; }
+  .en-h-fila .en-h { grid-row: span 2; }
+  .en-h-fila .en-h-borrar { width: 42px; font-size: 15px; border-radius: 12px; }
+  .en-h-fila .en-h-borrar:only-of-type { grid-row: span 2; }
+  .en-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .en-prog-dos { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .en-go-listo { animation: none; } }

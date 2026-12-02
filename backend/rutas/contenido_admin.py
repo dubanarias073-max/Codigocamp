@@ -89,10 +89,10 @@ FIRMAS = {b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg", b"GIF87a": "gif",
 @bp.post("/api/admin/imagen")
 @requiere_admin
 def subir_imagen():
-    """Imagen para un fondo de la tienda (PNG, JPG, WEBP o GIF de hasta 4 MB). Pasa por el antivirus."""
-    datos = request.get_data(cache=False)[: 4 * 1024 * 1024 + 1]
-    if len(datos) > 4 * 1024 * 1024:
-        return api_error("La imagen pesa más de 4 MB.", 413)
+    """Imagen para un fondo de la tienda (PNG, JPG, WEBP o GIF de hasta 15 MB). Pasa por el antivirus."""
+    datos = request.get_data(cache=False)[: 15 * 1024 * 1024 + 1]
+    if len(datos) > 15 * 1024 * 1024:
+        return api_error("La imagen pesa más de 15 MB.", 413)
     ext = next((e for f, e in FIRMAS.items() if datos.startswith(f)), None)
     if not ext and datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
         ext = "webp"
@@ -142,9 +142,17 @@ def _datos_cosmetico(data, tipo):
         return None, "Precio no válido."
     if not 0 <= precio <= 1_000_000:
         return None, "El precio debe estar entre 0 y 1.000.000 diamantes."
+    diseno = limpiar_diseno(tipo, data.get("diseno"))
+    # Rediseño de un cosmético de fábrica: este diseño se usa EN LUGAR del original (quien lo tiene lo ve nuevo)
+    reemplaza = (data.get("diseno") or {}).get("reemplaza") if isinstance(data.get("diseno"), dict) else None
+    if reemplaza:
+        from cosmeticos import POR_CLAVE
+        if not isinstance(reemplaza, str) or reemplaza.startswith(("a_", "ev_")) or reemplaza not in POR_CLAVE or POR_CLAVE[reemplaza]["tipo"] != tipo:
+            return None, "Ese cosmético de fábrica no existe o es de otro tipo."
+        diseno = {**(diseno or {}), "reemplaza": reemplaza}
     return {"nombre": nombre, "descripcion": " ".join(str(data.get("descripcion", "")).split())[:200] or nombre, "precio": precio,
             "rareza": data.get("rareza") if data.get("rareza") in RAREZAS else "comun",
-            "diseno": limpiar_diseno(tipo, data.get("diseno")), "activo": bool(data.get("activo", True))}, None
+            "diseno": diseno, "activo": bool(data.get("activo", True))}, None
 
 
 @bp.post("/api/admin/cosmeticos")
@@ -165,11 +173,15 @@ def crear_cosmetico():
     while StoreItem.query.filter_by(clave=clave).first() or CosmeticoAdmin.query.filter_by(clave=clave).first():
         n += 1
         clave = f"a_{base[:15]}_{n}"
+    reemplaza = (campos["diseno"] or {}).get("reemplaza")
+    if reemplaza and any((x.diseno or {}).get("reemplaza") == reemplaza for x in CosmeticoAdmin.query.filter_by(tipo=tipo).all()):
+        return api_error("Ese cosmético ya tiene un rediseño: edítalo en «Diseñar cosmético».", 409)
     c = CosmeticoAdmin(clave=clave, tipo=tipo, **campos)
     db.session.add(c)
     orden = min((db.session.query(func.max(StoreItem.orden)).scalar() or 0) + 1, 32000)
+    # un rediseño no se vende aparte (se vende el original, que ahora se ve así)
     db.session.add(StoreItem(clave=clave, nombre=c.nombre, descripcion=c.descripcion, icono=tipo, moneda="diamante", precio=c.precio,
-                             categoria="diamante", orden=orden, activo=c.activo))
+                             categoria="diamante", orden=orden, activo=c.activo and not reemplaza))
     db.session.commit()
     refrescar(forzar=True)
     return jsonify(cosmetico=_cosmetico(c)), 201
@@ -192,7 +204,7 @@ def editar_cosmetico(cid):
         setattr(c, k, v)
     item = StoreItem.query.filter_by(clave=c.clave).first()
     if item:
-        item.nombre, item.descripcion, item.precio, item.activo = c.nombre, c.descripcion, c.precio, c.activo
+        item.nombre, item.descripcion, item.precio, item.activo = c.nombre, c.descripcion, c.precio, c.activo and not (c.diseno or {}).get("reemplaza")
     db.session.commit()
     refrescar(forzar=True)
     return jsonify(cosmetico=_cosmetico(c))

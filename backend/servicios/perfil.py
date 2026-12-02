@@ -157,6 +157,9 @@ def update_streak(profile):
             db.session.add(fila)
         fila.salvada = True
     else:
+        if profile.ultima_actividad and profile.racha_actual >= 2:   # se perdió: se guarda por si la quiere recuperar
+            from servicios.racha import guardar_perdida
+            guardar_perdida(profile, today)
         profile.racha_actual = 1
     profile.racha_maxima = max(profile.racha_maxima, profile.racha_actual)
     profile.ultima_actividad = today

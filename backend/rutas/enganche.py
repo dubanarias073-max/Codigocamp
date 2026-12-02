@@ -226,3 +226,84 @@ def push_probar():
         return api_error("Espera un poco antes de probar otra vez.", 429)
     n = enviar(current_app, current_user.id, "👋 ¡Hola desde CódigoCamp!", "Así te avisaremos cuando tu racha esté en peligro.", "/pages/inicio.html", "prueba")
     return jsonify(ok=bool(n), enviados=n)
+
+
+# ------------------------------------------------------------------- ajustes de notificaciones (Duolingo) ----
+@bp.get("/api/notificaciones/ajustes")
+@login_required
+def notif_ajustes():
+    from servicios.notificaciones import ajustes_de, publico
+    a = ajustes_de(current_user.id)
+    db.session.commit()
+    return jsonify(ajustes=publico(a, get_profile(current_user)))
+
+
+@bp.post("/api/notificaciones/ajustes")
+@login_required
+def notif_guardar():
+    from servicios.notificaciones import ajustes_de, guardar, publico
+    data = json_body()
+    if isinstance(data, tuple):
+        return data
+    try:
+        a = guardar(ajustes_de(current_user.id), data)
+    except (TypeError, ValueError):
+        return api_error("Hora no válida.")
+    db.session.commit()
+    return jsonify(ajustes=publico(a, get_profile(current_user)))
+
+
+@bp.get("/api/notificaciones/app/")
+def notif_app():
+    """La app de Android pregunta qué notificaciones mostrar ahora (con la sesión de la app: ?t=… como el widget).
+    Responde los avisos y en cuántos segundos volver a preguntar."""
+    from flask import request as rq
+    from rutas.cosmeticos import _usuario_de_enlace
+    from servicios.notificaciones import pendientes, proxima_revision
+    from utilidades import too_many
+    token = rq.args.get("t") or rq.headers.get("X-Widget-Token", "")
+    if token:
+        if too_many(f"notif-app:{rq.remote_addr}", 120, 600):
+            return api_error("Demasiadas consultas.", 429)
+        usuario = _usuario_de_enlace(token)
+    else:
+        usuario = current_user if current_user.is_authenticated else None
+    if not usuario:
+        return api_error("Tu sesión de CódigoCamp se cerró.", 401)
+    p = get_profile(usuario)
+    ahora = ahora_de(p)
+    avisos = pendientes(p, ahora, canal="app", marcar=rq.args.get("probar") != "1")
+    proxima = proxima_revision(p, ahora)
+    db.session.commit()
+    r = jsonify(avisos=[{k: x[k] for k in ("tipo", "titulo", "cuerpo", "url", "canal")} for x in avisos], proxima=proxima,
+                racha=p.racha_actual, practicado_hoy=p.ultima_actividad == ahora.date())
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+# ------------------------------------------------------------------------ recuperar la racha con diamantes ----
+@bp.get("/api/racha/recuperar")
+@login_required
+def racha_estado():
+    from servicios.racha import estado
+    p = get_profile(current_user)
+    e = estado(p, hoy_de(p))
+    db.session.commit()
+    if not e:
+        return jsonify(puede=False)
+    return jsonify(puede=True, modo=e["modo"], racha=e["racha"], costo=e["costo"], diamantes=p.diamante,
+                   dias=len(e["faltan"]), vence=e["vence"].isoformat())
+
+
+@bp.post("/api/racha/recuperar")
+@login_required
+def racha_recuperar():
+    from servicios.racha import recuperar
+    p = get_profile(current_user)
+    ok, mensaje, racha = recuperar(p, hoy_de(p))
+    if not ok:
+        db.session.rollback()
+        return api_error(mensaje, 400)
+    db.session.commit()
+    return jsonify(ok=True, mensaje=mensaje, racha=racha, diamantes=p.diamante)
+

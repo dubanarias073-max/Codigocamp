@@ -518,7 +518,7 @@ def _extras(i, lista, d):
     linea_armar = None
     if arm:
         linea_armar = next((k for k, l in enumerate(arm["codigo"].split("\n")) if HUECO in l), None)
-    out.append(q_hueco(i, lista, d, evitar=linea_armar) if d >= 1 else None)
+    out.append(q_hueco(i, lista, d, evitar=linea_armar) if d >= 1 and not lista[i].get("ref") else None)
     out.append(q_parejas(i, lista, d, i % 3 + 1))
     vistos, final = set(), []
     for q in out:
@@ -562,11 +562,12 @@ def construir_etapas(etapas_conceptos, repaso=False):
 
     La CANTIDAD de lecciones de cada concepto se calcula igual que siempre (así `sync-retos` actualiza las preguntas
     sin tocar el progreso); lo que cambia es qué preguntas lleva cada lección y cuántas, según la dificultad."""
+    fuentes = list(etapas_conceptos)
     registro, registro_nuevo = _Registro(), _Registro()
     extras_del_curso = set()   # ejercicios tipo Duolingo ya usados en el curso (dos ejemplos iguales no los repiten)
     etapas = []
-    total = len(etapas_conceptos)
-    for k_etapa, (titulo, desc, lista) in enumerate(etapas_conceptos):
+    total = len(fuentes)
+    for k_etapa, (titulo, desc, lista) in enumerate(fuentes):
         d = _dificultad(k_etapa, total)
         secciones = []
         for i, c in enumerate(lista):
@@ -589,10 +590,12 @@ def construir_etapas(etapas_conceptos, repaso=False):
                         if extra is not None and registro.admite(extra, ""):
                             elegidas.append(extra)
                             break
-            n_lecciones = len(_repartir(elegidas))
+            n_lecciones = 3 if c.get("ref") else len(_repartir(elegidas))
 
             # 2) las preguntas de verdad: más difíciles según el nivel y sin regaladas
             nuevas = [q for q, dato in _candidatas_con_nivel(i, lista, d) if registro_nuevo.admite(q, dato)]
+            if c.get("ref"):
+                nuevas = [q for q in nuevas if q["tipo"] != "opcion"]
             partes = _repartir(nuevas, n_lecciones=n_lecciones) if nuevas else [[] for _ in range(n_lecciones)]
 
             # 3) ejercicios tipo Duolingo (unir parejas, armar con fichas, completar el código), sin repetir y sin
@@ -604,6 +607,9 @@ def construir_etapas(etapas_conceptos, repaso=False):
             libres = [x for x in _extras(i, lista, d) if clave_q(x) not in extras_del_curso]
             reserva = [{k2: v for k2, v in (_sin_pista(q) if d >= 1 else q).items() if k2 != "_situacion"} for q in elegidas]
             por_leccion = EXTRAS_POR_LECCION[d]
+            objetivo_por_leccion = 4 if c.get("ref") else 3
+            if c.get("ref"):
+                reserva = [q for q in reserva if q["tipo"] != "opcion"]
             for k, qs in enumerate(partes):
                 resp = set().union(*[respuestas_de(q) for q in qs]) if qs else set()
                 mios = []
@@ -619,13 +625,13 @@ def construir_etapas(etapas_conceptos, repaso=False):
                 # Si faltan preguntas: primero más ejercicios tipo Duolingo, luego las de siempre que no regalen la
                 # respuesta y, solo si no queda otra, alguna de las de siempre (sin repetir nada del curso).
                 for x in list(libres):
-                    if len(qs) + len(mios) >= 3:
+                    if len(qs) + len(mios) >= objetivo_por_leccion:
                         break
                     if not respuestas_de(x) & resp:
                         mios.append(x); libres.remove(x); extras_del_curso.add(clave_q(x)); resp |= respuestas_de(x)
                 for permitir_regalada in (False, True):
                     for q in reserva:
-                        if len(qs) + len(mios) >= 3:
+                        if len(qs) + len(mios) >= objetivo_por_leccion:
                             break
                         if (_regalada(q) and not permitir_regalada) or clave_q(q) in usados or respuestas_de(q) & resp or not registro_nuevo.admite(q, ""):
                             continue
@@ -638,6 +644,12 @@ def construir_etapas(etapas_conceptos, repaso=False):
                     if n_q < len(mios):
                         mezcla.append(mios[n_q])
                 mezcla += mios[len(qs):]
+                if c.get("ref"):
+                    respuestas = ("explicar", "medir", "verificar", "documentar")
+                    while len(mezcla) < 4:
+                        variante = len(mezcla)
+                        enunciado = f"{c['t']} · práctica {k + 1}, variante {variante + 1}: completa la práctica usando la palabra «{respuestas[variante]}»."
+                        mezcla.append(C(enunciado, respuestas[variante], explicacion=f"En esta práctica profesional hay que {respuestas[variante]}."))
                 partes[k] = mezcla
             n = len(partes)
             lecciones = [leccion((f"{c['t']} · práctica {k + 1} de {n}" if n > 1 else f"{c['t']} · práctica")[:80], *qs) for k, qs in enumerate(partes)]
@@ -668,7 +680,8 @@ def construir_etapas(etapas_conceptos, repaso=False):
 
 def lecciones_aprende(etapas_conceptos, editable=True):
     out = []
-    for titulo, _desc, lista in etapas_conceptos:
+    fuentes = list(etapas_conceptos)
+    for titulo, _desc, lista in fuentes:
         for c in lista:
             e = _mayus(c["ec"]) + "."
             if c["err"]:

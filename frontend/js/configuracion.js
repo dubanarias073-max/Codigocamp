@@ -204,39 +204,109 @@ $("instalar").onclick = async () => { await instalar(); pintarInstalar(); };
 $("salir").onclick = () => salir(api);
 if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 
-// ---- Notificaciones push (este dispositivo)
+// ---- 🔔 Notificaciones (como Duolingo) ----
+// En la app de Android las muestra la propia app (le pregunta al servidor qué aviso toca); en el navegador, Web Push.
+// Los ajustes (qué avisos y a qué hora) son de la cuenta: valen para todos tus dispositivos.
+const NT_OPCIONES = [
+  ["recordatorio", "🔔", "Recordatorio para practicar", "Un aviso al día, a la hora que elijas, si todavía no has practicado."],
+  ["ultimas_horas", "⏳", "Últimas horas de tu racha", "Cuando quedan 3, 2 y 1 hora para medianoche y hoy no has practicado (como el búho de Duolingo)."],
+  ["encargos", "🎯", "Encargos del día", "A las 8 p. m., si ya practicaste pero te faltan encargos."],
+  ["repaso", "🧠", "Preguntas para repasar", "Cuando tienes preguntas falladas esperando (si no tienes racha que salvar)."],
+  ["liga", "🏆", "La liga termina hoy", "El domingo por la tarde, con tu puesto."],
+  ["medalla", "🏅", "Medalla del mes", "Los últimos 3 días del mes, si te falta poco para ganarla."],
+  ["premium", "👑", "Premium por vencer", "Unos días antes de que termine."],
+];
+const horaTxt = (h) => `${h % 12 || 12}:00 ${h < 12 ? "a. m." : "p. m."}`;
 (async () => {
-  const caja = document.getElementById("notifPush"), txt = document.getElementById("notifTxt"), probar = document.getElementById("notifProbar");
-  if (!caja) return;
+  const lista = document.getElementById("ntLista"), disp = document.getElementById("ntDispositivo"), dia = document.getElementById("ntDia");
+  if (!lista) return;
+  let aj;
+  try { ({ ajustes: aj } = await api("/api/notificaciones/ajustes")); }
+  catch (x) { lista.innerHTML = `<p class="nota">${esc(x.message)}</p>`; return; }
+  const guardar = async (cambio) => {
+    try { ({ ajustes: aj } = await api("/api/notificaciones/ajustes", cambio)); aviso("Guardado"); pintar(); }
+    catch (x) { aviso(x.message, true); pintar(); }
+  };
+  const pintar = () => {
+    const horaUsada = aj.hora ?? aj.hora_habitual;
+    lista.innerHTML = NT_OPCIONES.map(([k, ic, t, d]) => `<label class="nt-op${aj[k] ? " on" : ""}"><span class="nt-ic" aria-hidden="true">${ic}</span>
+      <span class="nt-tx"><b>${t}</b><small>${d}</small>${k === "recordatorio" && aj[k] ? `<span class="nt-hora">A las <select data-nt-hora aria-label="Hora del recordatorio">
+        <option value="auto" ${aj.hora == null ? "selected" : ""}>la hora de siempre (${horaTxt(aj.hora_habitual)})</option>
+        ${Array.from({ length: 14 }, (_, i) => i + 8).map((h) => `<option value="${h}" ${aj.hora === h ? "selected" : ""}>${horaTxt(h)}</option>`).join("")}</select></span>` : ""}</span>
+      <span class="nt-sw"><input type="checkbox" data-nt="${k}" ${aj[k] ? "checked" : ""}><i></i></span></label>`).join("");
+    // Así sería un día en que se te olvida practicar
+    const pasos = [];
+    if (aj.recordatorio) pasos.push([horaUsada, "🔔", "Recordatorio"]);
+    if (aj.ultimas_horas) pasos.push([21, "⏳", "Quedan 3 h"], [22, "⏰", "Quedan 2 h"], [23, "🚨", "Última hora"]);
+    pasos.sort((x, y) => x[0] - y[0]);
+    dia.innerHTML = pasos.length ? `<b>Un día en que se te olvida practicar:</b><ol>${pasos.map(([h, ic, t]) => `<li><span>${ic}</span><small>${horaTxt(h)}</small>${t}</li>`).join("")}<li class="fin"><span>🌙</span><small>12:00 a. m.</small>Se pierde la racha</li></ol>`
+      : '<b>Sin avisos de racha.</b> Si se te olvida practicar, nadie te va a recordar 😢';
+  };
+  pintar();
+  lista.addEventListener("change", (e) => {
+    if (e.target.matches("[data-nt]")) guardar({ [e.target.dataset.nt]: e.target.checked });
+    else if (e.target.matches("[data-nt-hora]")) guardar({ hora: e.target.value });
+  });
+
+  // --- este dispositivo ---
+  const app = window.CodigoCampApp;
+  if (app && typeof app.estadoNotificaciones === "function") {
+    const pintarApp = (estado = app.estadoNotificaciones()) => {
+      const ok = estado === "activas";
+      disp.className = `nt-disp ${ok ? "ok" : "no"}`;
+      disp.innerHTML = `<span class="nt-disp-ic">${ok ? "✅" : "🔕"}</span><div><b>${ok ? "Notificaciones activas en esta app" : "Las notificaciones están apagadas en esta app"}</b>
+        <small>${ok ? "Te llegan aunque la app esté cerrada." : estado === "bloqueadas" ? "Actívalas en los ajustes de Android para no perder tu racha." : "Dale permiso para que te avisemos antes de perder tu racha."}</small></div>
+        ${ok ? '<button type="button" class="bj sec" data-nt-probar>Probar</button>' : `<button type="button" class="bj" data-nt-activar>${estado === "bloqueadas" ? "Abrir ajustes" : "Activar"}</button>`}`;
+    };
+    window.ccNotifApp = (e) => pintarApp(e);
+    addEventListener("visibilitychange", () => { if (!document.hidden) pintarApp(); });
+    disp.onclick = (e) => {
+      if (e.target.closest("[data-nt-activar]")) app.pedirNotificaciones();
+      if (e.target.closest("[data-nt-probar]")) aviso(app.probarNotificacion() ? "Enviada: mira tu barra de notificaciones." : "No se pudo: revisa los permisos.", false);
+    };
+    pintarApp();
+    return;
+  }
   const soporta = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  if (!soporta) { caja.disabled = true; txt.textContent = "Este navegador no permite notificaciones. En iPhone: instala CódigoCamp en la pantalla de inicio y ábrelo desde ahí."; return; }
+  if (!soporta) {
+    disp.className = "nt-disp no";
+    disp.innerHTML = `<span class="nt-disp-ic">🔕</span><div><b>Este navegador no muestra notificaciones</b><small>${/iPhone|iPad/.test(navigator.userAgent) ? "En iPhone: instala CódigoCamp en la pantalla de inicio y ábrelo desde ahí." : "En Android, instala la app de CódigoCamp (sección App y widgets): ahí te llegan los avisos."} Igual te llegan los correos.</small></div>`;
+    return;
+  }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  caja.checked = !!sub && Notification.permission === "granted";
-  probar.hidden = !caja.checked;
-  const b64 = (s) => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
-  caja.onchange = async () => {
-    caja.disabled = true;
+  const b64 = (t) => { const p = "=".repeat((4 - t.length % 4) % 4); const r = atob((t + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+  const pintarWeb = () => {
+    const ok = Boolean(sub) && Notification.permission === "granted";
+    const bloqueado = Notification.permission === "denied";
+    disp.className = `nt-disp ${ok ? "ok" : "no"}`;
+    disp.innerHTML = `<span class="nt-disp-ic">${ok ? "✅" : "🔕"}</span><div><b>${ok ? "Notificaciones activas en este navegador" : "Notificaciones apagadas en este navegador"}</b>
+      <small>${ok ? "Te llegan aunque CódigoCamp esté cerrado." : bloqueado ? "Las bloqueaste: actívalas desde el candado 🔒 de la barra de direcciones." : "Actívalas para que te avisemos antes de perder tu racha."}</small></div>
+      ${ok ? '<button type="button" class="bj sec" data-nt-probar>Probar</button><button type="button" class="mini" data-nt-quitar>Apagar</button>' : bloqueado ? "" : '<button type="button" class="bj" data-nt-activar>Activar</button>'}`;
+  };
+  disp.onclick = async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    b.disabled = true;
     try {
-      if (caja.checked) {
+      if (b.matches("[data-nt-activar]")) {
         const permiso = await Notification.requestPermission();
-        if (permiso !== "granted") throw new Error("No diste permiso para las notificaciones. Puedes activarlo en los ajustes del navegador.");
+        if (permiso !== "granted") throw new Error("No diste permiso para las notificaciones.");
         const { clave } = await api("/api/push/clave");
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(clave) });
         await api("/api/push/suscribir", { suscripcion: sub.toJSON() });
-        aviso("🔔 Notificaciones activadas en este dispositivo.");
-      } else if (sub) {
+        aviso("🔔 Notificaciones activadas en este navegador.");
+      } else if (b.matches("[data-nt-quitar]") && sub) {
         await api("/api/push/quitar", { endpoint: sub.endpoint }).catch(() => {});
         await sub.unsubscribe();
         sub = null;
-        aviso("Notificaciones desactivadas en este dispositivo.");
+        aviso("Notificaciones apagadas en este navegador.");
+      } else if (b.matches("[data-nt-probar]")) {
+        const r = await api("/api/push/probar", {});
+        aviso(r.ok ? "Enviada: debería llegarte en unos segundos." : "No se pudo enviar. Apágalas y actívalas otra vez.", !r.ok);
       }
-    } catch (e) { caja.checked = false; aviso(e.message, true); }
-    caja.disabled = false;
-    probar.hidden = !caja.checked;
+    } catch (x) { aviso(x.message, true); }
+    pintarWeb();
   };
-  probar.onclick = async () => {
-    try { const r = await api("/api/push/probar", {}); aviso(r.ok ? "Enviada: debería llegarte en unos segundos." : "No se pudo enviar. Desactívalas y actívalas otra vez.", !r.ok); }
-    catch (e) { aviso(e.message, true); }
-  };
+  pintarWeb();
 })().catch(() => {});

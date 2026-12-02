@@ -194,3 +194,13 @@ api("/api/enganche/inicio/").then((d) => {
   tira.innerHTML = tarjetas.join("");
   document.getElementById("camino")?.before(tira);
 }).catch(() => {});
+
+// 💔 Racha perdida (recuperarla con diamantes) y, si no, 🔔 la invitación a las notificaciones (una sola cosa a la vez)
+setTimeout(async () => {
+  try {
+    const { revisarRachaPerdida } = await import("/js/racha-perdida.js");
+    if (await revisarRachaPerdida()) return;
+    const { invitarNotificaciones } = await import("/js/aviso-notificaciones.js");
+    invitarNotificaciones();
+  } catch { /* nada */ }
+}, 1200);

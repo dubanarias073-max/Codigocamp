@@ -113,9 +113,14 @@ def _estado_medalla(usuario_id, fecha):
 @login_required
 def medallas():
     """Tus medallas del mes (y el diseño de las 12 para mostrar las que te faltan)."""
+    from flask import request
     from datetime import date
     from servicios.medallas import diseno, medallas_de
-    anio = date.today().year
+    try:
+        anio = int(request.args.get("anio") or date.today().year)
+    except (TypeError, ValueError):
+        anio = date.today().year
+    anio = max(2000, min(2100, anio))
     from models import MedallaOtorgada
     especiales = [{"nombre": o.medalla.nombre, "descripcion": o.medalla.descripcion, "icono": o.medalla.icono, "color": o.medalla.color,
                    "diseno": o.medalla.diseno or None, "motivo": o.motivo, "fecha": o.creada_en.date().isoformat()}

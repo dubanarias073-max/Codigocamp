@@ -35,7 +35,7 @@
 .producto .ic{transition:transform .25s}
 .producto:hover .ic{transform:scale(1.18) rotate(-6deg)}
 .producto.rareza-legendario .ic{animation:flota 2.4s ease-in-out infinite}
-.producto.tuyo{opacity:.8}
+.producto.tuyo{opacity:1}   /* antes se veía apagado (80%): ahora lo indica la etiqueta «Tuyo» */
 .producto .bj:disabled{opacity:.6}
 @keyframes brillo{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 @keyframes flota{50%{transform:translateY(-6px)}}
@@ -166,3 +166,8 @@
 .tienda-ligera .producto.rareza-epico::after{display:none}
 .tienda-ligera .producto-icon,.tienda-ligera .vista-cursor img,.tienda-ligera .vista-avatar svg{filter:none}
 .tienda-ligera .cofre-fondo{backdrop-filter:none;background:rgba(5,8,20,.86)}
+/* Fondos ilustrados en las tarjetas: en modo ligero sin textura ni desenfoques animados */
+.tienda-ligera .vista .et-grano,.tienda-ligera .vista .et-vineta{display:none}
+.tienda-ligera .vista .es-nube,.tienda-ligera .vista .ef-cortina{animation:none!important}
+.vista img,.vista image{image-rendering:auto}
+

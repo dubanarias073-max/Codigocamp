@@ -230,7 +230,33 @@ def _resumen(e):
     emoji, rol, _ = E.ROLES.get(e.rol, ("💼", e.rol, ""))
     return {"id": e.id, "rol": e.rol, "rol_nombre": rol, "emoji": emoji, "nivel": E.NIVELES.get(e.nivel, ("", ""))[0], "tipo": E.TIPOS.get(e.tipo, ("", e.tipo))[1],
             "estado": e.estado, "puntaje": e.puntaje, "veredicto": (e.informe or {}).get("titulo"), "fecha": _iso(e.creado_en),
-            "preguntas": len([q for q in e.plan if q["tipo"] != "repregunta"])}
+            "preguntas": len([q for q in e.plan if q["tipo"] != "repregunta"]),
+            # para «🔁 Repetir» desde el historial (misma configuración)
+            "config": {"rol": e.rol, "nivel": e.nivel, "tipo": e.tipo, "duracion": e.duracion, "tecnologias": e.tecnologias or [],
+                       "empresa": e.empresa or "", "codigo": bool(e.con_codigo)}}
+
+
+def _progreso(historial):
+    """Cómo vas: notas de las entrevistas terminadas (de la más vieja a la más nueva) y promedio por competencia."""
+    terminadas = [h for h in historial if h.estado == "terminada" and h.puntaje is not None]
+    notas = [{"id": h.id, "puntaje": h.puntaje, "fecha": _iso(h.creado_en), "rol": E.ROLES.get(h.rol, ("💼", h.rol, ""))[1]}
+             for h in reversed(terminadas[:12])]
+    acc = {}
+    for h in terminadas:
+        comp = (h.informe or {}).get("competencias")
+        if isinstance(comp, dict):
+            for k, v in comp.items():
+                if isinstance(v, (int, float)) and k in E.COMPETENCIAS:
+                    acc.setdefault(k, []).append(v)
+    competencias = [{"clave": k, "nombre": E.COMPETENCIAS[k], "nota": round(sum(v) / len(v))} for k, v in acc.items()]
+    competencias.sort(key=lambda c: -c["nota"])
+    tendencia = None
+    if len(notas) >= 2:
+        ult = [n["puntaje"] for n in notas[-3:]]
+        ant = [n["puntaje"] for n in notas[:-3]] or [notas[0]["puntaje"]]
+        tendencia = round(sum(ult) / len(ult) - sum(ant) / len(ant))
+    return {"notas": notas, "competencias": competencias, "tendencia": tendencia, "terminadas": len(terminadas),
+            "aprobadas": sum(1 for h in terminadas if h.puntaje >= 80)}
 
 
 def _publico(e, transicion=None):
@@ -267,7 +293,8 @@ def opciones():
                    tipos=[{"clave": k, "emoji": v[0], "nombre": v[1], "texto": v[2]} for k, v in E.TIPOS.items()],
                    duraciones=[{"clave": k, "nombre": v[0], "preguntas": v[1]} for k, v in E.DURACIONES.items()],
                    cupo=_cupo(current_user.id), ia=_hay_ia(), historial=[_resumen(h) for h in historial],
-                   mejor=max(terminadas) if terminadas else None, promedio=round(sum(terminadas) / len(terminadas)) if terminadas else None)
+                   mejor=max(terminadas) if terminadas else None, promedio=round(sum(terminadas) / len(terminadas)) if terminadas else None,
+                   progreso=_progreso(historial))
 
 
 @bp.post("/api/entrevistas/")

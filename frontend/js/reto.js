@@ -120,8 +120,18 @@ const RENDER = {
     if (q.codigo) cont.append(el("pre", q.codigo, "cod"));
     let sel = null; const botones = q.opciones.map((t, i) => {
       const b = el("button", null, "opc"); b.type = "button";
+      b.setAttribute("aria-pressed", "false");
       b.append(el("kbd", String(i + 1), "opc-n"), el("span", t));
-      b.onclick = () => { sel = t; botones.forEach((x) => x.classList.toggle("sel", x === b)); cambio(); }; cont.append(b); return b; });
+      b.onclick = () => {
+        sel = t;
+        botones.forEach((x) => { const activa = x === b; x.classList.toggle("sel", activa); x.setAttribute("aria-pressed", String(activa)); });
+        cambio();
+      };
+      cont.append(b); return b; });
+    if (q.opciones.length <= 9) {
+      cont.dataset.opcionesTeclado = "1";
+      cont._selectorAtajo = (tecla) => botones[tecla - 1]?.click();
+    }
     return { obtener: () => sel, bloquear: () => botones.forEach((b) => { b.disabled = true; }) };
   },
   completar(q, cont, cambio) {

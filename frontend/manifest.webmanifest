@@ -6,6 +6,13 @@
   "lang": "es",
   "dir": "ltr",
   "start_url": "/pages/inicio.html?app=1",
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.codigocamp.app"
+    }
+  ],
+  "prefer_related_applications": false,
   "scope": "/",
   "display": "standalone",
   "display_override": [

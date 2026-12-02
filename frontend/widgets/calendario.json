@@ -7,7 +7,7 @@
       { "type": "Column", "width": "stretch", "items": [{ "type": "TextBlock", "text": "Calendario de racha", "weight": "Bolder", "size": "Small", "color": "Warning" }] },
       { "type": "Column", "width": "auto", "items": [{ "type": "TextBlock", "text": "${titulo}", "weight": "Bolder", "size": "Small" }] }
     ] },
-    { "type": "TextBlock", "text": "L  M  X  J  V  S  D", "fontType": "Monospace", "isSubtle": true, "horizontalAlignment": "Center", "spacing": "Small" },
+    { "type": "TextBlock", "text": "L  M  M  J  V  S  D", "fontType": "Monospace", "isSubtle": true, "horizontalAlignment": "Center", "spacing": "Small" },
     { "type": "TextBlock", "text": "${semana_texto}", "size": "Large", "horizontalAlignment": "Center", "spacing": "None" },
     { "type": "FactSet", "spacing": "Medium", "facts": [
       { "title": "Mejor racha", "value": "${racha_maxima} días" },
