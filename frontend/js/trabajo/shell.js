@@ -1386,7 +1386,7 @@ COMANDOS.python = async function python(a, io) {
   if (delServidor) return pythonEnServidor(this, io, f, a.slice(1), delServidor);
   // input(): los datos se piden en la terminal (o llegan pegados / por tubería) y Python los lee en orden.
   const lee = LEE_ENTRADA.python.test(f.codigo) || [...importsLocales(io.py(), f.ruta)].some((r) => LEE_ENTRADA.python.test(io.py().files[r] ?? ""));
-  // Con JSPI el programa se pausa en cada input() y escribes en la terminal (como VS Code); si no, se piden antes.
+  // Con JSPI el programa se pausa en cada input() y escribes en la terminal (como en un editor profesional); si no, se piden antes.
   const entrada = lee && !PAUSA_PYTHON ? await pedirEntrada(io, "python", "input(") : io.entrada ?? null;
   if (io.sesion.senal?.aborted) return 130;
   return ej({ ...contexto(this, io), ...extra, ruta: f.ruta, codigo: f.codigo, args: a.slice(1), entrada });
@@ -1578,7 +1578,7 @@ export function archivosAuxiliares(py, lenguaje, rutaPrincipal) {
 export const PAUSA_PYTHON = typeof globalThis.WebAssembly?.Suspending === "function";
 
 /** Conversa con un programa que corre en el servidor: muestra lo que imprime y le manda cada línea que escribes
- *  (como la terminal de VS Code). Ctrl+D = fin de la entrada; Ctrl+C = detener. */
+ *  (como en un editor profesional). Ctrl+D = fin de la entrada; Ctrl+C = detener. */
 async function conversar(shell, io, sid, inicial = "") {
   const ss = shell.ejecutores.sesionServidor;
   if (inicial) io.out(inicial);

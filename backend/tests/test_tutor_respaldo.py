@@ -82,7 +82,8 @@ class NivelPensarTest(unittest.TestCase):
         self.assertEqual(nivel_pensar("qué es una variable en python"), "minimal")
         self.assertEqual(nivel_pensar("no funciona mi código:\n```py\nprint(x)\n```"), "low")
         self.assertEqual(nivel_pensar("cambia el color del botón", copiloto=True), "low")
-        self.assertEqual(nivel_pensar("refactoriza todo el proyecto", copiloto=True), "medium")
+        self.assertEqual(nivel_pensar("refactoriza todo el proyecto", copiloto=True), "low", "pedidos cortos: responde rápido")
+        self.assertEqual(nivel_pensar("refactoriza todo el proyecto " + "con estas reglas " * 60, copiloto=True), "medium")
         # lo fácil va al modelo rápido; código, errores, adjuntos y copiloto no
         self.assertTrue(es_facil("qué es una variable"))
         self.assertTrue(es_facil("hola codi"))

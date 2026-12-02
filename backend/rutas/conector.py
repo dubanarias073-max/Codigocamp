@@ -179,7 +179,7 @@ def ejecutar(cid):
 @bp.post("/api/conector/<int:cid>/terminal")
 @login_required
 def abrir_terminal(cid):
-    """Terminal REAL del equipo (pseudo-terminal, como la de VS Code): shell interactiva con colores, nano/vim, htop,
+    """Terminal REAL del equipo (pseudo-terminal, como la de un editor profesional): shell interactiva con colores, nano/vim, htop,
     Python interactivo, Tab para completar… Lo que escribes va tal cual al equipo; la salida vuelve por /orden/<id>."""
     data = json_body() if request.data else {}
     if isinstance(data, tuple):
@@ -547,7 +547,7 @@ if sock:
     @sock.route("/api/conector/orden/<oid>/ws", bp=bp)
     def ws_terminal(ws, oid):
         """Terminal del navegador por WebSocket: las teclas van y la salida vuelve al instante, sin una petición por tecla
-        (como la terminal de VS Code). Usa la sesión de la página; solo desde este mismo sitio (no desde otras webs)."""
+        (como en un editor profesional). Usa la sesión de la página; solo desde este mismo sitio (no desde otras webs)."""
         from urllib.parse import urlparse
         origen = request.headers.get("Origin", "")
         if not current_user.is_authenticated or (origen and urlparse(origen).netloc != request.host):

@@ -2,7 +2,7 @@
 
 Usa dulwich (Git escrito en Python): el servidor NO necesita tener Git instalado. Cada repositorio es una carpeta
 «bare» en  almacen_archivos/_equipos/<equipo>/<repo>.git  y se puede clonar y enviar con cualquier Git:
-el de Trabajo (en el navegador), el de tu computador a través del Conector, VS Code, GitHub Desktop…
+el de Trabajo (en el navegador), el de tu computador a través del Conector, tu editor, GitHub Desktop…
 """
 import difflib
 import io

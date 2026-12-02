@@ -2,7 +2,7 @@
 
   · Equipos con miembros e invitaciones (dueño, editor, lector).
   · Repositorios Git de verdad: se clonan y se envían con el Git de Trabajo, con el de tu computador (Conector),
-    VS Code o GitHub Desktop:   git clone <dirección>/git/<equipo>/<repo>.git
+    un editor profesional o GitHub Desktop:   git clone <dirección>/git/<equipo>/<repo>.git
     Desde fuera del navegador Git pide usuario y contraseña: tu correo y una «clave de Git» (Equipos → Claves).
   · Ver el código, las ramas y los commits con sus cambios; descargar en .zip.
   · Tareas (tablero pendiente / en curso / hecha), solicitudes de cambio (pull requests) con revisión y fusión,

@@ -11,15 +11,29 @@ const valor = (v) => esc(JSON.stringify(v));
 const llamada = (fn, args) => `${fn}(${args.map((a) => JSON.stringify(a)).join(", ")})`;
 
 // ---------------------------------------------------------------------------------------------- pestañas ----
-const PANEL = { retos: "pRetos", entrevistas: "pEntrevistas", rutas: "pRutas", certificados: "pCertificados" };
+const PANEL = { retos: "pRetos", proyectos: "pProyectos", entrevistas: "pEntrevistas", rutas: "pRutas", certificados: "pCertificados" };
 const cargado = {};
 function mostrar(tab) {
   if (!PANEL[tab]) tab = "retos";
   document.querySelectorAll(".pr-tabs a").forEach((a) => { a.classList.toggle("on", a.dataset.tab === tab); a.toggleAttribute("aria-current", a.dataset.tab === tab); });
   for (const [k, id] of Object.entries(PANEL)) $(id).hidden = k !== tab;
-  if (!cargado[tab]) { cargado[tab] = true; ({ retos: cargarRetos, entrevistas: () => import("/js/entrevistas-panel.js").then((m) => m.pintarPanel($("pEntrevistas"))), rutas: cargarRutas, certificados: cargarCertificados })[tab]().catch((e) => { $(PANEL[tab]).innerHTML = `<p class="pr-vacio">${esc(e.message)}</p>`; cargado[tab] = false; }); }
+  if (!cargado[tab]) { cargado[tab] = true; ({ retos: cargarRetos, proyectos: cargarProyectos, entrevistas: () => import("/js/entrevistas-panel.js").then((m) => m.pintarPanel($("pEntrevistas"))), rutas: cargarRutas, certificados: cargarCertificados })[tab]().catch((e) => { $(PANEL[tab]).innerHTML = `<p class="pr-vacio">${esc(e.message)}</p>`; cargado[tab] = false; }); }
 }
 addEventListener("hashchange", () => mostrar(location.hash.slice(1)));
+
+// ---------------------------------------------------------------------------------- proyectos guiados ----
+async function cargarProyectos() {
+  const d = await api("/api/proyectos-guiados/");
+  const ICONO_LENG = { html: "🌐 HTML y CSS", javascript: "🟨 JavaScript", python: "🐍 Python", sql: "🗄️ SQL" };
+  $("pProyectos").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">🛠️ Proyectos guiados</h1><p class="sub">Construye un proyecto real en <b>Trabajo</b>, paso a paso. Codi revisa cada paso y, al terminar, ganas <b>💎 ${d.premio}</b>.</p></header>
+    <div class="pg-grid">${d.proyectos.map((p) => {
+      const pct = Math.round((p.paso / p.pasos.length) * 100);
+      return `<article class="pg-card${p.terminado ? " hecho" : ""}"><div class="pg-ic">${p.icono}</div><div class="pg-cuerpo"><h2>${esc(p.titulo)}</h2>
+        <p>${esc(p.descripcion)}</p><div class="pg-meta"><span>${ICONO_LENG[p.lenguaje] || esc(p.lenguaje)}</span><span>${esc(p.nivel)}</span><span>⏱️ ${p.minutos} min</span><span>${p.pasos.length} pasos</span></div>
+        ${p.empezado ? `<div class="pg-barra"><i style="width:${pct}%"></i></div><small class="pg-av">${p.terminado ? "✅ Terminado" : `Paso ${p.paso + 1} de ${p.pasos.length}`}</small>` : ""}
+        <a class="bj" href="/pages/trabajo.html?guiado=${encodeURIComponent(p.id)}">${p.terminado ? "Ver en Trabajo" : p.empezado ? "Continuar" : "Empezar"}</a></div></article>`;
+    }).join("")}</div>`;
+}
 // el editor flotante lleva el teclado propio y la tecla Tab
 function editorDeCodigo(ta) {
   ta.addEventListener("keydown", (e) => {

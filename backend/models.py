@@ -535,19 +535,6 @@ class AppLoginCode(db.Model):
     espera_hash = db.Column(db.String(64), nullable=True, index=True)
 
 
-class Traduccion(db.Model):
-    """Textos de CódigoCamp traducidos por la IA (retos, lecciones, avisos): se traducen una sola vez y se reutilizan."""
-    __tablename__ = "traducciones"
-    __table_args__ = (db.UniqueConstraint("idioma", "huella", name="uq_traduccion"),)
-
-    id = db.Column(db.Integer, primary_key=True)
-    idioma = db.Column(db.String(5), nullable=False)
-    huella = db.Column(db.String(40), nullable=False)   # sha1 del texto original
-    original = db.Column(db.Text, nullable=False)
-    texto = db.Column(db.Text, nullable=False)
-    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-
-
 class Conector(db.Model):
     """Un computador o celular que su dueño conectó a Trabajo con el Conector de CódigoCamp (codigocamp-conector.py).
     Mientras el programa está abierto en ese equipo, la terminal de Trabajo ejecuta comandos de verdad en la carpeta que
@@ -814,6 +801,99 @@ class AvisoEnviado(db.Model):
     usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_aviso_usuario"), nullable=False, index=True)
     tipo = db.Column(db.String(20), nullable=False)
     fecha = db.Column(db.Date, nullable=False)
+
+
+class RachaPerdida(db.Model):
+    """La última racha que se perdió (para «recuperarla con diamantes» unos días después, como en Duolingo)."""
+    __tablename__ = "rachas_perdidas"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_racha_perdida_usuario"), primary_key=True)
+    racha = db.Column(db.Integer, nullable=False)              # días que tenía
+    ultima = db.Column(db.Date, nullable=False)                # último día que practicó antes de perderla
+    volvio = db.Column(db.Date, nullable=False)                # día en que volvió (y la racha empezó de nuevo)
+    reparada = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class HojaDeVida(db.Model):
+    """La hoja de vida de cada persona (texto) y la última revisión de Codi. Se usa también en las entrevistas."""
+    __tablename__ = "hojas_de_vida"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_hoja_vida_usuario"), primary_key=True)
+    texto = db.Column(db.Text, nullable=False, default="")
+    archivo = db.Column(db.String(160), nullable=False, default="")
+    analisis = db.Column(TextoJSON, nullable=True)
+    actualizado = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class PerfilExtra(db.Model):
+    """Lo que cada persona personaliza y acumula en los juegos: banner, frase, lenguaje favorito, logro destacado,
+    título del álbum, polvo de estrella, récords de minijuegos y contadores para logros secretos (todo en JSON)."""
+    __tablename__ = "perfiles_extra"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_perfil_extra_usuario"), primary_key=True)
+    datos = db.Column(TextoJSON, nullable=False, default=dict)
+    actualizado = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class CartaObtenida(db.Model):
+    """Cartas del álbum: cuántas tiene de cada una (las repetidas se pueden convertir en polvo o regalar)."""
+    __tablename__ = "cartas_obtenidas"
+    __table_args__ = (db.UniqueConstraint("usuario_id", "clave", name="uq_carta"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_carta_usuario"), nullable=False, index=True)
+    clave = db.Column(db.String(60), nullable=False)
+    cantidad = db.Column(db.SmallInteger, nullable=False, default=1)
+    brillante = db.Column(db.Boolean, nullable=False, default=False)   # versión holográfica (sale muy poco)
+    nueva = db.Column(db.Boolean, nullable=False, default=True)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class Regalo(db.Model):
+    """Un regalo entre amigos: un artículo de la tienda (lo paga quien regala) o una carta repetida del álbum."""
+    __tablename__ = "regalos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    de_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_regalo_de"), nullable=False, index=True)
+    para_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_regalo_para"), nullable=False, index=True)
+    tipo = db.Column(db.String(12), nullable=False)          # cosmetico | potenciador | carta
+    clave = db.Column(db.String(60), nullable=False)
+    mensaje = db.Column(db.String(140), nullable=False, default="")
+    abierto = db.Column(db.Boolean, nullable=False, default=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RachaAmigo(db.Model):
+    """Racha compartida entre dos amigos: sube un día cada vez que LOS DOS practican ese día (como en Duolingo).
+    Si uno de los dos falla un día, se apaga (y se puede volver a empezar)."""
+    __tablename__ = "rachas_amigos"
+    __table_args__ = (db.UniqueConstraint("a_id", "b_id", name="uq_racha_amigo"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    a_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_racha_amigo_a"), nullable=False, index=True)   # el id menor
+    b_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_racha_amigo_b"), nullable=False, index=True)   # el id mayor
+    invito_id = db.Column(db.Integer, nullable=False)                    # quién la propuso
+    estado = db.Column(db.String(12), nullable=False, default="pendiente")   # pendiente | activa
+    racha = db.Column(db.Integer, nullable=False, default=0)
+    mejor = db.Column(db.Integer, nullable=False, default=0)
+    ultima = db.Column(db.Date, nullable=True)                           # último día en que practicaron los dos
+    creada_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class AjustesAvisos(db.Model):
+    """Qué notificaciones quiere cada persona (como en Duolingo) y a qué hora le llega el recordatorio del día.
+    Valen para la app de Android y para las notificaciones del navegador; los correos tienen los suyos (EmailSettings)."""
+    __tablename__ = "ajustes_avisos"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_ajustes_avisos_usuario"), primary_key=True)
+    recordatorio = db.Column(db.Boolean, nullable=False, default=True)        # recordatorio diario para practicar
+    hora = db.Column(db.SmallInteger, nullable=True)                          # hora del recordatorio (None = la de siempre)
+    ultimas_horas = db.Column(db.Boolean, nullable=False, default=True)       # 3, 2 y 1 hora antes de perder la racha
+    encargos = db.Column(db.Boolean, nullable=False, default=True)            # encargos del día sin terminar
+    repaso = db.Column(db.Boolean, nullable=False, default=True)              # preguntas falladas para repasar
+    liga = db.Column(db.Boolean, nullable=False, default=True)                # la liga termina hoy
+    medalla = db.Column(db.Boolean, nullable=False, default=True)             # últimos días para la medalla del mes
+    premium = db.Column(db.Boolean, nullable=False, default=True)             # Premium por vencer
 
 
 # ======================================================================= Tanda 2: duelos, retos y comunidad ==========

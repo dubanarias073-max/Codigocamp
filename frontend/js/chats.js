@@ -195,6 +195,11 @@ async function abrirPerfil() {
   const dias = ["D", "L", "M", "M", "J", "V", "S"];
   const foto = fotoDe({ foto: p.foto, avatar: p.avatar, nombre: p.nombre, cosmeticos: { marco: p.equipados.marco?.clave } }, { tam: 84 });
   const barra = (v, t, color) => `<span class="pf-barra"><i style="width:${t ? Math.min(100, Math.round(v * 100 / t)) : 0}%;${color ? `background:${esc(color)}` : ""}"></i></span>`;
+  if (p.estilo) queueMicrotask(() => import("/js/perfil-estilo.js").then((m) => {
+    const html = m.aplicarEstilo(p.estilo, c.querySelector("[data-banner]"));
+    const sitio = c.querySelector("[data-estilo]"); if (sitio) sitio.innerHTML = html;
+    if (p.estilo.banner === "ninguno") c.querySelector("[data-banner]")?.remove();
+  }).catch(() => {}));
   c.innerHTML = `
     <section class="pf-top">
       <span class="pf-foto">${foto}</span>
@@ -203,8 +208,9 @@ async function abrirPerfil() {
           <span class="pf-chip">⭐ Nivel ${p.nivel}</span>
           <span class="pf-chip${p.racha_actual ? " fuego" : ""}">🔥 ${p.racha_actual} día${p.racha_actual === 1 ? "" : "s"} de racha</span>
           ${p.activo_hoy ? '<span class="pf-chip ok">✅ Practicó hoy</span>' : ""}
-        </div></div>
+        </div><div data-estilo></div></div>
     </section>
+    <div class="pf-banner" data-banner aria-hidden="true"></div>
     <div class="pf-xp"><small>${p.xp_nivel}/100 XP para el nivel ${p.nivel + 1} · ${p.xp_total} XP en total</small>${barra(p.xp_nivel, 100)}</div>
     <section class="pf-stats">
       <div><b>${p.niveles_completados}</b><small>niveles de retos</small></div>

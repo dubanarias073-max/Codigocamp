@@ -287,7 +287,7 @@ Ejecútalos dentro de `backend` con el entorno virtual activado (`venv\Scripts\a
 
 | Función | Descripción |
 |---|---|
-| **Editor Monaco** | Mismo motor de VS Code con múltiples pestañas, búsqueda global (`Ctrl+Shift+F`) y paleta de comandos (`Ctrl+Shift+P`). |
+| **Editor Monaco** | Editor profesional con múltiples pestañas, búsqueda global (`Ctrl+Shift+F`) y paleta de comandos (`Ctrl+Shift+P`). |
 | **Vista previa (como Live Server)** | Se abre **al lado del código** (o como pestaña) y se **recarga sola** mientras escribes, sin perder dónde ibas. Tiene selector de páginas, atrás/adelante, tamaño celular/tableta y el botón ↗ **Abrir en el navegador**: una dirección real `https://<tu-servidor>/live/<clave>/index.html` que funciona en cualquier navegador o celular, con los enlaces entre páginas, el CSS, el JS y las imágenes, y que también se recarga sola al guardar. La página corre aislada (no puede usar la cuenta de quien la abre) y con «Cambiar enlace» el anterior deja de funcionar. |
 | **Varias vistas previas** | Una pestaña por página (index.html, login.html…) dentro del panel; «Ejecutar» en otro HTML abre otra vista. El enlace del navegador arma la página con el mismo motor que Trabajo (React/JSX, módulos, npm) y usa la dirección pública de `APP_URL` si entraste por localhost. |
 | **Cuentas de GitHub** | Varias cuentas: cambiar la activa, agregar otra, cerrar sesión de una o de todas (panel de Git o `gh auth login/switch/logout/status`). |

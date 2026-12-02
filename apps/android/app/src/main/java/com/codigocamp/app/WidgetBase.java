@@ -100,6 +100,7 @@ abstract class WidgetBase extends AppWidgetProvider {
     }
 
     RemoteViews vistas(Context c, JSONObject d, String error, boolean cerrada, int ancho, int alto) {
+        Codi.desde(d);   // 🤖 su compañero de estudio
         return vistas(c, d, error, cerrada, ancho);
     }
 

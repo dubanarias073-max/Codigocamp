@@ -1,4 +1,4 @@
-// Trabajo: espacio de trabajo con aspecto y comportamiento de VS Code.
+// Trabajo: espacio de trabajo con aspecto y comportamiento de un editor profesional.
 // Este archivo solo conecta las piezas (js/trabajo/*): guardado, explorador, editor, terminal, vista previa y asistente.
 import { api, aviso as avisoSimple, iniciar } from "/js/app.js";
 import { ventanaEscudo } from "/js/escudo-ventana.js";
@@ -10,7 +10,7 @@ import { dialogo, aviso, menuContextual } from "/js/trabajo/dialogos.js";
 import { abrirChatEnLinea } from "/js/trabajo/chatlinea.js";
 import { TEMAS, temaElegido } from "/js/trabajo/temas.js";
 import { Editor, unidadDeIndentacion } from "/js/trabajo/editor.js";
-import { cargarPyodide, crearEjecutores, transpilarModulo } from "/js/trabajo/ejecucion.js";
+import { cargarPyodide, crearEjecutores, escribirEnPyodide, transpilarModulo } from "/js/trabajo/ejecucion.js";
 import { modulosDePagina, proxyDeVite, usaModulos } from "/js/trabajo/modulos.js";
 import { Explorador } from "/js/trabajo/explorador.js";
 import * as FS from "/js/trabajo/fs.js";
@@ -53,7 +53,7 @@ import { construirVistaPrevia, paginaPrincipal, paginaQueUsa, paginaRemotaConPue
 import { incrustarRecursos, resolverDestino, urlDeArchivo, ORIGEN_VIRTUAL } from "/js/trabajo/virtual.js";
 import { alCambiarServidores, marcarCambio, servidores } from "/js/trabajo/servidorpy.js";
 
-// El editor de VS Code (Monaco) empieza a cargar ya, en paralelo con el resto (está en /vendor, sin CDN).
+// El el editor Monaco empieza a cargar ya, en paralelo con el resto (está en /vendor, sin CDN).
 const monacoListo = cargarMonaco().then(() => true, (e) => { console.warn("Se usa el editor simple:", e); return false; });
 const { user, prog } = await iniciar("trabajo");
 const $ = (id) => document.getElementById(id);
@@ -88,7 +88,7 @@ const guardarUI = () => {
   ui.expandidas = [...expandidas];
   try {
     localStorage.setItem(UI_STORAGE, JSON.stringify(ui));
-    // Como VS Code: al recargar con el equipo conectado vuelven las mismas pestañas
+    // Como un editor profesional: al recargar con el equipo conectado vuelven las mismas pestañas
     if (typeof equipoAbierto !== "undefined" && equipoAbierto) {
       localStorage.setItem(TABS_EQUIPO, JSON.stringify({ id: equipoAbierto.id, carpeta: equipoAbierto.carpeta, abiertos: ui.abiertos.filter((r) => r !== VISTA).slice(0, 30), activo: ui.activo }));
     }
@@ -367,10 +367,11 @@ function editorPara(ruta) {
   editores.set(ruta, ed);
   $("editores").appendChild(ed.raiz);
   ed.editor?.updateOptions?.(opcionesMonaco(ajustes, ed.ext));
+  if (/\.py$/i.test(ruta) && ed.editor && monacoVivo) import("/js/trabajo/depurador.js").then((D) => { estilosDepurador(D); ed.redibujarPuntos = D.conectarEditor(monacoVivo, ed.editor, ruta); }).catch(() => {});
   return ed;
 }
 
-// ------------------------------------------------------ como VS Code: ajustes, zoom, dividir, zen ----
+// ------------------------------------------------------ como en un editor profesional: ajustes, zoom, dividir, zen ----
 let ajustes = leerAjustes();
 function aplicarAjustes(nuevos = ajustes) {
   ajustes = nuevos;
@@ -471,7 +472,7 @@ function pintarMigas() {
   const raizMigas = equipoAbierto || nombreCompartido ? nombreProyectoVisible() : "mi-proyecto";
   const partes = r === VISTA ? [raizMigas, paginaVista || "Vista previa"] : [raizMigas, ...r.split("/")];
   if (r === VISTA) { $("migas").innerHTML = partes.map((p, i) => `<span class="${i === partes.length - 1 ? "ultima" : ""}">${escH(p)}</span>`).join(""); return; }
-  // Como VS Code: cada parte de la ruta es un botón que abre la lista de esa carpeta para navegar o abrir archivos
+  // Como un editor profesional: cada parte de la ruta es un botón que abre la lista de esa carpeta para navegar o abrir archivos
   const segs = r.split("/");
   $("migas").innerHTML = partes.map((p, i) => {
     const carpeta = i === 0 ? "" : segs.slice(0, i).join("/");
@@ -480,7 +481,7 @@ function pintarMigas() {
   }).join("");
 }
 
-/* ===== Menú de navegación de las migas (editor y ruta del equipo), como los breadcrumbs de VS Code ===== */
+/* ===== Menú de navegación de las migas (editor y ruta del equipo), como los breadcrumbs de un editor profesional ===== */
 let menuMigasAbierto = null;
 function cerrarMenuMigas() { menuMigasAbierto?.remove(); menuMigasAbierto = null; }
 /**
@@ -642,13 +643,34 @@ async function pedirAServidor(url, { method = "GET", headers = [], body = null }
   if (!srv) throw new Error(`No hay ningún servidor en ${u.host}`);
   return srv.pedir({ method, url: u.pathname + u.search, headers, body });
 }
-/** Cliente HTTP de Trabajo: decide quién hace la petición.
- *  · localhost con un servidor encendido en Trabajo (FastAPI, Flask, Express…) → ese servidor.
- *  · localhost o tu red con la carpeta de tu equipo abierta → tu equipo, por el Conector (como curl en tu terminal).
- *  · internet → el puente seguro del servidor de CódigoCamp (sin bloqueos CORS; no llega a redes internas). */
-async function enviarHttp({ metodo, url, cabeceras, cuerpo, verificar = true }) {
+/** Cliente HTTP de Trabajo: decide quién hace la petición. Funciona igual en la nube (normal) y con tu equipo (conectado):
+ *  · http://localhost:5173 (la vista previa) → los archivos del proyecto (y el proxy de vite.config.js), como Vite.
+ *  · localhost con un servidor encendido en Trabajo (FastAPI, Flask, Express, PHP, Docker…) → ese servidor.
+ *  · localhost o tu red con tu equipo conectado → tu equipo, por el Conector (como curl en tu terminal).
+ *  · internet → el puente seguro del servidor de CódigoCamp; si este servidor no permite salir a internet y tienes tu
+ *    equipo conectado, la petición sale desde tu equipo. Con «Enviar desde» se puede elegir a mano. */
+const MIME_HTTP = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
+  json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", md: "text/markdown; charset=utf-8", svg: "image/svg+xml", xml: "application/xml", csv: "text/csv; charset=utf-8" };
+let viaHttp = "auto";   // auto | servidor | equipo
+try { viaHttp = localStorage.getItem(`cc-http-via:${CUENTA}`) || "auto"; } catch { /* nada */ }
+function elegirViaHttp(v) { viaHttp = v; try { localStorage.setItem(`cc-http-via:${CUENTA}`, v); } catch { /* nada */ } }
+/** El equipo con el que se hacen las peticiones: el de la carpeta abierta o, si no, el primero conectado. */
+async function equipoParaHttp() {
+  const disco = entradas?.disco;
+  if (disco?.esEquipo && disco.equipo) return disco.equipo;
+  const vivos = (await Conector.listarEquipos().catch(() => [])).filter((e) => e.en_linea);
+  return vivos[0] || null;
+}
+async function httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar }) {
+  let r;
+  try { r = await Conector.fsEquipo(equipo, "http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar }); }
+  catch (e) { throw new Error(/Acción no válida/i.test(e.message) ? "Actualiza el Conector de tu equipo (versión 13 o más nueva) para hacer peticiones desde tu equipo: descárgalo otra vez desde Trabajo → Conectar mi equipo." : e.message); }
+  return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: `Tu equipo (${equipo.equipo || "Conector"})` };
+}
+async function enviarHttp({ metodo, url, cabeceras = [], cuerpo, verificar = true }, saltos = 0) {
   let u;
-  try { u = new URL(url); } catch { throw new Error("La dirección no es válida."); }
+  try { u = new URL(url); } catch { throw new Error("La dirección no es válida. Escríbela completa, por ejemplo http://localhost:8000/api o https://api.github.com"); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error("Solo se pueden hacer peticiones http:// o https://");
   const host = u.hostname.replace(/^\[|\]$/g, "");
   const local = /^(localhost|127(\.\d+){3}|0\.0\.0\.0|::1)$/i.test(host) || host.endsWith(".localhost");
   const privada = local || /^(10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(host) || host.endsWith(".local");
@@ -656,27 +678,62 @@ async function enviarHttp({ metodo, url, cabeceras, cuerpo, verificar = true }) 
   const puerto = Number(u.port || (u.protocol === "https:" ? 443 : 80));
   const srv = local ? servidores.get(puerto) : null;
   const inicio = performance.now();
-  if (srv && srv.pedir) {
+  const ms = () => Math.round(performance.now() - inicio);
+  // 1) Un servidor encendido en Trabajo (en el navegador)
+  if (srv && srv.pedir && viaHttp !== "equipo") {
     const r = await srv.pedir({ method: metodo, url: u.pathname + u.search, headers: cabeceras, body: bytes });
     const b = r.body instanceof Uint8Array ? r.body : new Uint8Array(r.body || []);
-    return { status: r.status, razon: r.statusText || "", cabeceras: r.headers || [], cuerpo: b, ms: Math.round(performance.now() - inicio), via: `Tu servidor de Trabajo (puerto ${puerto})` };
+    return { status: r.status, razon: r.statusText || "", cabeceras: r.headers || [], cuerpo: b, ms: ms(), via: `Tu servidor de Trabajo (puerto ${puerto})` };
   }
-  const disco = entradas?.disco;
-  if (privada && disco?.esEquipo) {
-    let r;
-    try { r = await disco.fs("http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar }); }
-    catch (e) { throw new Error(/Acción no válida/i.test(e.message) ? "Actualiza el Conector de tu equipo (versión 13 o más nueva) para hacer peticiones a tu equipo: descárgalo otra vez desde Trabajo → Conectar mi equipo." : e.message); }
-    return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: "Tu equipo (Conector)" };
+  // 2) Un servidor de desarrollo en un contenedor (npm run dev, Docker…): tiene su dirección pública en CódigoCamp
+  if (srv && srv.externo && viaHttp !== "equipo") {
+    const destino = new URL(u.pathname + u.search, srv.externo.endsWith("/") ? srv.externo : srv.externo + "/").href;
+    const r = await fetch(destino, { method: metodo, headers: cabeceras.filter(([k]) => !/^(host|content-length|cookie)$/i.test(k)), body: bytes && !/^(GET|HEAD)$/.test(metodo) ? bytes : undefined, credentials: "include", redirect: "follow" });
+    const b = new Uint8Array(await r.arrayBuffer());
+    return { status: r.status, razon: r.statusText, cabeceras: [...r.headers.entries()], cuerpo: b, ms: ms(), via: `Tu servidor de desarrollo (puerto ${puerto})` };
   }
-  if (local) throw new Error(`No hay ningún servidor encendido en el puerto ${puerto}. Enciéndelo en la terminal (por ejemplo: fastapi dev main.py, flask --app app run o node server.js) o abre la carpeta de tu equipo para llegar a los servidores de tu computador.`);
-  if (privada) throw new Error(`${host} es una dirección de tu red local: solo se puede usar con la carpeta de tu equipo abierta (Conector).`);
-  const r = await api("/api/trabajo/cliente-http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar });
-  return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: "Internet (servidor de CódigoCamp)" };
+  // 3) La vista previa de Trabajo (http://localhost:5173): los archivos del proyecto, como el servidor de Vite
+  if (local && `${u.protocol}//${u.host}` === ORIGEN_VIRTUAL && viaHttp !== "equipo") {
+    const py = proyecto(), raiz = raizVista(py);
+    const d = resolverDestino(py, raiz, url, proxyDeVite(py, raiz));
+    if (d.tipo === "remoto" && saltos < 3) { const r = await enviarHttp({ metodo, url: d.url, cabeceras, cuerpo, verificar }, saltos + 1); return { ...r, via: `${r.via} · por el proxy de vite.config.js` }; }
+    if (d.tipo === "archivo") {
+      const t = py.files[d.ruta];
+      const m = leerMarcador(t);
+      let b, tipo = MIME_HTTP[d.ruta.split(".").pop().toLowerCase()] || "application/octet-stream";
+      if (m) { const r = await fetch(`/api/trabajo/archivos/${m.hash}`, { credentials: "include" }); b = new Uint8Array(await r.arrayBuffer()); tipo = m.tipo; }
+      else b = new TextEncoder().encode(String(t ?? ""));
+      const cuerpoResp = metodo === "HEAD" ? new Uint8Array() : b;
+      return { status: 200, razon: "OK", cabeceras: [["content-type", tipo], ["content-length", String(b.length)]], cuerpo: cuerpoResp, ms: ms(), via: `Vista previa de Trabajo (${d.ruta})` };
+    }
+    const txt = `Cannot ${metodo} ${u.pathname}`;
+    return { status: 404, razon: "Not Found", cabeceras: [["content-type", "text/plain; charset=utf-8"]], cuerpo: new TextEncoder().encode(txt), ms: ms(), via: "Vista previa de Trabajo" };
+  }
+  // 4) Tu equipo (Conector): localhost y tu red; internet si lo eliges o si este servidor no deja salir a internet
+  const quiereEquipo = viaHttp === "equipo" || (viaHttp === "auto" && (privada || entradas?.disco?.esEquipo));
+  if (quiereEquipo) {
+    const equipo = await equipoParaHttp();
+    if (equipo) return httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar });
+    if (viaHttp === "equipo") throw new Error("No hay ningún equipo conectado. Abre el Conector en tu computador (Trabajo → Conectar mi equipo) o cambia «Enviar desde» a Automático.");
+  }
+  if (local) throw new Error(`No hay ningún servidor encendido en el puerto ${puerto}. Enciéndelo en la terminal (por ejemplo: fastapi dev main.py, flask --app app run o node server.js), o conecta tu equipo para llegar a los servidores de tu computador.`);
+  if (privada) throw new Error(`${host} es una dirección de tu red local: para llegar a ella conecta tu equipo (Trabajo → Conectar mi equipo).`);
+  // 5) Internet: el puente seguro del servidor de CódigoCamp
+  try {
+    const r = await api("/api/trabajo/cliente-http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar });
+    return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: "Internet (servidor de CódigoCamp)" };
+  } catch (e) {
+    if (viaHttp !== "servidor" && (e.estado === 403 || e.status === 403 || /no permite peticiones a internet/i.test(e.message))) {
+      const equipo = await equipoParaHttp();
+      if (equipo) return httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar });
+    }
+    throw e;
+  }
 }
 /** Crea un archivo nuevo (cliente HTTP o base de datos) con un nombre libre y lo abre. */
 // ------------------------------------------------ Cliente HTTP: una herramienta propia, no un archivo ----
 // Las colecciones se guardan aparte (por cuenta, en este navegador), no dentro del proyecto.
-// Se pueden importar desde un .http y exportar a .http (formato REST Client de VS Code).
+// Se pueden importar desde un .http y exportar a .http (formato REST Client de un editor profesional).
 const CLAVE_HTTP = `cc-http-col:${CUENTA}`;
 let clienteHttp = null;
 function leerColeccionHttp() { try { return localStorage.getItem(CLAVE_HTTP); } catch { return null; } }
@@ -697,6 +754,7 @@ function abrirClienteHttp() {
     clienteHttp = new VisorHTTP({ titulo: "Cliente HTTP", texto: leerColeccionHttp() ?? plantillaHttp(),
       guardar: guardarColeccionHttp,
       enviar: (pet) => enviarHttp(pet),
+      via: { valor: () => viaHttp, cambiar: elegirViaHttp },
       botones: [
         { texto: "⇩", titulo: "Importar peticiones de un archivo .http", fn: () => $("importarHttp").click() },
         { texto: "⇧", titulo: "Exportar la colección a un archivo .http", fn: exportarHttp },
@@ -836,7 +894,7 @@ function accionPuerto(acc, x) {
   if (acc === "pestana") { urlServidor = url; if (!ui.abiertos.includes(VISTA)) ui.abiertos.push(VISTA); activar(VISTA); return; }
   abrirUrlServidor(url);
 }
-// Como VS Code: «Tu aplicación que se ejecuta en el puerto 3000 está disponible»
+// Como un editor profesional: «Tu aplicación que se ejecuta en el puerto 3000 está disponible»
 const puertosVistos = new Set();
 alCambiarServidores((mapa) => {
   for (const p of puertosVistos) if (!mapa.has(p)) puertosVistos.delete(p);
@@ -1372,6 +1430,41 @@ function abrirExterno(href) {
   });
 }
 
+// ------------------------------------------------------------------------------------------ 🐞 depurador ----
+let cssDepurador = false;
+function estilosDepurador(D) {
+  if (cssDepurador) return;
+  cssDepurador = true;
+  const st = document.createElement("style"); st.textContent = D.CSS_DEPURADOR; document.head.append(st);
+}
+async function depurarActual() {
+  guardarArchivos();
+  const ruta = ui.activo;
+  if (!ruta || !/\.py$/i.test(ruta)) { aviso("El depurador funciona con archivos de Python (.py). Abre uno y vuelve a intentarlo.", { tipo: "info" }); return; }
+  const D = await import("/js/trabajo/depurador.js");
+  estilosDepurador(D);
+  const ed = editores.get(ruta);
+  const codigo = proyecto().files[ruta] ?? "";
+  let entradas = [];
+  if (/\binput\s*\(/.test(codigo)) {
+    const t = prompt("Tu programa usa input(). Escribe lo que vas a teclear, separado por | (ej.: Ana|20):", "");
+    if (t === null) return;
+    entradas = t.split("|");
+  }
+  aviso("🐞 Preparando el depurador…", { tipo: "info", ms: 1800 });
+  let t;
+  try {
+    const pyo = await cargarPyodide();
+    escribirEnPyodide(pyo, proyecto());
+    pyo.runPython(`import os, sys\nos.chdir("/workspace/${FS.carpetaDe(ruta).replace(/"/g, "")}" or "/workspace")\nsys.path.insert(0, os.getcwd()) if os.getcwd() not in sys.path else None`);
+    t = await D.trazarPython(pyo, codigo, ruta, entradas);
+  } catch (e) { aviso(`No se pudo depurar: ${e.message || e}`, { tipo: "error" }); return; }
+  let capa = document.getElementById("dbgCapa");
+  if (!capa) { capa = document.createElement("div"); capa.id = "dbgCapa"; capa.className = "dbg-capa"; capa.hidden = true; document.body.append(capa); }
+  const dibujar = (l) => (ed?.redibujarPuntos ? ed.redibujarPuntos(l) : null);
+  D.abrirPanel(capa, t, { ruta, dibujar, editor: ed?.editor, alCerrar: () => {} });
+}
+
 function ejecutarActual() {
   guardarArchivos(); // ejecutar siempre usa lo último que escribiste
   // Cuenta para los encargos de hoy («Ejecuta tu código en Trabajo»)
@@ -1722,6 +1815,7 @@ function pintarEjecutar(corriendo = panel.hayProgramaCorriendo) {
   b.title = corriendo ? "Detener el programa que se está ejecutando" : "Ejecutar el archivo abierto (Ctrl+Enter)";
   b.setAttribute("aria-label", corriendo ? "Detener el programa" : "Ejecutar archivo");
 }
+$("depurar").onclick = () => depurarActual();
 $("ejecutar").onclick = () => { if (panel.hayProgramaCorriendo) panel.detener(); else ejecutarActual(); };
 $("autoGuardado").onclick = alternarAutoguardado;
 $("estadoGuardado").onclick = guardarAhora;
@@ -1773,18 +1867,19 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.shiftKey && k === "t") { e.preventDefault(); manejarAtajo("reabrir"); return; }
   if (e.altKey && !ctrl && k === "z") { e.preventDefault(); alternarAjusteLinea(); return; }
   if (e.key === "Escape" && zenAntes) { alternarZen(); return; }
-  // Acordes Ctrl+K … (como VS Code): Ctrl+K Z modo zen, Ctrl+K Ctrl+S atajos
+  // Acordes Ctrl+K … (como en un editor profesional): Ctrl+K Z modo zen, Ctrl+K Ctrl+S atajos
   if (ctrl && k === "k" && !e.shiftKey) { e.preventDefault(); manejarAtajo.acorde = Date.now(); return; }
   if (manejarAtajo.acorde && Date.now() - manejarAtajo.acorde < 1500) {
     if (k === "z" && !ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("zen"); return; }
     if (k === "s" && ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("atajos"); return; }
     if (k === "t" && ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("tema"); return; }
   }
-  // Terminal: Ctrl+Ñ (teclado en español, como VS Code), Ctrl+` o Ctrl+J. Con Shift: terminal nueva.
+  // Terminal: Ctrl+Ñ (teclado en español, como en un editor profesional), Ctrl+` o Ctrl+J. Con Shift: terminal nueva.
   const esEnye = k === "ñ" || e.code === "Semicolon" || e.key === "`" || e.code === "Backquote";
   if (ctrl && e.shiftKey && esEnye) { e.preventDefault(); manejarAtajo("nueva-terminal"); }
   else if (ctrl && !e.altKey && (esEnye || k === "j")) { e.preventDefault(); manejarAtajo("terminal"); }
   else if (ctrl && e.shiftKey && e.key.toLowerCase() === "m") { e.preventDefault(); verProblemas(); }
+  else if (ctrl && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); depurarActual(); }
   else if (ctrl && e.key.toLowerCase() === "b") { e.preventDefault(); alternarExplorador(); }
   else if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardarAhora(); }
 });
@@ -1920,7 +2015,12 @@ $("preguntar").onsubmit = async (event) => {
   const archivo = ui.activo && ui.activo !== VISTA && FS.tieneArchivo(proyecto(), ui.activo) ? ui.activo : null;
   let probs = [];
   try { probs = usarMonaco ? problemas().lista.slice(0, 30).map((x) => `${x.ruta}:${x.linea} ${x.mensaje}`) : []; } catch { /* sin editor */ }
-  const contexto = contextoProyecto(proyecto(), { abierto: archivo, abiertos: [...(ui.abiertos || [])], seleccion: seleccionActual(), problemas: probs, terminal: salidaTerminal(), copiloto });
+  const contexto = contextoProyecto(proyecto(), { abierto: archivo, abiertos: [...(ui.abiertos || [])], seleccion: seleccionActual(), problemas: probs, terminal: salidaTerminal(), copiloto, pregunta });
+  // Mientras espera: qué está haciendo (no se queda «pensando» sin decir nada)
+  const pasos = copiloto ? [[0, `Revisando tu proyecto (${(contexto.extra?.length || 0) + (contexto.archivo ? 1 : 0)} archivos)…`], [5000, "Buscando dónde está el problema…"], [12000, "Preparando los cambios…"], [25000, "Ya casi: escribiendo la respuesta…"]]
+    : [[0, "Pensando…"], [6000, "Revisando tu código…"], [15000, "Ya casi…"]];
+  const relojes = pasos.slice(1).map(([ms, t]) => setTimeout(() => { if (espera.isConnected && !espera.dataset.llego) formato(espera, t); }, ms));
+  formato(espera, pasos[0][1]);
   globalThis.__ccIAOcupada = true;   // mientras el chat espera, el texto fantasma no gasta cuota de la IA
   try {
     let pinta = 0;
@@ -1929,6 +2029,7 @@ $("preguntar").onsubmit = async (event) => {
       pinta = requestAnimationFrame(() => {
         const c = $("chat"), cerca = c.scrollHeight - c.scrollTop - c.clientHeight < 120;
         // copiloto: se ve la explicación mientras llega; los cambios aparecen como tarjeta al final
+        espera.dataset.llego = "1"; relojes.forEach(clearTimeout);
         const i = parcial.indexOf("```cc-cambios");
         formato(espera, i >= 0 ? `${parcial.slice(0, i).trim()}\n\n✍️ Escribiendo los cambios…` : parcial);
         if (cerca) c.scrollTop = c.scrollHeight;
@@ -1936,6 +2037,7 @@ $("preguntar").onsubmit = async (event) => {
     };
     const r = await apiEnVivo("/api/tutor/", { mensaje: pregunta, adjuntos, historial: historial.slice(-12), contexto }, enVivo);
     cancelAnimationFrame(pinta);
+    espera.dataset.llego = "1"; relojes.forEach(clearTimeout);
     globalThis.__ccIAOcupada = false;
     if (r.desafios_completados?.length) import("/js/cofres.js").then((m) => m.avisarPremios(r.desafios_completados)).catch(() => {});
     const { texto, cambios, resumen, error } = extraerCambios(r.respuesta);
@@ -1951,6 +2053,7 @@ $("preguntar").onsubmit = async (event) => {
     try { localStorage.setItem(CHAT_STORAGE, JSON.stringify(historial)); }
     catch { avisoSimple("El tutor respondió, pero no se pudo guardar el historial en este navegador.", true); }
   } catch (error) {
+    relojes.forEach(clearTimeout);
     globalThis.__ccIAOcupada = false;
     espera.textContent = error.message;
     espera.classList.add("error");
@@ -2008,7 +2111,7 @@ function menuIA() {
   ]);
 }
 
-/** Menú del clic derecho en las pestañas (como VS Code). */
+/** Menú del clic derecho en las pestañas (como en un editor profesional). */
 $("pestanas").addEventListener("contextmenu", (e) => {
   const tab = e.target.closest(".pestana");
   if (!tab) return;
@@ -2061,7 +2164,7 @@ function elegirTema() {
   abrirPaleta({ titulo: "Elige un tema de color", lista: Object.entries(TEMAS).map(([id, x]) => ({ etiqueta: `${id === actual ? "● " : ""}${x.nombre}`, accion: () => { cambiarTema(id); avisoSimple(`Tema: ${x.nombre}`); } })) });
 }
 
-// ------------------------------------------------ como VS Code: paleta, búsqueda, Git, problemas ----
+// ------------------------------------------------ como en un editor profesional: paleta, búsqueda, Git, problemas ----
 function programarModelos() { clearTimeout(tModelos); tModelos = setTimeout(() => sincronizarModelos(proyecto(), (t) => !esMarcador(t)), 400); }
 
 function abrirEnLinea(ruta, linea, col = 1, largo = 0) {
@@ -2193,6 +2296,8 @@ const COMANDOS_PALETA = () => [
   { etiqueta: "Ver: asistente de IA", accion: () => alternarAsistente() },
   { etiqueta: "Ver: vista previa", accion: () => abrirVista(paginaVista) },
   { etiqueta: "Ejecutar el archivo actual", atajo: "Ctrl+Enter", accion: () => ejecutarActual() },
+  { etiqueta: "Depurar: depurar este archivo de Python (paso a paso)", atajo: "Ctrl+Shift+D", accion: () => depurarActual() },
+  { etiqueta: "Depurar: poner o quitar un punto de parada", atajo: "F9", accion: () => { const ed = editores.get(ui.activo); ed?.editor?.trigger("cc", "editor.action.focus"); ed?.editor && ed.editor.getAction ? ed.editor.focus() : null; aviso("Haz clic en el margen junto al número de línea, o pon el cursor en la línea y presiona F9.", { tipo: "info" }); } },
   { etiqueta: "Terminal: nueva app React (npm create vite)", accion: () => { panel.abrir(); panel.correr("npm create vite@latest mi-app -- --template react"); } },
   { etiqueta: "Git: inicializar repositorio", accion: () => panel.correr("git init") },
   { etiqueta: "Git: estado", accion: () => panel.correr("git status") },
@@ -2335,7 +2440,7 @@ async function abrirConector() {
             <small class="con-codigo">Código: <b id="conCodigo">…</b> <span id="conVence"></span></small></li>
           <li>Responde <b>s</b> y confirma con el <b>PIN, la huella o la contraseña</b> de tu equipo (Windows Hello, la contraseña de tu Mac o Linux, o la huella en Android con la app <b>Termux:API</b> y <code>pkg install termux-api</code>). ¡Listo! Aquí aparecerá tu equipo y eliges la carpeta de tu proyecto.</li>
         </ol>
-        <p class="con-nota">⚠️ En tu equipo los comandos corren tal cual, como en la terminal de VS Code: CódigoCamp no los bloquea ni te advierte, así que revisa lo que ejecutas. Tus archivos no se revisan ni se suben a CódigoCamp: trabajas directo en tu equipo, sin límites de la cuenta, y de los virus se encarga el antivirus de tu equipo. Nunca se abren carpetas del sistema ni de contraseñas, el Conector no abre puertos y puedes desconectarlo aquí cuando quieras.</p>
+        <p class="con-nota">⚠️ En tu equipo los comandos corren tal cual, como en cualquier terminal: CódigoCamp no los bloquea ni te advierte, así que revisa lo que ejecutas. Tus archivos no se revisan ni se suben a CódigoCamp: trabajas directo en tu equipo, sin límites de la cuenta, y de los virus se encarga el antivirus de tu equipo. Nunca se abren carpetas del sistema ni de contraseñas, el Conector no abre puertos y puedes desconectarlo aquí cuando quieras.</p>
       </details>
       <div class="ide-dialogo-botones"><button class="ide-boton" value="cerrar">Cerrar</button></div></form>`;
     let soActual = so;
@@ -2408,7 +2513,7 @@ function terminalEquipo(eq) {
 }
 
 const sinTerminalCompleta = new Set();   // equipos cuyo Conector no trae la terminal completa (versión anterior)
-/** Terminal REAL del equipo (pseudo-terminal + xterm.js, como VS Code). Si el equipo no la soporta, la simple. */
+/** Terminal REAL del equipo (pseudo-terminal + xterm.js, como en un editor profesional). Si el equipo no la soporta, la simple. */
 function terminalReal(eq) { return panel.nueva(especTerminalEquipo(eq)); }
 /** Qué terminal abrir en el equipo: la completa (pseudo-terminal) o, con un Conector viejo, la simple. */
 function especTerminalEquipo(eq) {
@@ -2643,13 +2748,13 @@ async function contenidoEquipo(ruta) {
 $("expRuta").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
-  // Las carpetas de la ruta (root › proyectos › …) abren un menú para recorrer tu equipo, como en VS Code
+  // Las carpetas de la ruta (root › proyectos › …) abren un menú para recorrer tu equipo, como en un editor profesional
   if (b.dataset.ir && b.closest(".exp-ruta-migas")) {
     if (menuMigasAbierto) { cerrarMenuMigas(); return; }
     void menuMigas(b, b.dataset.ir, { marca: equipoAbierto?.carpeta, cargar: contenidoEquipo, elegir: (it) => void irACarpetaEquipo(it.ruta) });
     return;
   }
-  if (b.dataset.a === "files") {   // Files: el explorador de archivos real del equipo (como «Abrir carpeta» de VS Code)
+  if (b.dataset.a === "files") {   // Files: el explorador de archivos real del equipo (como en un editor profesional)
     const eq = equipoAbierto, r = b.getBoundingClientRect();
     menuContextual(r.left, r.bottom + 4, [
       { texto: "📂 Abrir carpeta…", fn: () => otraCarpetaEquipo("carpeta") },
@@ -2801,7 +2906,7 @@ async function elegirOrigenCarpeta() {
 /** Archivo elegido en el explorador del equipo: se abre en cuanto su carpeta quede abierta. */
 let archivoPorAbrir = null;
 
-/** Explorador de tu equipo (como «Abrir» de VS Code): recorre carpetas y archivos y elige una carpeta o un archivo.
+/** Explorador de tu equipo (como en un editor profesional): recorre carpetas y archivos y elige una carpeta o un archivo.
  *  Devuelve la carpeta a abrir (si elegiste un archivo, la suya; el archivo se abre después en el editor). */
 /** Explorador de archivos DE VERDAD del equipo (Windows, macOS o Linux): se abre directo, sin ventanas intermedias.
  *  Devuelve la carpeta elegida ya abierta en el Conector, null si se canceló o "sin_nativo" si el equipo no lo tiene. */
@@ -2949,7 +3054,7 @@ function verDiff(ruta, antes, despues) {
   d.addEventListener("close", () => { cerrar(); d.remove(); if (d.returnValue === "abrir" && FS.tieneArchivo(proyecto(), ruta)) abrir(ruta); });
 }
 
-// Colores de Git en el árbol y las pestañas (como VS Code): amarillo M = modificado, verde U = nuevo, rojo ! = conflicto.
+// Colores de Git en el árbol y las pestañas (como en un editor profesional): amarillo M = modificado, verde U = nuevo, rojo ! = conflicto.
 function programarDecoracionGit(ms = 400) {
   clearTimeout(temporizadorDecoracion);
   if (equipoAbierto) ms = Math.max(ms, 1500); // cada lectura va hasta tu equipo
@@ -3038,7 +3143,7 @@ panelExt = new PanelExtensiones({
   pip: () => paquetesInstalados(),
   correr: (c) => { panel.abrir(); panel.correr(c); },
 });
-/** Barra lateral: archivos, control de código fuente (Git) o extensiones, como en VS Code. */
+/** Barra lateral: archivos, control de código fuente (Git) o extensiones, como en un editor profesional. */
 function vistaLateral(cual) {
   vistaGit = cual === "git"; vistaExt = cual === "ext";
   if (cual !== "archivos") alternarExplorador(true);
@@ -3141,6 +3246,22 @@ void entradas.iniciar();
 })();
 
 entradas.itemsEquipo = () => itemsCarpetaEquipo();
+
+// ------------------------------------------------ 🛠️ Proyectos guiados (trabajo/guiado.js) ----
+if (!MODO_COMP) {
+  const puenteGuiado = {
+    api, aviso: (t, o = {}) => aviso(t, o), escH, MOVIL,
+    archivos: () => { guardarArchivos(); return proyecto().files; },
+    poner(ruta, texto) { const py = proyecto(); if (!FS.tieneArchivo(py, ruta)) FS.crearArchivo(py, ruta, texto, { padres: true }); },
+    refrescar: () => proyectoCambio({ origen: "terminal" }),
+    abrir: (ruta) => abrir(ruta),
+    esMarcador,
+  };
+  const qGuiado = new URLSearchParams(location.search).get("guiado");
+  let activoGuiado = null;
+  try { activoGuiado = qGuiado || localStorage.getItem(`cc-guiado:${CUENTA}`); } catch { activoGuiado = qGuiado; }
+  if (activoGuiado) import("/js/trabajo/guiado.js").then((m) => m.iniciarGuiado(activoGuiado, puenteGuiado, CUENTA)).catch((e) => console.warn(e));
+}
 
 // ------------------------------------------------ 👥 Equipo / Pareja dentro de Trabajo (trabajo/compartido.js) ----
 if (MODO_COMP) {

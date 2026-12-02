@@ -9,6 +9,7 @@ def llave = System.getenv("CC_KEYSTORE_FILE")
 def numeroVersion = (project.findProperty("versionCode") ?: "5").toString().toInteger()
 
 def urlServidor = (project.findProperty("codigocampUrl") ?: "https://codigocamp.taila41f89.ts.net").toString().trim().replaceAll('/+$', '')
+def hostServidor = new URI(urlServidor).host   // los enlaces de este servidor se abren en la app (Android App Links)
 
 android {
     namespace "com.codigocamp.app"
@@ -21,6 +22,8 @@ android {
         versionCode numeroVersion        // en GitHub sube solo en cada compilación (Android no instala una versión igual o menor)
         versionName "2.3.${numeroVersion}"
         buildConfigField "String", "URL_SERVIDOR", "\"${urlServidor}\""
+        manifestPlaceholders = [ccHost: hostServidor]
+        resValue "string", "asset_statements", "[{\\\"include\\\": \\\"${urlServidor}/.well-known/assetlinks.json\\\"}]"
     }
 
     buildFeatures {

@@ -1,4 +1,4 @@
-// Servidores de desarrollo de Trabajo, como en VS Code: cada uno queda en el panel PUERTOS y se abre en la vista previa.
+// Servidores de desarrollo de Trabajo, como en un editor profesional: cada uno queda en el panel PUERTOS y se abre en la vista previa.
 //  · En el navegador: node/Express (http.createServer), nodemon / node --watch, servidores estáticos
 //    (python -m http.server, npx serve, http-server, live-server) y Expo (con Expo Snack: web + QR para Expo Go).
 //  · En el servidor de CódigoCamp: php -S (el servidor real de PHP).
@@ -293,7 +293,7 @@ export function instalarServidoresDev(COMANDOS, { contexto, archivoAEjecutar, ej
     registrarServidor(puerto, { framework: nombre, comando: orden, externo: url, detener: () => { COMANDOS.docker.call(shell, ["stop", cont], { ...io, out: () => {}, err: () => {} }); } });
     io.out(color.cian(`🌐 ${nombre} en ${url}`) + color.gris("  (panel PUERTOS · Ctrl+C detiene el contenedor)\n\n"));
     shell.abrirUrl?.(`http://localhost:${puerto}/`);
-    // Muestra el log del contenedor mientras corre (como la terminal de VS Code)
+    // Muestra el log del contenedor mientras corre (como en un editor profesional)
     let visto = 0;
     const senal = io.sesion.senal;
     while (!senal?.aborted && servidores.has(puerto)) {

@@ -1,4 +1,4 @@
-"""Programar en pareja (o en grupo, hasta 6) en tiempo real, como Live Share de VS Code.
+"""Programar en pareja (o en grupo, hasta 6) en tiempo real, como Live Share de un editor profesional.
 
 El servidor no entiende el código: solo REENVÍA los cambios (actualizaciones de Yjs, un CRDT que mezcla solo las
 ediciones de todos sin conflictos), dónde está el cursor de cada uno y el chat. Los navegadores se enteran con

@@ -1,4 +1,4 @@
-// Entornos virtuales de Python (venv), como en VS Code:
+// Entornos virtuales de Python (venv), como en un editor profesional:
 //   python -m venv .venv · virtualenv env · source .venv/bin/activate · .venv\Scripts\activate · deactivate
 // El entorno es una carpeta real del proyecto (pyvenv.cfg, bin/, Scripts/, lib/…/site-packages). Sus paquetes se
 // guardan en site-packages/cc-requisitos.txt: así viajan con el proyecto y pip install / list / freeze trabajan

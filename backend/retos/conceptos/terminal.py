@@ -228,13 +228,13 @@ ssh ana@mi-servidor.com                      # entra al servidor""", h="crea cla
   pr=("La orden que crea un par de claves SSH es ssh-___. (6 letras)", "keygen"),
   pr2=("De las dos claves SSH, la que nunca se comparte es la ___. (7 letras)", "privada"),
   ec="subir o enviar la clave privada en lugar de la pública", out="ana@mi-servidor:~$"),
-K("Terminal en VS Code", d="terminal integrada dentro del editor", u="ejecutar órdenes del proyecto sin cambiar de ventana",
-  mas="En VS Code se abre con Ctrl+` (y en CódigoCamp con el botón Terminal). Puedes tener varias terminales, elegir Bash, PowerShell o CMD como predeterminada y dividir la pantalla. La terminal arranca en la carpeta del proyecto abierto.",
-  k=["Ctrl+` abre la terminal integrada de VS Code.", "La terminal de VS Code empieza en la carpeta del proyecto.", "VS Code permite elegir Bash, PowerShell o CMD."],
+K("Terminal integrada del editor", d="terminal integrada dentro del editor", u="ejecutar órdenes del proyecto sin cambiar de ventana",
+  mas="En la mayoría de editores se abre con Ctrl+` (y en Trabajo de CódigoCamp con Ctrl+Ñ o el botón Terminal). Puedes tener varias terminales, elegir Bash, PowerShell o CMD como predeterminada y dividir la pantalla. La terminal arranca en la carpeta del proyecto abierto.",
+  k=["Ctrl+` abre la terminal integrada del editor.", "La terminal integrada empieza en la carpeta del proyecto.", "El editor permite elegir Bash, PowerShell o CMD."],
   sit="Estás programando en el editor y quieres ejecutar npm run dev sin abrir otra ventana. ¿Qué atajo usas?",
   cod="""# En la terminal integrada (Ctrl+`):
 npm run dev""", h="ejecuta el servidor de desarrollo desde la terminal del editor",
-  pr=("El atajo para abrir la terminal integrada en VS Code es Ctrl+___. (1 carácter)", "`"),
+  pr=("El atajo habitual para abrir la terminal integrada del editor es Ctrl+___. (1 carácter)", "`"),
   pr2=("La terminal integrada empieza en la carpeta del ___. (8 letras)", "proyecto"),
   ec="ejecutar órdenes del proyecto desde una carpeta distinta", out="VITE ready in 312 ms\n➜ Local: http://localhost:5173/"),
 ]
@@ -242,7 +242,7 @@ npm run dev""", h="ejecuta el servidor de desarrollo desde la terminal del edito
 ETAPAS_CONCEPTOS = [
     ("Primeros pasos en la terminal", "Navega, crea y organiza archivos con órdenes", E1),
     ("La terminal como herramienta", "Rutas, pipes, búsquedas, variables, permisos y scripts", E2),
-    ("PowerShell, CMD y más", "Las terminales de Windows, paquetes, SSH y VS Code", E3),
+    ("PowerShell, CMD y más", "Las terminales de Windows, paquetes, SSH y la terminal del editor", E3),
     ("Automatiza con scripts", "Bash y PowerShell: argumentos, if, bucles, funciones y cron", E4),
     ("Terminal profesional", "find, sed, awk, curl, WSL, alias y tmux", E5),
     ("Archivos y texto a fondo", "head, tail, sort, cut, diff, enlaces, permisos, comodines y redirecciones", E6),

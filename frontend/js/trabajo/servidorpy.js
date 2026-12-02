@@ -1,4 +1,4 @@
-// Servidores de Python en Trabajo, como en VS Code: `fastapi dev main.py`, `uvicorn main:app --reload`, `flask --app web run`.
+// Servidores de Python en Trabajo, como en un editor profesional: `fastapi dev main.py`, `uvicorn main:app --reload`, `flask --app web run`.
 // La app corre en Pyodide y la vista previa le manda las peticiones (incluidas las de /docs de FastAPI y los fetch
 // de tu página) a http://127.0.0.1:<puerto>. Con --reload (o fastapi dev / flask --debug) se recarga al guardar.
 import { color } from "./ansi.js";
@@ -89,7 +89,7 @@ export async function ejecutarServidorPy(o) {
   // ssl, hashlib y sqlite3 vienen aparte en Pyodide y FastAPI/Flask/Django los usan por dentro (anyio importa ssl).
   await cargarStdlibAparte(pyo, undefined, `${fuentes}\n${o.estilo === "django" ? "django" : ""}`);
 
-  // Como VS Code: TODO lo que tu proyecto importa y no está instalado (el framework, sus extensiones, dotenv…),
+  // Como un editor profesional: TODO lo que tu proyecto importa y no está instalado (el framework, sus extensiones, dotenv…),
   // en una sola pregunta. Lo que no existe para el navegador se avisa antes, con alternativa.
   const instalar = async (nombres, motivo) => {
     if (!nombres.length) return true;

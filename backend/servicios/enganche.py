@@ -164,8 +164,38 @@ LOGROS = [
     ("kata_dificil", "Mente brillante", "Resolviste un reto de código difícil", "🧠", True, 50),
     ("primer_proyecto", "Constructor", "Terminaste un proyecto guiado", "🏗️", False, 80),
     ("certificado", "Certificado", "Obtuviste tu primer certificado", "📜", False, 60),
+    # secretos nuevos (minijuegos, álbum, regalos, Codi)
+    ("cosquillas", "Cosquillas", "Le hiciste cosquillas a Codi (lo tocaste 20 veces)", "🤭", True, 30),
+    ("carrera", "Primero en la meta", "Ganaste una carrera de mecanografía", "🏁", True, 50),
+    ("dedos_fuego", "Dedos de fuego", "Escribiste a 80 palabras por minuto o más", "⌨️", True, 100),
+    ("coleccionista", "Coleccionista", "Completaste una página del álbum", "🃏", True, 80),
+    ("holografica", "Brillo de arcoíris", "Conseguiste una carta brillante", "🌈", True, 60),
+    ("generoso", "Corazón generoso", "Le regalaste algo a un amigo", "🎁", True, 40),
+    ("evolucion", "Forma dorada", "Codi evolucionó a Experto", "🥇", True, 120),
 ]
 POR_CLAVE_LOGRO = {x[0]: x for x in LOGROS}
+
+# 🔎 Pistas de los logros secretos: se ven en vez de «???» para que sepas por dónde buscar
+PISTAS = {
+    "buho": "Los búhos estudian cuando todos duermen… 🌙",
+    "madrugador": "Al que madruga, el código le ayuda.",
+    "maraton": "Hay días en los que la experiencia no para de subir…",
+    "fin_de_semana": "Ni el sábado ni el domingo te detienen.",
+    "poliglota": "¿Cuántos lenguajes de programación hablas?",
+    "regreso": "A veces hay que irse un tiempo para volver con más ganas.",
+    "memoria": "El repaso inteligente premia a quien no olvida.",
+    "liga_primero": "En la liga solo hay un lugar más alto que todos.",
+    "ejecutor": "En Trabajo, el botón ▶ esconde algo si lo usas muchísimo.",
+    "kata_dificil": "Los retos de código más difíciles guardan un secreto.",
+    "cosquillas": "A Codi le dan cosquillas si lo tocas mucho…",
+    "carrera": "En Minijuegos, cruza la meta antes que todos.",
+    "dedos_fuego": "Escribe tan rápido que el teclado eche humo.",
+    "coleccionista": "Un álbum se disfruta cuando llenas una página entera.",
+    "holografica": "Algunas cartas brillan con los colores del arcoíris.",
+    "generoso": "Dar también es ganar.",
+    "evolucion": "Codi tiene una forma dorada… ¿ya la viste?",
+}
+SOBRE_POR_SECRETO = 1   # cada logro secreto trae además un sobre del álbum
 
 
 def dar_logro(profile, clave):
@@ -175,8 +205,11 @@ def dar_logro(profile, clave):
     _c, nombre, como, emoji, secreto, gemas = POR_CLAVE_LOGRO[clave]
     db.session.add(LogroObtenido(usuario_id=profile.usuario_id, clave=clave))
     profile.diamante += gemas
+    if secreto:
+        from servicios.album import dar_sobres
+        dar_sobres(profile.usuario_id, SOBRE_POR_SECRETO)
     return {"clave": f"logro_{clave}", "encabezado": f"{emoji} ¡Logro{' secreto' if secreto else ''} desbloqueado!", "titulo": f"{nombre} · {como}",
-            "premio": f"+{gemas} diamantes", "datos": {"diamante": gemas}, "cofre": "diamante" if gemas >= 150 else "oro" if gemas >= 60 else "plata"}
+            "premio": f"+{gemas} diamantes" + (" y un sobre del álbum 🃏" if secreto else ""), "datos": {"diamante": gemas}, "cofre": "diamante" if gemas >= 150 else "oro" if gemas >= 60 else "plata"}
 
 
 def revisar_logros(profile, ahora, dias_fuera=None, extra=()):
@@ -215,8 +248,8 @@ def revisar_logros(profile, ahora, dias_fuera=None, extra=()):
     return nuevos
 
 
-# Logros que ya no se pueden ganar (los proyectos guiados se quitaron): solo se muestran a quien ya los tiene
-RETIRADOS = {"primer_proyecto"}
+# Logros que ya no se pueden ganar: solo se muestran a quien ya los tiene
+RETIRADOS = set()
 
 
 def lista_logros(usuario_id):
@@ -230,8 +263,8 @@ def lista_logros(usuario_id):
             out.append({"clave": clave, "nombre": nombre, "como": como, "emoji": emoji, "secreto": secreto, "diamantes": gemas,
                         "tiene": bool(t), "fecha": t.creado_en.isoformat() if t else None})
         else:
-            out.append({"clave": clave, "nombre": "???", "como": "Logro secreto: sigue practicando para descubrirlo", "emoji": "❔",
-                        "secreto": True, "diamantes": gemas, "tiene": False, "fecha": None})
+            out.append({"clave": clave, "nombre": "???", "como": f"Pista: {PISTAS.get(clave, 'sigue practicando para descubrirlo')}", "emoji": "❔",
+                        "pista": PISTAS.get(clave, ""), "secreto": True, "diamantes": gemas, "tiene": False, "fecha": None})
     return out
 
 

@@ -31,7 +31,7 @@ Esta guía instala **CódigoCamp** en la máquina virtual `10.12.19.82` (usuario
 ## 1. Entrar a la máquina virtual
 
 1. Abre **Citrix Secure Access** y habilita **Acceso de red** (sin esto, `10.12.19.82` no responde).
-2. En VS Code instala la extensión **Remote - SSH** y entra con **`><` → Connect to Host… → `sofianieto@10.12.19.82`**.
+2. En un editor profesional instala la extensión **Remote - SSH** y entra con **`><` → Connect to Host… → `sofianieto@10.12.19.82`**.
 3. Abre una terminal (**Terminal → New Terminal**). Todos los comandos de esta guía se ejecutan ahí, dentro de la máquina virtual.
 
 Mira qué hay corriendo antes de tocar nada:
@@ -259,7 +259,7 @@ chmod 600 .env
 
 > Si usas el **túnel rápido** (6.1), cambia `https://codigocamp.taila41f89.ts.net` por `https://<NOMBRE_DE_LA_MAQUINA>.taila41f89.ts.net:8443` en las dos líneas.
 >
-> **`localhost` también funciona desde tu PC:** VS Code, conectado por SSH, reenvía el puerto 5000 de la máquina virtual (pestaña **Ports**). Así puedes abrir `http://localhost:5000` en tu navegador para probar sin el túnel.
+> **`localhost` también funciona desde tu PC:** un editor profesional, conectado por SSH, reenvía el puerto 5000 de la máquina virtual (pestaña **Ports**). Así puedes abrir `http://localhost:5000` en tu navegador para probar sin el túnel.
 >
 > ⚠️ Si otro proyecto usa la **misma cuenta de Gmail** para enviar correos, compartís el límite diario de Gmail (unos 500 correos al día). Si uno lo agota, el otro tampoco puede enviar.
 

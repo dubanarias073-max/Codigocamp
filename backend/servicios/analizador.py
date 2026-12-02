@@ -1,4 +1,4 @@
-"""Detección de errores en Trabajo (sin ejecutar el código), como los subrayados rojos de VS Code.
+"""Detección de errores en Trabajo (sin ejecutar el código), como en un editor profesional.
 
 Devuelve una lista de problemas [{linea, columna, fin_linea, fin_columna, mensaje, grave}] para un archivo.
   · Python: compile() para la sintaxis + pyflakes (nombres sin definir, imports sin usar…), con mensajes en español.
@@ -192,7 +192,7 @@ def analizar(codigo, ruta="", lenguaje=None):
 
     salida = compilar(codigo)
     # C/C++: el servidor ve un solo archivo; un #include que no tiene (tu .h, mysql.h, una librería de tu equipo) no es
-    # un error de tu código. Se aparta esa línea y se revisa el resto (como hace VS Code cuando falta una ruta de include).
+    # un error de tu código. Se aparta esa línea y se revisa el resto (como en un editor profesional cuando falta una ruta de include).
     sin_include = set()
     if lang in ("c", "cpp"):
         lineas = codigo.split("\n")

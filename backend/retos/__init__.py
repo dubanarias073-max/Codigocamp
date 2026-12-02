@@ -16,12 +16,19 @@ from .base import PREGUNTAS_POR_LECCION, XP_ETAPA
 
 # Mismo `slug` que la tabla `cursos`; el archivo se llama igual (javascript.py, csharp.py...).
 ORDEN = ["html", "css", "javascript", "python", "sql", "bd", "typescript", "java", "csharp",
-         "kotlin", "swift", "php", "ruby", "go", "rust", "c", "cpp", "terminal", "git", "github", "docker", "node", "nosql", "react", "reactnative", "lua", "r"]
+         "kotlin", "swift", "php", "ruby", "go", "rust", "c", "cpp", "terminal", "linux", "git", "github", "docker", "node", "nosql", "react", "reactnative", "lua", "r"]
 
 # Retos agregados desde el panel de administrador a una lección del código: van con orden >= ORDEN_ADMIN y la
 # sincronización (sync-retos) no los toca. Los retos del código que el administrador edita u oculta quedan marcados
 # en la tabla retos_admin y la sincronización tampoco los pisa.
 ORDEN_ADMIN = 500
+
+# Secciones que cambiaron de nombre (mismo tema, mismos niveles): la sincronización las trata como la misma sección
+RENOMBRADAS = {"Terminal en " + "VS" + " Code": "Terminal integrada del editor", "Git en " + "VS" + " Code": "Git en el editor"}
+
+
+def _mismo_titulo(viejo, nuevo):
+    return viejo == nuevo or RENOMBRADAS.get(viejo) == nuevo
 
 
 def _marcas_admin(session):
@@ -42,6 +49,7 @@ CURSOS_NUEVOS = {
     "reactnative": dict(nombre="React Native", tipo="lenguaje", sigla="RN", color="#38bdf8", descripcion="Apps para Android y iPhone con React y Expo", orden=25),
     "lua": dict(nombre="Lua", tipo="lenguaje", sigla="LUA", color="#818cf8", descripcion="El lenguaje de Roblox y los videojuegos", orden=26),
     "r": dict(nombre="R", tipo="lenguaje", sigla="R", color="#60a5fa", descripcion="Estadística y análisis de datos", orden=27),
+    "linux": dict(nombre="Linux", tipo="lenguaje", sigla="LNX", color="#facc15", descripcion="Administra servidores: usuarios, permisos, servicios, redes y seguridad", orden=28),
 }
 
 
@@ -294,7 +302,7 @@ def sincronizar_catalogo(session):
                 specs = _especificaciones_niveles(slug, i, etapa, seccion, j, len(planas))
                 db_seccion = db_secciones[j - 1] if j <= len(db_secciones) else None
                 if db_seccion and (db_seccion.orden != j or
-                                   (expandiendo_secciones and db_seccion.titulo != seccion["titulo"])):
+                                   (expandiendo_secciones and not _mismo_titulo(db_seccion.titulo, seccion["titulo"]))):
                     raise RuntimeError(f"{slug} sección {j}: no coincide con la ruta actual; no se sincronizó para proteger el progreso. Si el camino cambió de estructura, usa `flask --app app migrar-camino` (traslada el progreso).")
 
                 niveles = [None] * len(specs)
@@ -309,7 +317,7 @@ def sincronizar_catalogo(session):
                             esperados[spec["tipo"]] = esperados.get(spec["tipo"], 0) + 1
                     if any(len(niveles_tipo) > esperados.get(tipo, 0) for tipo, niveles_tipo in por_tipo.items()):
                         raise RuntimeError(f"{slug} sección {j}: se quitarían niveles existentes; no se sincronizó para proteger el progreso. Si el camino cambió de estructura, usa `flask --app app migrar-camino` (traslada el progreso).")
-                    if len(db_seccion.niveles) < len(specs) and db_seccion.titulo != seccion["titulo"]:
+                    if len(db_seccion.niveles) < len(specs) and not _mismo_titulo(db_seccion.titulo, seccion["titulo"]):
                         raise RuntimeError(f"{slug} sección {j}: el título debe coincidir para agregar niveles sin reasignar el progreso.")
                     usados = {}
                     for k, spec in enumerate(specs):

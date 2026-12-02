@@ -142,6 +142,10 @@ def _premios_de_cofre(profile, level):
     gemas = suerte.randint(25, 45) + 5 * tramo
     if suerte.random() < 0.15:          # cofre dorado: el doble
         gemas *= 2
+    from servicios.eventos_juego import multiplicador
+    gemas *= multiplicador(profile, "diamantes")   # 💎 evento de diamantes dobles
+    from servicios.album import con_bono
+    gemas = con_bono(profile, "diamantes", gemas)   # 🃏 cartas del mazo
     profile.diamante += gemas
     premios = [{"tipo": "diamante", "cantidad": gemas, "texto": f"+{gemas} diamantes"}]
     from servicios.premium import tope_salvarrachas
@@ -176,10 +180,11 @@ def nivel_completar(level_id):
 
 
 def completar_nivel(usuario, level, failures, commit=True):
-    """Marca un nivel como completado y da XP, diamantes y desafíos. Lo usan la lección normal y las lecciones
-    hechas sin conexión (al sincronizar)."""
+    """Marca un nivel como completado y da XP, diamantes y desafíos. Lo usan la lección normal y los cofres
+    del camino."""
     profile = get_profile(usuario)
     chest = level.tipo == "cofre"
+    carta_nueva = None
     stars = 3 if failures == 0 else 2 if failures <= 2 else 1
     completed = CompletedLevel.query.filter_by(usuario_id=usuario.id, nivel_id=level.id).first()
     new = completed is None
@@ -205,12 +210,26 @@ def completar_nivel(usuario, level, failures, commit=True):
         ganados = 5 + (10 if failures == 0 else 0)          # cada nivel nuevo da diamantes; sin fallos, más
         if completed_count and completed_count % 5 == 0:   # y cada cinco niveles nuevos, un bono
             ganados += 25
+        try:   # 🃏 la carta del lenguaje al terminar tu primer nivel de ese curso
+            from servicios.album import carta_de_curso
+            curso = db.session.get(Course, db.session.get(Stage, db.session.get(Section, level.seccion_id).etapa_id).curso_id)
+            carta_nueva = carta_de_curso(usuario.id, curso.slug) if curso else None
+        except Exception:  # noqa: BLE001
+            carta_nueva = None
+        from servicios.eventos_juego import cofre_legendario, multiplicador
+        ganados *= multiplicador(profile, "diamantes")   # 💎 evento de diamantes dobles
+        from servicios.album import con_bono
+        ganados = con_bono(profile, "diamantes", ganados)   # 🃏 cartas del mazo
+        legendario = cofre_legendario(profile)
+        if legendario:
+            rewards = list(rewards) + [legendario]
         profile.diamante += ganados
         minerals["diamante"] = ganados
     if commit:
         db.session.commit()
+    from servicios.eventos_juego import multiplicador
     return dict(
-        xp_ganado=xp, minerales_ganados=minerals, estrellas=completed.estrellas, nueva=new, premios=premios,
+        xp_ganado=xp * multiplicador(profile, "xp"), minerales_ganados=minerals, carta_nueva=carta_nueva, estrellas=completed.estrellas, nueva=new, premios=premios,
         racha_hoy=bool(racha_hoy), racha_antes=racha_antes,
         desafios_completados=rewards, **progress(usuario),
     )

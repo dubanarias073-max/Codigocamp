@@ -9,9 +9,33 @@
 let ctx = null;
 let salida = null;
 
-export function sonidoActivo() {
-  try { return localStorage.getItem("cc_sonido") !== "0"; } catch { return true; }
+// 🔕 Modo clase: silencio total (sonidos y vibración) hasta una hora; 🔊 volumen (0-100); 📳 vibración aparte
+export function enSilencio() {
+  try { return Number(localStorage.getItem("cc_silencio_hasta") || 0) > Date.now(); } catch { return false; }
 }
+export function volumen() {
+  try { const v = Number(localStorage.getItem("cc_volumen") ?? 80); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 80; } catch { return 80; }
+}
+export function sonidoActivo() {
+  try { return localStorage.getItem("cc_sonido") !== "0" && !enSilencio() && volumen() > 0; } catch { return true; }
+}
+export function vibracionActiva() {
+  try { return localStorage.getItem("cc_vibrar") !== "0" && !enSilencio(); } catch { return true; }
+}
+/** Cambia el volumen al momento (Configuración). */
+export function ponerVolumen(v) {
+  try { localStorage.setItem("cc_volumen", String(v)); } catch { /* nada */ }
+  if (salida && ctx) salida.gain.setValueAtTime(0.9 * volumen() / 100 * 1.25, ctx.currentTime);
+}
+// Todas las vibraciones de la página (teclado, chats, retos…) pasan por aquí y respetan el ajuste
+try {
+  if (navigator.vibrate && !navigator.vibrate.ccEnvuelto) {
+    const original = navigator.vibrate.bind(navigator);
+    const envuelto = (p) => (vibracionActiva() ? original(p) : false);
+    envuelto.ccEnvuelto = true;
+    navigator.vibrate = envuelto;
+  }
+} catch { /* nada */ }
 
 /** Hay que llamarlo dentro de un toque o clic (los navegadores no dejan sonar antes). */
 export function prepararSonido() {
@@ -25,7 +49,7 @@ export function prepararSonido() {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -18; comp.ratio.value = 4;
       salida = ctx.createGain();
-      salida.gain.value = 0.9;
+      salida.gain.value = 0.9 * volumen() / 100 * 1.25;   // 80 (por defecto) = 0.9 como antes
       salida.connect(comp).connect(ctx.destination);
     }
     ctx.resume?.().catch(() => {});
@@ -242,4 +266,4 @@ export function sonar(nombre, retraso = 0) {
 }
 
 /** Vibración corta en el celular junto con el sonido (si el teléfono lo permite). */
-export function vibrar(patron = 20) { try { if (sonidoActivo()) navigator.vibrate?.(patron); } catch { /* nada */ } }
+export function vibrar(patron = 20) { try { if (vibracionActiva()) navigator.vibrate?.(patron); } catch { /* nada */ } }

@@ -10,7 +10,7 @@ test("todos los módulos de js/ compilan", () => {
   const malos = [];
   for (const a of archivos) {
     const s = fs.readFileSync(a, "utf8");
-    if (!/^\s*(import|export)\b/m.test(s)) continue;   // scripts clásicos (i18n.js, tema.js…) no son módulos
+    if (!/^\s*(import|export)\b/m.test(s)) continue;   // scripts clásicos (tema.js…) no son módulos
     const r = spawnSync(process.execPath, ["--experimental-default-type=module", "--check", a], { encoding: "utf8" });
     if (r.status) malos.push(path.relative(raiz, a) + ": " + (r.stderr.split("\n").find((l) => /Error/.test(l)) || "error"));
   }

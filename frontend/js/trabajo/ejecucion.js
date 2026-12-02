@@ -1270,7 +1270,7 @@ export async function ejecutarPython(o) {
     // Lo escrito en la terminal antes de ejecutar (o pegado, o «echo … | python»): una línea por cada input().
     const lineas = typeof o.entrada === "string" ? o.entrada.replace(/\r\n?/g, "\n").split("\n") : null;
     if (lineas && lineas[lineas.length - 1] === "") lineas.pop();
-    // input() como en VS Code: el programa se PAUSA y escribes en la terminal (sin ventanas emergentes).
+    // input() como en un editor profesional: el programa se PAUSA y escribes en la terminal (sin ventanas emergentes).
     // Se usa JSPI (Chrome/Edge 137+, Android incluido); en navegadores sin JSPI queda la ventanita de antes.
     globalThis.__ccLeerLinea = async (texto, secreto) => {
       if (lineas) return lineas.length ? lineas.shift() : null;

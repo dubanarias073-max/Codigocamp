@@ -1,5 +1,6 @@
 import { escenaArticulo } from "/js/escenas-tienda.js";
 import { escenaTemporada } from "/js/escenas-temporada.js";
+import { FONDOS_CON_MOVIMIENTO, movimientoFondo, paisaje } from "/js/escenas-fondos.js";
 import { ACCESORIOS_CODI, codiSVG, ponerAccesorioCodi, redibujarCodis } from "/js/codi.js";
 // Cosméticos de la tienda y los cofres: cómo se ve cada fondo, puntero, tema, marco, efecto y rastro, y cómo se aplican
 // en todas las páginas. Todo es original (CSS, SVG y canvas), sin imágenes externas.
@@ -11,6 +12,11 @@ const reducido = () => { try { if (localStorage.getItem("cc_menos_mov") === "1")
 // La mano y la barra de texto se pintan con los colores del puntero y llevan su emblema.
 const FLECHA = (r, b, extra = "") => `<path d="M3 3l20 8.5-8.4 2.6L12 23z" fill="${r}" stroke="${b}" stroke-width="1.8" stroke-linejoin="round"/>${extra}`;
 export const CURSORES = {
+  // ---- nuevos (diciembre 2026)
+  cursor_pinguino: { x: 3, y: 3, c: ["#111827", "#f8fafc", '<ellipse cx="27" cy="27" rx="4" ry="4.6" fill="#111827"/><ellipse cx="27" cy="28" rx="2.4" ry="3" fill="#fff"/><path d="M25.7 25.3h2.6l-1.3 1.2z" fill="#facc15"/>'], svg: '<ellipse cx="16" cy="19" rx="10" ry="11.5" fill="#111827"/><ellipse cx="16" cy="21.5" rx="6.5" ry="8.5" fill="#f8fafc"/><ellipse cx="16" cy="9" rx="7" ry="7.5" fill="#111827"/><circle cx="13.3" cy="8.5" r="2" fill="#fff"/><circle cx="18.7" cy="8.5" r="2" fill="#fff"/><circle cx="13.6" cy="9" r="1" fill="#111827"/><circle cx="18.4" cy="9" r="1" fill="#111827"/><path d="M13.5 12.5h5L16 15z" fill="#facc15"/><path d="M8 30c1.5-3 4.5-3 6-1M24 30c-1.5-3-4.5-3-6-1" stroke="#facc15" stroke-width="2.4" stroke-linecap="round"/>' },
+  cursor_taza: { x: 3, y: 3, c: ["#fef3c7", "#78350f", '<path d="M24 25h6v4a3 3 0 0 1-6 0z" fill="#fef3c7" stroke="#78350f" stroke-width="1.2"/>'], svg: '<path d="M6 12h16v10a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7z" fill="#fef3c7" stroke="#78350f" stroke-width="1.8"/><path d="M22 15h2.5a3.5 3.5 0 0 1 0 7H22" fill="none" stroke="#78350f" stroke-width="1.8"/><path d="M7 13h14v3H7z" fill="#92400e"/><path d="M11 4c-1.5 2 1.5 3 0 5M16 3c-1.5 2 1.5 3 0 5" stroke="#a8a29e" stroke-width="1.4" stroke-linecap="round" fill="none"/><path d="M3 3l6 2.5-2.5.8L5.6 9z" fill="#78350f"/>' },
+  cursor_cristal: { x: 3, y: 3, c: ["#a5f3fc", "#0e7490", '<path d="M27 23l3 4-3 5-3-5z" fill="#cffafe" stroke="#0e7490" stroke-width="1"/>'], svg: '<path d="M3 3l20 8.5-8.4 2.6L12 23z" fill="#a5f3fc" stroke="#0e7490" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.5 5.5l13 5.5-5.6 1.7z" fill="#ecfeff" opacity=".85"/><path d="M22 20l5 6-5 6-5-6z" fill="#e879f9" stroke="#701a75" stroke-width="1.2"/><path d="M22 20l2 6h-4z" fill="#fae8ff"/>' },
+  cursor_cometa: { x: 3, y: 3, c: ["#fde047", "#7c2d12", '<circle cx="28" cy="28" r="3" fill="#fde047"/>'], svg: '<path d="M30 30L12 12" stroke="#f97316" stroke-width="7" stroke-linecap="round" opacity=".35"/><path d="M28 28L13 13" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" opacity=".8"/><path d="M3 3l20 8.5-8.4 2.6L12 23z" fill="#fef08a" stroke="#7c2d12" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="9" r="2" fill="#fff"/>' },
   cursor_cohete: { x: 3, y: 3, c: ["#e5e7eb", "#1f2937", '<path d="M24 25l2 5 2-2-1-3z" fill="#f97316"/>'], svg: '<path d="M4 4l9 3 10 10-4 4L9 11z" fill="#e5e7eb" stroke="#1f2937" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="13" r="2.2" fill="#38bdf8" stroke="#1f2937"/><path d="M19 21l3 6 3-3-2-5M21 17l6 3-3 3-5-2" fill="#f97316" stroke="#1f2937" stroke-linejoin="round"/>' },
   cursor_nave: { x: 16, y: 2, c: ["#e2e8f0", "#0f172a", '<path d="M26 26h4v4h-4z" fill="#f97316"/>'], svg: '<g shape-rendering="crispEdges"><path d="M14 2h4v4h2v8h4v4h4v6h-4v-2h-4v4h-2v2h-8v-2h-2v-4H4v2H0v-6h4v-4h4V6h2V4h4z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1"/><path d="M14 8h4v4h-4z" fill="#22d3ee"/><path d="M12 26h2v4h-2zM18 26h2v4h-2z" fill="#f97316"/></g>' },
   cursor_mando: { x: 4, y: 4, c: ["#6366f1", "#1e1b4b", ""], svg: '<rect x="2" y="9" width="28" height="15" rx="7" fill="#6366f1" stroke="#1e1b4b" stroke-width="1.6"/><path d="M9 13v7M5.5 16.5h7" stroke="#e0e7ff" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="14.5" r="2" fill="#f43f5e"/><circle cx="25.5" cy="18" r="2" fill="#22c55e"/><path d="M2 2l6 2-3 1 2 3-1 1-2-3-1 3z" fill="#fff" stroke="#1e1b4b"/>' },
@@ -65,8 +71,14 @@ export function juegoCursor(clave) {
 export const urlCursor = (clave) => juegoCursor(clave)?.normal.url ?? null;
 
 // --------------------------------------------------------------------------------------- temas ----
-const TEMAS_LEGENDARIOS = new Set(["tema_galaxia", "tema_synthwave", "tema_esmeralda", "tema_aurora", "tema_mito"]);
+const TEMAS_LEGENDARIOS = new Set(["tema_galaxia", "tema_synthwave", "tema_esmeralda", "tema_aurora", "tema_mito", "tema_eclipse"]);
 export const TEMAS = {
+  tema_volcan: { acc: "#fb7185", acc2: "#9f1239", cy: "#fdba74" },
+  tema_mar_profundo: { acc: "#2dd4bf", acc2: "#115e59", cy: "#60a5fa" },
+  tema_bambu: { acc: "#a3e635", acc2: "#3f6212", cy: "#bef264" },
+  tema_algodon: { acc: "#f9a8d4", acc2: "#be185d", cy: "#c4b5fd" },
+  tema_retro8: { acc: "#facc15", acc2: "#1d4ed8", cy: "#f87171" },
+  tema_eclipse: { acc: "#fde68a", acc2: "#1e1b4b", cy: "#f97316" },
   tema_oceano: { acc: "#38bdf8", acc2: "#0284c7", cy: "#22d3ee" },
   tema_neon: { acc: "#e879f9", acc2: "#a21caf", cy: "#818cf8" },
   tema_bosque: { acc: "#86efac", acc2: "#15803d", cy: "#5eead4" },
@@ -138,6 +150,15 @@ function cuadrosGuarida() {
   return `@keyframes cc-guarida{${k}}`;
 }
 export const FONDOS = {
+  // ---- nuevos: CSS puro y UNA sola animación cada uno (no traban el celular)
+  fondo_cielo_nubes: { css: "background:radial-gradient(90px 36px at 18% 22%,#fff 60%,transparent 62%),radial-gradient(120px 44px at 64% 14%,#fff 60%,transparent 62%),radial-gradient(100px 38px at 86% 46%,#fff 60%,transparent 62%),radial-gradient(80px 30px at 34% 62%,rgba(255,255,255,.85) 60%,transparent 62%),linear-gradient(#7dd3fc,#bae6fd 60%,#e0f2fe)" },
+  fondo_amanecer: { css: "background:radial-gradient(circle at 50% 78%,#fef08a 0,#fdba74 10%,transparent 32%),linear-gradient(#1e3a8a 0%,#7c3aed 30%,#f472b6 58%,#fdba74 78%,#fef3c7)" },
+  fondo_cafe_lluvia: { css: "background:repeating-linear-gradient(105deg,rgba(186,230,253,.22) 0 1px,transparent 1px 22px) 0 0/220px 220px,radial-gradient(ellipse at 30% 110%,rgba(251,191,36,.28),transparent 55%),linear-gradient(#1c1917,#292524 60%,#44403c);animation:cc-lluvia-cafe 1.1s linear infinite", oscuro: true },
+  fondo_mar_estrellas: { css: "background:radial-gradient(1.4px 1.4px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 42% 30%,#e0f2fe,transparent),radial-gradient(1.6px 1.6px at 72% 12%,#fff,transparent),radial-gradient(1px 1px at 88% 36%,#fff,transparent),radial-gradient(ellipse 120% 40% at 50% 100%,rgba(56,189,248,.45),transparent 70%),linear-gradient(#020617,#0c1a3d 55%,#0e3a5f);background-size:260px 260px,320px 320px,280px 280px,360px 360px,100% 100%,100% 100%;animation:cc-titilar 7s ease-in-out infinite alternate", oscuro: true },
+  fondo_ciudad_neon: { css: "background:linear-gradient(transparent 62%,#0b0420 62%),repeating-linear-gradient(90deg,#1e1b4b 0 38px,#312e81 38px 46px,#1e1b4b 46px 70px,transparent 70px 84px) 0 100%/100% 46% no-repeat,radial-gradient(circle at 75% 30%,rgba(236,72,153,.55),transparent 30%),radial-gradient(circle at 20% 40%,rgba(34,211,238,.45),transparent 32%),linear-gradient(#0f0524,#3b0764 60%,#831843);animation:cc-neon-latido 4s ease-in-out infinite", oscuro: true },
+  fondo_selva_neon: { css: "background:radial-gradient(40% 30% at 20% 80%,rgba(163,230,53,.45),transparent 70%),radial-gradient(35% 28% at 80% 70%,rgba(34,211,238,.4),transparent 70%),repeating-radial-gradient(circle at 50% 120%,rgba(74,222,128,.18) 0 6px,transparent 6px 26px),linear-gradient(#022c22,#052e16 60%,#011d12);background-size:200% 200%,200% 200%,100% 100%,100% 100%;animation:cc-aurora 14s ease-in-out infinite alternate", oscuro: true },
+  fondo_tormenta: { css: "background:radial-gradient(ellipse at 50% 0,rgba(148,163,184,.55),transparent 60%),repeating-linear-gradient(100deg,rgba(203,213,225,.14) 0 1px,transparent 1px 18px) 0 0/180px 180px,linear-gradient(#0f172a,#1e293b 60%,#334155);animation:cc-relampago 6s linear infinite,cc-lluvia-cafe .8s linear infinite", oscuro: true },
+  fondo_galaxia_espiral: { css: "background:radial-gradient(circle at 50% 50%,#fef3c7 0,#f0abfc 3%,transparent 12%),repeating-conic-gradient(from 0deg at 50% 50%,rgba(192,132,252,.38) 0 10deg,transparent 10deg 30deg),radial-gradient(1.2px 1.2px at 20% 30%,#fff,transparent) 0 0/180px 180px,radial-gradient(1px 1px at 70% 60%,#fff,transparent) 0 0/240px 240px,radial-gradient(circle at 50% 50%,#3b0764,#0b0118 70%);animation:cc-espiral 40s linear infinite", oscuro: true },
   fondo_aurora: { css: "background:radial-gradient(60% 50% at 20% 20%,rgba(74,222,128,.35),transparent 70%),radial-gradient(50% 45% at 80% 30%,rgba(56,189,248,.32),transparent 70%),radial-gradient(60% 50% at 50% 85%,rgba(192,132,252,.3),transparent 70%),#020617;background-size:200% 200%;animation:cc-aurora 18s ease-in-out infinite alternate", oscuro: true },
   fondo_galaxia: { css: "background:radial-gradient(1px 1px at 10% 20%,#fff,transparent),radial-gradient(1px 1px at 30% 70%,#fff,transparent),radial-gradient(1.5px 1.5px at 55% 35%,#fff,transparent),radial-gradient(1px 1px at 75% 80%,#fff,transparent),radial-gradient(1.5px 1.5px at 90% 15%,#fff,transparent),radial-gradient(1px 1px at 45% 90%,#fff,transparent),radial-gradient(ellipse at 70% 40%,rgba(147,51,234,.45),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(37,99,235,.4),transparent 55%),#05010f;background-size:220px 220px,300px 300px,260px 260px,340px 340px,280px 280px,200px 200px,100% 100%,100% 100%,100% 100%;animation:cc-titilar 6s ease-in-out infinite alternate", oscuro: true },
   fondo_matrix: { canvas: "matrix", css: "background:#010a04", oscuro: true },
@@ -188,11 +209,34 @@ export const FONDOS = {
   fondo_marte: { css: "background:radial-gradient(circle at 80% 18%,#fecaca 0 2%,transparent 2.5%),radial-gradient(circle at 70% 26%,#fde68a 0 1.2%,transparent 1.6%),radial-gradient(1px 1px at 20% 20%,#fff,transparent),radial-gradient(1px 1px at 40% 10%,#fff,transparent),radial-gradient(1px 1px at 60% 35%,#fff,transparent),radial-gradient(140% 50% at 50% 115%,#c2410c 45%,#7c2d12 60%,transparent 61%),linear-gradient(#1c0a05,#431407 60%,#7c2d12)", oscuro: true },
   fondo_aurora_polar: { css: "background:radial-gradient(70% 40% at 30% 25%,rgba(52,211,153,.55),transparent 70%),radial-gradient(60% 35% at 70% 20%,rgba(34,211,238,.45),transparent 70%),radial-gradient(50% 30% at 50% 35%,rgba(167,139,250,.4),transparent 70%),linear-gradient(180deg,#020617 0%,#0f172a 60%,#e2e8f0 60.3%,#cbd5e1 100%);background-size:200% 200%,200% 200%,200% 200%,100% 100%;animation:cc-aurora 12s ease-in-out infinite alternate", oscuro: true },
 };
+// Los fondos de paisaje se dibujan como ilustraciones por capas (js/escenas-fondos.js), no como manchas de degradado.
+// Misma clave y mismo precio: quien ya los tenía los ve mejorados sin hacer nada.
+for (const [clave, id] of Object.entries({ fondo_aurora: "aurora", fondo_aurora_polar: "aurora_polar", fondo_atardecer: "atardecer", fondo_bosque: "bosque",
+  fondo_desierto: "desierto", fondo_marte: "marte", fondo_arrecife: "arrecife", fondo_oceano: "oceano", fondo_noche_campo: "noche_campo",
+  fondo_galaxia: "galaxia", fondo_nebulosa: "nebulosa", fondo_nebulosa_rosa: "nebulosa_rosa", fondo_salto_luz: "salto_luz" })) {
+  if (!FONDOS[clave]) continue;
+  // se dibuja la primera vez que se usa (no en cada página que carga cosmeticos.js)
+  let hecho = null;
+  Object.defineProperty(FONDOS, clave, { enumerable: true, configurable: true, get: () => (hecho ||= (() => { const p = paisaje(id); return { css: p.css, capas: p.capas, oscuro: Boolean(p.oscuro) }; })()) });
+}
+// Los épicos y legendarios se mueven como un GIF: a los que eran quietos se les pone una capa animada encima
+for (const clave of FONDOS_CON_MOVIMIENTO) {
+  const f = FONDOS[clave];
+  if (!f || f.capas) continue;
+  let capas = null;
+  Object.defineProperty(f, "capas", { enumerable: true, configurable: true, get: () => (capas ||= movimientoFondo(clave)) });
+}
 
 // -------------------------------------------------------------------------------------- marcos ----
 /* ===== Diseños del Teclado de CódigoCamp en el celular (teclado completo, barra de símbolos y teclas de la terminal) =====
  * bg/fg/borde: colores de las teclas · anim: animación de los épicos y legendarios. */
 export const TECLADOS = {
+  teclado_menta: { bg: "linear-gradient(180deg,#ecfdf5,#d1fae5)", fg: "#065f46", borde: "#6ee7b7", enter: "#10b981",
+    fondo: "radial-gradient(30px 14px at 20% 30%,#a7f3d0 60%,transparent 62%),radial-gradient(26px 12px at 76% 70%,#a7f3d0 60%,transparent 62%),linear-gradient(180deg,#d1fae5,#99f6e4)" },
+  teclado_cafe: { bg: "linear-gradient(180deg,#fef3c7,#fde68a)", fg: "#451a03", borde: "#92400e", enter: "#78350f", sombra: "0 3px 0 #78350f",
+    fondo: "radial-gradient(circle at 20% 30%,rgba(120,53,15,.25) 0 10px,transparent 11px),radial-gradient(circle at 80% 60%,rgba(120,53,15,.2) 0 14px,transparent 15px),linear-gradient(180deg,#d6a26b,#a16207)" },
+  teclado_cosmos: { bg: "rgba(30,27,75,.85)", fg: "#f5d0fe", borde: "#a855f7", enter: "#c084fc", sombra: "0 0 10px rgba(192,132,252,.45)", chispa: ["#f0abfc", "#a5f3fc", "#fde68a"],
+    fondo: "radial-gradient(1.5px 1.5px at 15% 25%,#fff,transparent),radial-gradient(1px 1px at 45% 70%,#e9d5ff,transparent),radial-gradient(1.5px 1.5px at 78% 30%,#fff,transparent),radial-gradient(ellipse at 70% 60%,rgba(168,85,247,.45),transparent 60%),linear-gradient(180deg,#0b0118,#1e1b4b)", anim: "galaxia" },
   // fondo: el fondo del teclado (arte en CSS) · chispa: color de las chispas al tocar (épicos y legendarios)
   teclado_pastel: { bg: "linear-gradient(160deg,#fff1f8,#ede9fe)", fg: "#7e22ce", borde: "#f5d0fe", enter: "#c084fc",
     fondo: "radial-gradient(60px 26px at 15% 30%,#fff 60%,transparent 62%),radial-gradient(80px 30px at 70% 18%,#fff 60%,transparent 62%),radial-gradient(70px 26px at 88% 80%,#fff 60%,transparent 62%),linear-gradient(180deg,#fbcfe8,#c4b5fd)" },
@@ -269,6 +313,12 @@ ${sel.split(",").map((x) => `${x}:active`).join(",")}{filter:brightness(1.25);tr
 export const chispasTeclado = (clave) => TECLADOS[clave]?.chispa || null;
 
 export const MARCOS = {
+  marco_bambu: "background:repeating-linear-gradient(90deg,#65a30d 0 9px,#3f6212 9px 11px,#84cc16 11px 20px);box-shadow:0 0 8px rgba(132,204,22,.5)",
+  marco_corazones: "background:repeating-conic-gradient(#fb7185 0 18deg,#fecdd3 18deg 36deg);box-shadow:0 0 12px rgba(251,113,133,.7);animation:cc-rot 10s linear infinite",
+  marco_pixel_arcoiris: "background:repeating-conic-gradient(#ef4444 0 30deg,#f59e0b 30deg 60deg,#facc15 60deg 90deg,#22c55e 90deg 120deg,#3b82f6 120deg 150deg,#a855f7 150deg 180deg);box-shadow:0 0 10px rgba(168,85,247,.5);animation:cc-rot 6s steps(12) infinite",
+  marco_tormenta: "background:conic-gradient(#0f172a,#64748b,#e2e8f0,#38bdf8,#0f172a);box-shadow:0 0 18px rgba(56,189,248,.8);animation:cc-rot 2.4s linear infinite,cc-relampago 4s linear infinite",
+  marco_cometa: "background:conic-gradient(from 0deg,transparent 0 60%,#fde047 80%,#fff 90%,#f97316 100%);box-shadow:0 0 14px rgba(253,224,71,.7);animation:cc-rot 1.8s linear infinite",
+  marco_holograma: "background:conic-gradient(#a5f3fc,#f0abfc,#fde68a,#86efac,#a5f3fc);filter:saturate(1.4) brightness(1.1);box-shadow:0 0 22px 5px rgba(240,171,252,.75),inset 0 0 8px #fff;animation:cc-rot 2.6s linear infinite,cc-holo 3s ease-in-out infinite",
   marco_neon: "box-shadow:0 0 0 3px #22d3ee,0 0 14px 4px rgba(34,211,238,.7)",
   marco_arcoiris: "background:conic-gradient(#f43f5e,#f59e0b,#84cc16,#22d3ee,#6366f1,#d946ef,#f43f5e) ;animation:cc-rot 4s linear infinite",
   marco_oro: "background:linear-gradient(135deg,#fde68a,#b45309 30%,#fef3c7 45%,#92400e 60%,#fde68a 75%,#b45309) 0 0/300% 300%;box-shadow:0 0 12px rgba(251,191,36,.6);animation:cc-oro 3.5s linear infinite",
@@ -308,6 +358,11 @@ export const MARCOS = {
 };
 
 const CSS_BASE = `
+@keyframes cc-lluvia-cafe{to{background-position:-40px 220px,0 0,0 0}}
+@keyframes cc-neon-latido{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18) saturate(1.2)}}
+@keyframes cc-relampago{0%,7%,11%,100%{filter:brightness(1)}8%,10%{filter:brightness(1.9)}}
+@keyframes cc-espiral{to{background-position:0 0,0 0,180px 180px,-240px 240px,0 0;filter:hue-rotate(40deg)}}
+@keyframes cc-holo{0%,100%{filter:saturate(1.4) brightness(1.1) hue-rotate(0)}50%{filter:saturate(1.6) brightness(1.25) hue-rotate(60deg)}}
 @keyframes cc-aurora{0%{background-position:0% 0%}100%{background-position:100% 100%}}
 @keyframes cc-titilar{0%{filter:brightness(.85)}100%{filter:brightness(1.15)}}
 @keyframes cc-grid{to{background-position:0 0,0 62%,0 calc(100% + 34px),0 0,0 0}}
@@ -513,6 +568,10 @@ function particula(x, y, { color, tam, dx, dy, dur, forma }) {
   p.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(${forma === "burbuja" ? 1.6 : .4}) rotate(${forma === "cuadro" ? 540 : 0}deg)`, opacity: 0 }], { duration: dur, easing: "cubic-bezier(.2,.7,.3,1)" }).onfinish = () => p.remove();
 }
 export const EFECTOS = {
+  efecto_bits: (x, y) => { for (let i = 0; i < 10; i++) texto(x, y, i % 2 ? "1" : "0", { color: i % 3 ? "#4ade80" : "#22d3ee", tam: 13 + Math.random() * 6, dx: (Math.random() - .5) * 120, dy: -40 - Math.random() * 80, dur: 900 }); },
+  efecto_petalos: (x, y) => { for (let i = 0; i < 8; i++) texto(x, y, "🌸", { color: "transparent", tam: 14 + Math.random() * 8, dx: (Math.random() - .5) * 120, dy: 30 + Math.random() * 70, dur: 1300, emoji: true }); },
+  efecto_galaxia: (x, y) => { for (let i = 0; i < 14; i++) { const a = i * 0.9, d = 12 + i * 6; particula(x, y, { color: ["#c084fc", "#67e8f9", "#fde68a"][i % 3], tam: 4 + (i % 3), dx: Math.cos(a) * d, dy: Math.sin(a) * d, dur: 700 + i * 30, forma: i % 4 ? "punto" : "estrella" }); } },
+  efecto_explosion: (x, y) => { onda(x, y, "#fde047", 4.5); setTimeout(() => onda(x, y, "#f97316", 6), 90); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; particula(x, y, { color: ["#fde047", "#f97316", "#ef4444", "#fff7ed"][i % 4], tam: 5 + Math.random() * 4, dx: Math.cos(a) * (60 + Math.random() * 40), dy: Math.sin(a) * (60 + Math.random() * 40), dur: 650, forma: i % 3 ? "punto" : "estrella" }); } },
   efecto_burbujas: (x, y) => { for (let i = 0; i < 6; i++) particula(x, y, { color: "#7dd3fc", tam: 8 + Math.random() * 12, dx: (Math.random() - .5) * 60, dy: -40 - Math.random() * 70, dur: 900 + Math.random() * 500, forma: "burbuja" }); },
   efecto_confeti: (x, y) => { const c = ["#f43f5e", "#f59e0b", "#84cc16", "#22d3ee", "#a855f7"]; for (let i = 0; i < 14; i++) particula(x, y, { color: c[i % 5], tam: 6 + Math.random() * 5, dx: (Math.random() - .5) * 180, dy: (Math.random() - .7) * 160, dur: 900 + Math.random() * 400, forma: "cuadro" }); },
   efecto_chispas: (x, y) => { for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; particula(x, y, { color: "#fde047", tam: 4, dx: Math.cos(a) * 50, dy: Math.sin(a) * 50, dur: 500, forma: "punto" }); } },
@@ -556,6 +615,9 @@ function texto(x, y, ch, { color, tam, dx, dy, dur, emoji = false, girar = 0 }) 
 }
 /** Cada estela: mover(x, y, i) se llama mientras el dedo se desliza; tocar(x, y) al apoyar el dedo. */
 export const DEDOS = {
+  dedo_bits: { mover: (x, y, i) => { if (i % 2 === 0) texto(x, y, i % 4 ? "1" : "0", { color: "#4ade80", tam: 12, dx: (Math.random() - .5) * 14, dy: 24 + Math.random() * 20, dur: 800 }); } },
+  dedo_petalos: { mover: (x, y, i) => { if (i % 3 === 0) texto(x, y, "🌸", { color: "transparent", tam: 13, dx: (Math.random() - .5) * 30, dy: 30 + Math.random() * 30, dur: 1100, emoji: true }); } },
+  dedo_aurora: { mover: (x, y, i) => particula(x, y, { color: `hsl(${150 + Math.sin(i / 6) * 60} 90% 62%)`, tam: 11, dx: 0, dy: -6, dur: 700, forma: "punto" }) },
   dedo_cola_cometa: { mover: (x, y, i) => { particula(x, y, { color: "#e0f2fe", tam: 10, dx: 0, dy: 0, dur: 380, forma: "punto" }); if (i % 2 === 0) particula(x, y, { color: ["#38bdf8", "#a78bfa", "#fde047"][i % 3], tam: 5, dx: (Math.random() - .5) * 30, dy: (Math.random() - .5) * 30, dur: 700, forma: "estrella" }); } },
   dedo_estela_arcoiris: { mover: (x, y, i) => particula(x, y, { color: `hsl(${(i * 18) % 360} 95% 60%)`, tam: 9, dx: 0, dy: 0, dur: 650, forma: "pixel" }) },
   dedo_turbo: { mover: (x, y) => particula(x, y, { color: ["#f97316", "#fde047", "#ef4444"][Math.floor(Math.random() * 3)], tam: 6 + Math.random() * 4, dx: (Math.random() - .5) * 10, dy: 8 + Math.random() * 14, dur: 500, forma: "pixel" }) },
@@ -831,7 +893,7 @@ function veloFondo() {
   // Tema claro + fondo oscuro (o al revés): el texto que va directo sobre el fondo no se leería → velo más fuerte.
   const temaOscuro = luminancia(solido.bg) < 0.4;
   const fondoOscuro = html.classList.contains("cc-fondo-oscuro");
-  reglas.push(`--cc-velo:color-mix(in srgb,${solido.bg} ${temaOscuro === fondoOscuro ? 10 : 42}%,transparent)`);
+  reglas.push(`--cc-velo:color-mix(in srgb,${solido.bg} ${temaOscuro === fondoOscuro ? 4 : 30}%,transparent)`);
   estilo("cc-cosm-velo", `html.cc-con-fondo body,html.cc-con-fondo .trabajo-app{${reglas.join(";")}}`);
   if (!observadorTema) {
     observadorTema = new MutationObserver(() => veloFondo());
@@ -941,9 +1003,9 @@ function fondoPanel(d) {
   if (conImagen) {
     const modo = d.modo === "mosaico" ? `0 0/${d.mosaico || 160}px auto repeat` : d.modo === "centrar" ? "center/contain no-repeat" : "center/cover no-repeat";
     const borde = d.desenfoque ? -d.desenfoque * 2 : 0;
-    // En pantallas verticales (celular) una imagen horizontal con «cubrir» se agrandaba y recortaba muchísimo.
-    // Por defecto se ve completa y la misma imagen, difuminada, rellena los bordes (como los fondos del teléfono).
-    const completa = d.modo !== "mosaico" && d.movil !== "recortar";
+    // En el celular la imagen LLENA la pantalla (nítida, como un fondo de pantalla). Solo si en el panel se eligió
+    // «verla completa» se achica y los bordes se rellenan con la misma imagen difuminada.
+    const completa = d.modo !== "mosaico" && d.movil === "ver_completa";
     if (completa) html += `<div class="ccf ccf-relleno" style="background:url('${d.imagen}') center/cover no-repeat"></div>`;
     html += `<div class="ccf ccf-img ccf-m-${d.movimiento || "ninguno"}${completa ? " ccf-mov-completa" : ""}" style="inset:${borde}px;background:url('${d.imagen}') ${modo};${d.desenfoque ? `filter:blur(${d.desenfoque}px);` : ""}"></div>`;
   }
@@ -989,7 +1051,7 @@ const CSS_MARCO_PANEL = `@keyframes cc-pm-pulso{0%,100%{filter:brightness(1)}50%
 @media (prefers-reduced-motion:reduce){.cc-marco::before,.cc-marco::after{animation:none!important}}
 .ccf{position:absolute;inset:0;pointer-events:none}
 .ccf-caja{position:absolute;inset:0;overflow:hidden;container-type:size;pointer-events:none}
-.ccf-relleno{display:none;inset:-40px!important;filter:blur(22px) brightness(.75) saturate(1.1)}
+.ccf-relleno{display:none;inset:-40px!important;filter:blur(22px) saturate(1.1)}
 @container (max-aspect-ratio: 4/5){
   .ccf-relleno{display:block}
   .ccf-mov-completa{background-size:contain!important;background-position:center!important}
@@ -1170,8 +1232,34 @@ let ultimosDisenos = [];
 export function prepararVistas() { estilo("cc-cosmeticos-base", CSS_BASE); }
 /** Panel de administrador: prueba un diseño en vivo sin guardarlo. */
 export function probarDiseno(item) { const resto = ultimosDisenos.filter((x) => x.clave !== item.clave); registrarDisenos([...resto, item]); ultimosDisenos = resto; }
+/* Rediseños de cosméticos de fábrica: en el panel se puede rediseñar, por ejemplo, «Aurora boreal» (diseno.reemplaza).
+   Quien ya lo tiene lo ve con el diseño nuevo. Se guarda el original para poder volver a él (apagando el rediseño). */
+const ORIGINALES = new Map();
+const mapasCos = () => [FONDOS, TEMAS, MARCOS, CURSORES, EFECTOS, DEDOS, TECLADOS, ACCESORIOS_CODI, INSIGNIAS, VITRINA, COLOR_DEDO];
+function restaurarOriginales() {
+  for (const [llave, desc] of ORIGINALES) {
+    const [i, k] = llave.split("|"); const mapa = mapasCos()[Number(i)];
+    if (desc) Object.defineProperty(mapa, k, desc); else delete mapa[k];
+    if (Number(i) === 1) TEMAS_LEGENDARIOS.delete(k);
+  }
+  for (const k of ORIGINALES_LEG) TEMAS_LEGENDARIOS.add(k);
+  ORIGINALES.clear(); ORIGINALES_LEG.clear();
+}
+const ORIGINALES_LEG = new Set();
+function aplicarRediseno(desde, hacia) {
+  mapasCos().forEach((mapa, i) => {
+    const llave = `${i}|${hacia}`;
+    if (!ORIGINALES.has(llave)) ORIGINALES.set(llave, Object.getOwnPropertyDescriptor(mapa, hacia));
+    if (desde in mapa) Object.defineProperty(mapa, hacia, { value: mapa[desde], writable: true, configurable: true, enumerable: true });
+  });
+  if (TEMAS_LEGENDARIOS.has(hacia)) ORIGINALES_LEG.add(hacia);
+  TEMAS_LEGENDARIOS.delete(hacia);
+  if (TEMAS_LEGENDARIOS.has(desde)) TEMAS_LEGENDARIOS.add(hacia);
+}
+
 export function registrarDisenos(lista = []) {
   ultimosDisenos = lista;
+  restaurarOriginales();
   for (const k of DE_PANEL) { delete FONDOS[k]; delete TEMAS[k]; delete MARCOS[k]; delete CURSORES[k]; delete EFECTOS[k]; delete DEDOS[k]; delete TECLADOS[k]; delete VITRINA[k]; delete INSIGNIAS[k]; TEMAS_LEGENDARIOS.delete(k); if (ACCESORIOS_CODI[k]?.panel) delete ACCESORIOS_CODI[k]; }
   DE_PANEL.clear();
   const cssMarcos = [];
@@ -1216,6 +1304,12 @@ export function registrarDisenos(lista = []) {
     else if (tipo === "dedo" && d.modo === "mascota" && urlOk(d.imagen)) { DEDOS[clave] = mascotaQueSigue(d); COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
     else if (tipo === "dedo") { DEDOS[clave] = { mover: (x, y, i) => { if (i % 2 === 0) particulaPanel(d, x, y, i, { suave: true }); } }; COLOR_DEDO[clave] = d.colores?.[0] || "#22d3ee"; }
     else if (tipo === "teclado") TECLADOS[clave] = tecladoPanel(d);
+  }
+  // Rediseños de cosméticos de fábrica (solo los activos)
+  for (const { clave, tipo, activo, diseno: d = {} } of lista) {
+    if (!d.reemplaza || activo === false || !DE_PANEL.has(clave) || d.reemplaza === clave) continue;
+    aplicarRediseno(clave, d.reemplaza);
+    if (tipo === "marco") cssMarcos.push(`.cc-marco[data-marco="${d.reemplaza}"]::before{animation:none;background:none;box-shadow:none;filter:none;border:0}`, cssMarcoPanel(d.reemplaza, d));
   }
   estilo("cc-marcos-panel", `${CSS_MARCO_PANEL}\n${cssMarcos.join("\n")}`);
   try { redibujarCodis(); } catch { /* aún no hay Codi en la página */ }

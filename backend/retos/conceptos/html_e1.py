@@ -136,8 +136,8 @@ K("Atributo",
 K("Editor de código",
   d="programa donde se escribe y guarda el código",
   u="escribir código cómodo, con colores y ayudas",
-  mas="Puedes escribir HTML hasta en el Bloc de notas, pero un editor como Visual Studio Code colorea el código, autocompleta etiquetas y avisa de errores. Es la herramienta principal de quien programa.",
-  k=["Un editor de código colorea y autocompleta lo que escribes.", "Visual Studio Code es un editor de código muy usado.", "El código se guarda como texto plano."],
+  mas="Puedes escribir HTML hasta en el Bloc de notas, pero un editor de código profesional colorea el código, autocompleta etiquetas y avisa de errores. Es la herramienta principal de quien programa.",
+  k=["Un editor de código colorea y autocompleta lo que escribes.", "Un buen editor de código avisa de errores mientras escribes.", "El código se guarda como texto plano."],
   sit="Necesitas un programa que coloree y autocomplete tu código. ¿Qué abres?",
   cod="""<!-- Tu editor completa esto si escribes ! y pulsas Tab -->
 <!DOCTYPE html>

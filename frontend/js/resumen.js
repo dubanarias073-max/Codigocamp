@@ -1,4 +1,5 @@
 // Tu año en CódigoCamp (como Spotify Wrapped): pantallas tipo historia que se pasan tocando.
+import { mascotaPrincipal } from "/js/mascotas.js";
 import { iniciar, api, esc } from "/js/app.js";
 import { codiSVG } from "/js/codi.js";
 import { sonar } from "/js/sonidos.js";
@@ -37,7 +38,7 @@ function mostrar() {
   const p = lista[k];
   $("resumen").innerHTML = `<div class="rs-hist" style="--c1:${p.c[0]};--c2:${p.c[1]}">
     <div class="rs-pasos">${lista.map((_x, i) => `<i class="${i < k ? "ok" : i === k ? "ya" : ""}"></i>`).join("")}</div>
-    <div class="rs-codi">${codiSVG(p.codi || "feliz", { tam: 110 })}</div>
+    <div class="rs-codi">${mascotaPrincipal(p.codi || "feliz", { tam: 110 })}</div>
     ${p.big ? `<div class="rs-big">${p.big}${p.u ? `<small>${p.u}</small>` : ""}</div>` : ""}
     <h2>${p.t}</h2><div class="rs-sub">${p.s || ""}</div>
     ${p.fin ? `<div class="rs-botones"><button class="bj" type="button" data-compartir>Compartir</button><a class="bj sec" href="/pages/inicio.html">Volver</a></div>` : '<p class="rs-toca">Toca para seguir</p>'}</div>`;

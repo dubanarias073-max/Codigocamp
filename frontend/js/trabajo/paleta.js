@@ -1,9 +1,9 @@
-// Paleta al estilo de VS Code: Ctrl+P (abrir archivo), Ctrl+Shift+P / F1 (comandos), «>» cambia a comandos y
+// Paleta de editor profesional: Ctrl+P (abrir archivo), Ctrl+Shift+P / F1 (comandos), «>» cambia a comandos y
 // «:» salta a una línea. Lógica de búsqueda pura (puntuar) + una pequeña interfaz accesible.
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
- * Puntuación «difusa» como la de VS Code: todas las letras de la consulta deben aparecer en orden.
+ * Puntuación «difusa» como la de un editor profesional: todas las letras de la consulta deben aparecer en orden.
  * Suma más si van seguidas, si empiezan palabra o si están en el nombre del archivo (no en la carpeta).
  * Devuelve null si no coincide, o { puntos, marcas: [índices] }.
  */

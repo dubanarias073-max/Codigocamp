@@ -5,6 +5,8 @@ let nIlus = 0;
 // detalle de acento (.acento) que toma el color de cada sección. Todos en 24×24, trazo 1.8, para que se vean como familia.
 const MENU = {
   premium: '<path class="duo" d="M4 8l4 3.5L12 5l4 6.5L20 8l-1.6 10H5.6z"/><path d="M4 8l4 3.5L12 5l4 6.5L20 8l-1.6 10H5.6z"/><path d="M6 21h12"/><circle class="acento" cx="12" cy="14" r="1.6"/>',
+  album: '<path class="duo" d="M6 4h11v15H6z"/><rect x="6" y="4" width="11" height="15" rx="2"/><path d="M9 7.5h5M9 15.5h5"/><path class="acento" d="m11.5 9.5 1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z"/><path d="M17 7l2.6.8a1 1 0 0 1 .7 1.2l-3 10"/>',
+  minijuegos: '<path class="duo" d="M6 8h12a4 4 0 0 1 4 4l-.5 4a3 3 0 0 1-5.3 1.5L14.5 15h-5l-1.7 2.5A3 3 0 0 1 2.5 16L2 12a4 4 0 0 1 4-4z"/><path d="M6 8h12a4 4 0 0 1 4 4l-.5 4a3 3 0 0 1-5.3 1.5L14.5 15h-5l-1.7 2.5A3 3 0 0 1 2.5 16L2 12a4 4 0 0 1 4-4z"/><path d="M7 10.5v3M5.5 12h3"/><circle class="acento" cx="16" cy="11" r="1"/><circle class="acento" cx="18" cy="13" r="1"/>',
   practica: '<path class="duo" d="M4 5h16v14H4z"/><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/><path class="acento" d="m13 9-2 6"/>',
   liga: '<path class="duo" d="M6 4h12v5a6 6 0 0 1-12 0z"/><path d="M6 4h12v5a6 6 0 0 1-12 0z"/><path d="M6 6H3.5v1.5A3.5 3.5 0 0 0 7 11M18 6h2.5v1.5A3.5 3.5 0 0 1 17 11"/><path d="M12 15v3M8.5 21h7M9.5 18h5"/><path class="acento" d="m12 6.3.8 1.6 1.7.3-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.3z"/>',
   inicio: '<path class="duo" d="M4.5 10.2 12 4.4l7.5 5.8V20H4.5z"/><path d="M3 11.2 12 4.2l9 7"/><path d="M5 9.8V20h14V9.8"/><path d="M10 20v-4.6a2 2 0 0 1 4 0V20"/><path class="acento" d="M16.2 6.4V4.2h1.9v3.7"/>',

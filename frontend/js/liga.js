@@ -1,5 +1,6 @@
 // Liga semanal (como Duolingo): compites por XP con hasta 30 personas; los primeros suben de división y los últimos bajan.
 // Abajo, tus logros (los secretos se ven como «???» hasta que los consigues).
+import { corredorSVG } from "/js/corredores.js";
 import { iniciar, api, esc, fotoDe } from "/js/app.js";
 import { sonar, vibrar } from "/js/sonidos.js";
 import { CSS_EMBLEMAS, emblemaLiga } from "/js/emblemas-liga.js";
@@ -31,6 +32,8 @@ function resultadoModal(r) {
   capa.querySelector("button").onclick = () => { capa.remove(); api("/api/liga/visto", {}).catch(() => {}); };
 }
 
+let puestosAntes = null;   // para marcar quién subió o bajó desde la última vez (tablero en vivo)
+let primeraVez = true;
 async function pintar() {
   const d = await api("/api/liga/");
   const div = d.division;
@@ -47,11 +50,19 @@ async function pintar() {
       const zona = m.puesto <= d.suben ? "sube" : d.bajan && m.puesto > n - d.bajan ? "baja" : "";
       const separador = d.suben && m.puesto === d.suben && n > d.suben ? '<div class="lg-linea sube">⬆️ Zona de ascenso</div>' : d.bajan && m.puesto === n - d.bajan ? '<div class="lg-linea baja">⬇️ Zona de descenso</div>' : "";
       const medalla = { 1: "🥇", 2: "🥈", 3: "🥉" }[m.puesto] || m.puesto;
-      return `<div class="lg-fila ${zona}${m.yo ? " yo" : ""}"><span class="lg-puesto">${medalla}</span>${fotoDe({ nombre: m.nombre, foto: m.foto }, { tam: 38, marco: null })}
-        <span class="lg-nombre"><b>${esc(m.nombre)}${m.yo ? " (tú)" : ""}</b>${m.racha ? `<small>🔥 ${m.racha}</small>` : ""}</span><span class="lg-xp">${m.xp} XP</span></div>${separador}`;
+      const antes = puestosAntes?.get(m.nombre + "|" + (m.foto || ""));
+      const mov = antes && antes !== m.puesto ? (antes > m.puesto ? '<i class="lg-mov sube" title="Subió">▲</i>' : '<i class="lg-mov baja" title="Bajó">▼</i>') : "";
+      return `<div class="lg-fila ${zona}${m.yo ? " yo" : ""}${mov ? " movio" : ""}"><span class="lg-puesto">${medalla}${mov}</span>${fotoDe({ nombre: m.nombre, foto: m.foto }, { tam: 38, marco: null })}
+        <span class="lg-nombre"><b>${esc(m.nombre)}${m.yo ? " (tú)" : ""}</b>${m.racha ? `<small>🔥 ${m.racha}</small>` : ""}</span>${m.companero && m.companero !== "codi" && corredorSVG ? `<span class="lg-compa" title="Su compañero de estudio">${corredorSVG(m.companero, 30)}</span>` : ""}<span class="lg-xp">${m.xp} XP</span></div>${separador}`;
     }).join("") + (n >= d.minimo_premio ? `<p class="lg-nota">🏆 Podio: 💎 ${d.premios_podio[1]} · ${d.premios_podio[2]} · ${d.premios_podio[3]} diamantes al terminar la semana.</p>` : `<p class="lg-nota">Con ${d.minimo_premio} o más personas en tu grupo, el podio gana diamantes.</p>`);
-    $("ligaTabla").querySelector(".yo")?.scrollIntoView({ block: "center" });
+    if (primeraVez) $("ligaTabla").querySelector(".yo")?.scrollIntoView({ block: "center" });
+    puestosAntes = new Map(d.miembros.map((m) => [m.nombre + "|" + (m.foto || ""), m.puesto]));
   }
+  if (!primeraVez) return;
+  primeraVez = false;
+  if (d.unido) $("ligaCab").insertAdjacentHTML("beforeend", '<span class="lg-vivo" title="Se actualiza solo">● En vivo</span>');
+  // Tablero en vivo: se actualiza cada 45 s mientras la página está a la vista
+  setInterval(() => { if (!document.hidden) pintar().catch(() => {}); }, 45000);
   if (d.resultado) resultadoModal(d.resultado);
   if (d.premios?.length) import("/js/cofres.js").then((m) => m.abrirPremiosNuevos(d.premios)).catch(() => {});
   let fin = Date.now() + d.termina_en * 1000;

@@ -1,4 +1,5 @@
 // Estructura común de las páginas con sesión: barra lateral, panel de estadísticas y barra inferior (móvil).
+import { mascotaPrincipal } from "/js/mascotas.js";
 import { protegerCuenta } from "./privacidad.js";
 import { api, getUser } from "/js/auth.js";
 import { iconoSVG } from "/js/iconos.js";
@@ -19,7 +20,7 @@ export const elegirCurso = (slug) => api("/api/ajustes/", { curso: slug });
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NAV = [["inicio", "inicio", "Inicio"], ["recompensas", "recompensas", "Recompensas"], ["liga", "liga", "Ligas"], ["aprende", "aprende", "Aprende"], ["trabajo", "trabajo", "Trabajo"], ["ia", "ia", "IA"]];
-const MAS = [["practica", "practica", "Práctica"], ["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
+const MAS = [["practica", "practica", "Práctica"], ["minijuegos", "minijuegos", "Minijuegos"], ["album", "album", "Álbum"], ["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
 const url = (p) => `/pages/${p}.html`;
 const parar = () => new Promise(() => {}); // detiene la página mientras el navegador cambia de dirección
 const $ = (id) => document.getElementById(id);
@@ -35,9 +36,24 @@ export function aplicarTema(tema) {
 export function fotoDe(u, { tam = 40, marco = u?.cosmeticos?.marco } = {}) {
   const inicial = esc((u?.nombre || "?").charAt(0).toUpperCase());
   const dentro = u?.foto
-    ? `<img class="foto-perfil" src="${esc(u.foto)}" alt="" width="${tam}" height="${tam}" style="width:${tam}px;height:${tam}px;object-fit:cover;border-radius:50%;display:block">`
+    ? `<img class="foto-perfil" src="${esc(u.foto)}" alt="" data-inicial="${inicial}" width="${tam}" height="${tam}" style="width:${tam}px;height:${tam}px;object-fit:cover;border-radius:50%;display:block">`
     : `<span class="foto-perfil foto-inicial" style="width:${tam}px;height:${tam}px;font-size:${Math.round(tam * .45)}px">${inicial}</span>`;
   return conMarco(dentro, marco);
+}
+
+// Si una foto de perfil no carga (se borró del servidor, sin conexión…), se ve la inicial y no un círculo en blanco.
+if (typeof window !== "undefined" && !window.__ccFotoRespaldo) {
+  window.__ccFotoRespaldo = true;
+  addEventListener("error", (e) => {
+    const img = e.target;
+    if (img?.tagName !== "IMG" || !img.classList.contains("foto-perfil")) return;
+    const tam = img.width || parseInt(img.style.width, 10) || 40;
+    const span = document.createElement("span");
+    span.className = "foto-perfil foto-inicial";
+    span.style.cssText = `width:${tam}px;height:${tam}px;font-size:${Math.round(tam * .45)}px`;
+    span.textContent = img.dataset.inicial || "?";
+    img.replaceWith(span);
+  }, true);
 }
 
 export function aviso(texto, error = false) {
@@ -61,12 +77,63 @@ const chips = (pr) => {
 export function actualizarStats(pr) {
   document.querySelectorAll("[data-s]").forEach((el) => { if (pr.perfil[el.dataset.s] !== undefined) el.textContent = el.dataset.s === "vidas" && pr.perfil.vidas_infinitas ? "∞" : pr.perfil[el.dataset.s]; });
   revisarNivel(pr.perfil);
+  revisarRacha(pr.perfil);
+}
+
+/** La llama del encabezado: gris si hoy todavía no practicas, encendida (y animada) cuando ya lo hiciste.
+ *  La primera vez del día que la racha queda hecha, sale la pantalla grande de la racha (fuera de un reto en curso). */
+export function revisarRacha(perfil) {
+  if (!perfil) return;
+  document.querySelectorAll('[data-s="racha_actual"]').forEach((b) => {
+    const chip = b.closest(".chip");
+    if (!chip) return;
+    const antes = chip.classList.contains("llama-on");
+    chip.classList.toggle("llama-off", perfil.practicado_hoy === false);
+    chip.classList.toggle("llama-on", perfil.practicado_hoy === true);
+    if (!antes && perfil.practicado_hoy && chip.dataset.visto) { chip.classList.remove("enciende"); void chip.offsetWidth; chip.classList.add("enciende"); }
+    chip.dataset.visto = "1";
+  });
+  if (perfil.practicado_hoy && perfil.racha_actual && !/\/pages\/reto\.html/.test(location.pathname)) {
+    import("/js/celebracion.js").then((m) => m.celebrarRacha(perfil)).catch(() => {});
+  }
+}
+
+/** ⚡ Cinta del evento activo (XP doble, diamantes dobles…) arriba del contenido, con cuenta regresiva. */
+function mostrarEvento(ev) {
+  const main = document.querySelector("main.centro, main") || document.body;
+  if (document.querySelector(".cc-evento") || /\/pages\/(reto|trabajo|admin)\.html/.test(location.pathname)) return;
+  const cinta = document.createElement("div");
+  cinta.className = `cc-evento ev-${ev.tipo}`;
+  cinta.innerHTML = `<span class="ev-ic">${ev.emoji}</span><span class="ev-t"><b>${esc(ev.nombre)}</b><small>${esc(ev.texto)}</small></span><span class="ev-reloj"></span>`;
+  main.prepend(cinta);
+  const hasta = new Date(ev.hasta);   // hora local de la persona
+  const tic = () => {
+    const ms = hasta - Date.now();
+    if (ms <= 0) { cinta.remove(); clearInterval(t); return; }
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    cinta.querySelector(".ev-reloj").textContent = h >= 24 ? `⏳ ${Math.floor(h / 24)} d ${h % 24} h` : `⏳ ${h} h ${String(m).padStart(2, "0")} min`;
+  };
+  const t = setInterval(tic, 30000); tic();
+}
+
+/** 🥚→🏆 La forma de Codi según tu nivel; si sube de etapa, pantalla de evolución (no la primera vez que se calcula). */
+function revisarEtapaCodi(nivel) {
+  import("/js/codi.js").then(({ etapaDeNivel, ponerEtapaCodi }) => {
+    let antes = null;
+    try { antes = localStorage.getItem("cc_codi_etapa"); } catch { /* nada */ }
+    const etapa = etapaDeNivel(nivel);
+    const previa = antes === null ? etapa : Number(antes);
+    if (ponerEtapaCodi(etapa) && antes !== null && etapa > previa && !/\/pages\/reto\.html/.test(location.pathname)) {
+      import("/js/celebracion.js").then((m) => m.celebrarEvolucion(previa, etapa)).catch(() => {});
+    }
+  }).catch(() => {});
 }
 
 /** ¿Subiste de nivel desde la última vez? Fanfarria + Codi celebrando (una sola vez por nivel). */
 export function revisarNivel(perfil) {
   const n = Number(perfil?.nivel || 0);
   if (!n) return;
+  revisarEtapaCodi(n);
   let visto = 0;
   try { visto = Number(localStorage.getItem("cc_nivel_visto") || 0); localStorage.setItem("cc_nivel_visto", String(n)); } catch { return; }
   if (!visto || n <= visto) return;
@@ -75,7 +142,7 @@ export function revisarNivel(perfil) {
   capa.className = "cc-subio";
   capa.setAttribute("role", "status");
   import("/js/codi.js").then(({ codiSVG }) => {
-    capa.innerHTML = `<div class="cc-subio-caja">${codiSVG("celebra", { tam: 110 })}<b>¡Subiste al nivel ${n}!</b><small>Sigue así: cada nivel desbloquea más retos.</small></div>`;
+    capa.innerHTML = `<div class="cc-subio-caja">${mascotaPrincipal("celebra", { tam: 110 })}<b>¡Subiste al nivel ${n}!</b><small>Sigue así: cada nivel desbloquea más retos.</small></div>`;
     document.body.appendChild(capa);
     capa.onclick = () => capa.remove();
     setTimeout(() => capa.classList.add("sale"), 2600);
@@ -136,6 +203,9 @@ export async function iniciar(activa) {
   });
   const [prog, mis] = await Promise.all([api("/api/progreso/"), api("/api/desafios/").catch(() => ({ hoy: [] }))]);
   const p = prog.perfil;
+  try { localStorage.setItem("cc_companero", prog.companero || "codi"); } catch { /* nada */ }
+  if (prog.evento) mostrarEvento(prog.evento);
+  if (prog.regalos && !/\/pages\/(reto|trabajo|admin)\.html/.test(location.pathname)) setTimeout(() => import("/js/regalos.js").then((m) => m.abrirRegalosPendientes()).catch(() => {}), 1200);
 
   // Premium: en el menú solo si el administrador lo encendió
   const mas = user.premium?.activo ? [["premium", "premium", user.premium.pagado ? "Premium 👑" : "Premium"], ...MAS] : MAS;
@@ -155,6 +225,7 @@ export async function iniciar(activa) {
   };
   pintarInstalar(); addEventListener("cc-instalable", pintarInstalar);
   revisarNivel(p);
+  revisarRacha(p);
   // Las tarjetas entran en orden (una tras otra) solo al abrir la página
   document.body.classList.add("cc-entrando");
   setTimeout(() => document.body.classList.remove("cc-entrando"), 1400);
@@ -185,9 +256,9 @@ export async function iniciar(activa) {
     document.querySelector(".tope")?.insertAdjacentHTML("afterbegin", `<span class="codi-tope" title="Codi · tócalo o mantén pulsado"></span>`);
     activarMascota(document.querySelector(".codi-tope"), { animo, tam: 36, urlIA: url("ia") });
     if (der) der.insertAdjacentHTML("afterbegin", `<a class="tarjeta widget-racha${w.practicado_hoy ? " hecho" : w.racha ? " peligro" : ""}" href="${url("perfil")}#calendario" title="Calendario de racha">
-      <div class="wr-cab"><span class="wr-codi">${codiSVG(w.animo || "feliz", { tam: 58 })}</span><div><b>${w.racha}</b><small>día${w.racha === 1 ? "" : "s"} de racha</small></div><span class="wr-hielo" title="Salvarrachas: protegen tu racha si un día no practicas">${iconoSVG("salvarrachas", "wr-mini")} ${w.salvarrachas ?? 0}</span></div>
+      <div class="wr-cab"><span class="wr-codi">${mascotaPrincipal(w.animo || "feliz", { tam: 58 })}</span><div><b>${w.racha}</b><small>día${w.racha === 1 ? "" : "s"} de racha</small></div><span class="wr-hielo" title="Salvarrachas: protegen tu racha si un día no practicas">${iconoSVG("salvarrachas", "wr-mini")} ${w.salvarrachas ?? 0}</span></div>
       <div class="wr-reloj" data-reloj><span>${w.practicado_hoy ? "✅ Racha a salvo · el día termina en" : "⏳ Te quedan hoy"}</span><b data-reloj-num>--:--:--</b></div>
-      <div class="wr-semana">${w.semana.map((d, i) => `<span class="${d.icono === "🔥" ? "si" : ""}${d.hoy ? " hoy" : ""}"><small>${d.letra}</small><i>${d.icono === "🔥" ? iconoSVG("racha", "wr-dia") : ""}</i></span>`).join("")}</div>
+      <div class="wr-semana">${w.semana.map((d) => `<span class="${d.icono === "🔥" ? "si" : d.estado === "salvado" ? "hielo" : ""}${d.hoy ? " hoy" : ""}" title="${d.estado === "salvado" ? "Salvarrachas usado" : ""}"><small>${d.letra}</small><i>${d.icono === "🔥" ? iconoSVG("racha", "wr-dia") : d.estado === "salvado" ? iconoSVG("salvarrachas", "wr-dia") : ""}</i></span>`).join("")}</div>
       <small class="wr-estado">${esc(w.estado)}</small>
       <div class="wr-metas"><span title="Cada 10 días seguidos de racha ganas un salvarrachas (puedes tener más de 2)">🎁 ${w.dias_para_salvarrachas ?? 10} día${w.dias_para_salvarrachas === 1 ? "" : "s"} para +1 salvarrachas</span>
         <span title="Practica de lunes a domingo sin usar salvarrachas: cofre de oro. Todo el mes sin fallar: cofre legendario">⭐ Semana perfecta ${w.semana_dias ?? 0}/7</span></div></a>`);

@@ -5,6 +5,8 @@ import { api, getUser } from "./auth.js";
 import { vistaPrevia, prepararVistas, probarDiseno, registrarDisenos } from "./cosmeticos.js";
 import { editarImagen, elegirYEditar } from "./editor-imagen.js";
 import { ANIM_MEDALLA, FORMAS_MEDALLA, METALES_MEDALLA, medallaSVG } from "./medalla-especial.js";
+import { disenoMedalla, estilosMedallas, svgMedalla } from "./medallas.js";
+import { ACCESORIOS_LISTA, CARAS_CODI, ESTILO_MESES } from "./insignia.js";
 import { codiSVG } from "./codi.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,8 +22,9 @@ const SECCIONES = [
   { g: "General" }, { id: "resumen", t: "Resumen", i: "📊", tab: 1 }, { id: "alertas", t: "Alertas", i: "🚨", tab: 1, badge: 1 },
   { g: "Comunidad" }, { id: "usuarios", t: "Usuarios", i: "👥", tab: 1 }, { id: "reportes", t: "Personas reportadas", corto: "Reportes", i: "🚩", badgeUsr: 1 }, { id: "comunidad", t: "Proyectos publicados", i: "🌎", badgeCom: 1 },
   { g: "Ingresos" }, { id: "premium", t: "Premium y pagos", corto: "Premium", i: "👑", badgePago: 1 },
-  { g: "Tienda" }, { id: "tienda", t: "Artículos de la tienda", corto: "Tienda", i: "🛒", tab: 1 }, { id: "disenar", t: "Diseñar cosmético", i: "🎨" }, { id: "medallas", t: "Medallas", i: "🏅" },
-  { g: "Sistema" }, { id: "antivirus", t: "Antivirus", i: "🛡️" }, { id: "bd", t: "Base de datos", i: "🗄️" },
+  { g: "Tienda" }, { id: "tienda", t: "Artículos de la tienda", corto: "Tienda", i: "🛒", tab: 1 }, { id: "disenar", t: "Diseñar cosmético", i: "🎨" }, { id: "medallas", t: "Medallas", i: "🏅" }, { id: "ofertas", t: "Ofertas de la tienda", corto: "Ofertas", i: "🔥" }, { id: "eventos", t: "Eventos dobles", corto: "Eventos", i: "⚡" }, { id: "album", t: "Álbum de cartas", corto: "Álbum", i: "🃏" },
+  { g: "Contenido" }, { id: "retos", t: "Estadísticas de retos", corto: "Retos", i: "📈" }, { id: "entrevistas", t: "Entrevistas simuladas", corto: "Entrevistas", i: "🎤" },
+  { g: "Sistema" }, { id: "almacen", t: "Almacén de archivos", corto: "Almacén", i: "📁" }, { id: "lenguajes", t: "Lenguajes del servidor", corto: "Lenguajes", i: "⚙️" }, { id: "antivirus", t: "Antivirus", i: "🛡️" }, { id: "papelera", t: "Papelera de virus", corto: "Papelera", i: "🗑️" }, { id: "bd", t: "Base de datos", i: "🗄️" },
 ];
 const PADRE = { usuario: "usuarios", disenar: "tienda" };
 
@@ -57,7 +60,7 @@ const opciones = (lista, actual) => lista.map(([v, t]) => `<option value="${esc(
 function cabecera(titulo, sub = "", acciones = "", atras = null) {
   $("titulo").textContent = titulo;
   $("subtitulo").textContent = sub;
-  $("acciones").innerHTML = acciones;
+  $("acciones").innerHTML = `${acciones} <button class="a-btn sm ghost a-buscar-btn" type="button" data-buscar title="Buscar (Ctrl+K)">🔍 <span class="txt">Buscar</span> <kbd>Ctrl K</kbd></button>`;
   $("atras").hidden = !atras;
   $("atras").dataset.ir = atras || "";
   document.title = `${titulo} · Panel de CódigoCamp`;
@@ -151,6 +154,44 @@ $("abrirMenu").addEventListener("click", () => menu(true));
 $("velo").addEventListener("click", () => menu(false));
 $("atras").addEventListener("click", () => { if ($("atras").dataset.ir === "<") history.back(); else location.hash = $("atras").dataset.ir; });
 function menu(abrir) { $("app").classList.toggle("menu", abrir); $("velo").hidden = !abrir; }
+
+// 🔍 Buscador rápido (Ctrl+K): salta a cualquier sección o busca una persona por nombre, correo o alias
+function buscador() {
+  const caja = hoja({ titulo: "🔍 Buscar en el panel", cuerpo: `<input class="a-input" id="bqTexto" type="search" placeholder="Sección, nombre, correo o alias…" autocomplete="off">
+    <div class="a-bq" id="bqLista"></div><p class="a-sub" style="font-size:12px;margin-top:8px">↑ ↓ para moverte · Enter para abrir · Esc para cerrar</p>` });
+  const entrada = caja.querySelector("#bqTexto"), lista = caja.querySelector("#bqLista");
+  let res = [], sel = 0, t = null;
+  const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const pintar = () => {
+    lista.innerHTML = res.map((r, i) => `<a href="#${esc(r.ir)}" class="${i === sel ? "on" : ""}" data-i="${i}"><i>${r.i}</i><span><b>${esc(r.t)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ""}</span></a>`).join("")
+      || '<p class="a-sub">Sin resultados.</p>';
+  };
+  const buscar = () => {
+    const q = norm(entrada.value.trim());
+    res = SECCIONES.filter((s) => s.id && (!q || norm(`${s.t} ${s.corto || ""}`).includes(q))).map((s) => ({ ir: s.id, i: s.i, t: s.t, s: "Sección" }));
+    sel = 0; pintar();
+    clearTimeout(t);
+    if (q.length >= 2) t = setTimeout(async () => {
+      try {
+        const r = await api(`/api/admin/usuarios?q=${encodeURIComponent(entrada.value.trim())}&pagina=1`);
+        res = [...res, ...r.usuarios.slice(0, 8).map((u) => ({ ir: `usuario/${u.id}`, i: "👤", t: u.nombre, s: `${u.email}${u.alias ? ` · @${u.alias}` : ""}` }))];
+        pintar();
+      } catch { /* sin resultados */ }
+    }, 250);
+  };
+  entrada.addEventListener("input", buscar);
+  entrada.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(res.length - 1, sel + 1); pintar(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); pintar(); e.preventDefault(); }
+    if (e.key === "Enter" && res[sel]) { e.preventDefault(); cerrarHoja(); location.hash = res[sel].ir; }
+  });
+  lista.addEventListener("click", () => cerrarHoja());
+  buscar();
+}
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$("app").hidden) { e.preventDefault(); buscador(); }
+});
+document.addEventListener("click", (e) => { if (e.target.closest("[data-buscar]")) buscador(); });
 
 function pintarMenu() {
   $("nav").innerHTML = SECCIONES.map((s) => (s.g ? `<h4>${s.g}</h4>` : `<a href="#${s.id}" data-sec="${s.id}"><i>${s.i}</i>${esc(s.t)}${s.badge ? '<span class="a-badge" data-badge hidden></span>' : ""}${s.badgePago ? '<span class="a-badge" data-badge-pago hidden></span>' : ""}${s.badgeCom ? '<span class="a-badge" data-badge-com hidden></span>' : ""}${s.badgeUsr ? '<span class="a-badge" data-badge-usr hidden></span>' : ""}</a>`)).join("");
@@ -340,7 +381,7 @@ async function premium(estado = "revisar") {
   };
 }
 
-const PAGINAS = { resumen, alertas, usuarios, usuario, reportes, comunidad, premium, tienda, disenar, medallas, antivirus, bd };
+const PAGINAS = { resumen, alertas, usuarios, usuario, reportes, comunidad, premium, tienda, disenar, medallas, ofertas, eventos, album, retos, entrevistas, almacen, lenguajes, antivirus, papelera, bd };
 async function route() {
   menu(false);
   const [sec = "resumen", ...params] = location.hash.slice(1).split("/").map(decodeURIComponent);
@@ -348,7 +389,7 @@ async function route() {
   const activa = PADRE[pagina] || pagina;
   document.querySelectorAll("[data-sec]").forEach((a) => a.classList.toggle("on", a.dataset.sec === (pagina === "disenar" ? "disenar" : activa)));
   cerrarHoja();
-  vista.onclick = null;   // cada página pone su propio manejador
+  vista.onclick = vista.oninput = vista.onchange = null;   // cada página pone sus propios manejadores
   cargando();
   window.scrollTo(0, 0);
   try { await PAGINAS[pagina](...params); } catch (e) {
@@ -390,11 +431,22 @@ async function resumen() {
       <div class="a-kpi ${r.pendientes ? "rojo" : ""}"><i>🚨</i><b>${num(r.pendientes)}</b><span>alertas sin revisar</span></div>
       <div class="a-kpi"><i>⛔</i><b>${num(r.bloqueados)}</b><span>cuentas bloqueadas</span></div>
     </div>
+    ${r.juego ? `<section class="a-sec"><div class="a-sec-cab"><h2>🎓 Aprendizaje y juego (7 días)</h2>${r.juego.evento ? `<span class="a-chip verde">${esc(r.juego.evento.emoji)} ${esc(r.juego.evento.nombre)} activo</span>` : ""}</div>
+      <div class="a-kpis">
+        ${r.juego.lecciones != null ? `<div class="a-kpi"><i>📚</i><b>${num(r.juego.lecciones)}</b><span>lecciones terminadas</span></div>` : ""}
+        <a class="a-kpi" href="#entrevistas"><i>🎤</i><b>${num(r.juego.entrevistas)}</b><span>entrevistas${r.juego.nota_entrevistas != null ? ` · nota ${r.juego.nota_entrevistas}` : ""}</span></a>
+        <a class="a-kpi" href="#album"><i>🃏</i><b>${num(r.juego.cartas)}</b><span>cartas nuevas</span></a>
+      </div></section>` : ""}
     <section class="a-sec"><div class="a-sec-cab"><h2>Accesos rápidos</h2></div>
       <div class="a-rapidas">
         <a class="a-rapida" href="#disenar"><b>🎨</b><span>Diseñar cosmético<small>Fondos, marcos, temas…</small></span></a>
         <a class="a-rapida" href="#tienda"><b>🛒</b><span>Tienda<small>Precios y artículos</small></span></a>
         <a class="a-rapida" href="#medallas"><b>🏅</b><span>Medallas<small>Crear y entregar</small></span></a>
+        <a class="a-rapida" href="#ofertas"><b>🔥</b><span>Ofertas<small>Descuentos de la tienda</small></span></a>
+        <a class="a-rapida" href="#eventos"><b>⚡</b><span>Eventos dobles<small>XP o diamantes dobles</small></span></a>
+        <a class="a-rapida" href="#album"><b>🃏</b><span>Álbum<small>Cartas y poderes</small></span></a>
+        <a class="a-rapida" href="#entrevistas"><b>🎤</b><span>Entrevistas<small>Notas y preguntas difíciles</small></span></a>
+        <a class="a-rapida" href="#retos"><b>📈</b><span>Retos<small>Lo que más se falla</small></span></a>
       </div></section>
     <section class="a-sec"><div class="a-sec-cab"><h2>Alertas pendientes</h2>
       <div class="a-chips">${Object.entries(r.por_gravedad).map(([g, n]) => gravedad(g, `${{ critica: "Crítica", alta: "Alta", media: "Media", baja: "Baja" }[g]} · ${n}`)).join("")}</div>
@@ -425,7 +477,7 @@ function tarjetaAlerta(i, { enFicha = false } = {}) {
     ${i.archivo ? `<div class="a-cuarentena ${i.restaurado ? "ok" : i.en_cuarentena ? "" : "vencida"}">${i.restaurado ? `✅ Archivo <code>${esc(i.archivo)}</code> restaurado el ${fecha(i.restaurado)}`
       : i.en_cuarentena ? `🔒 <code>${esc(i.archivo)}</code> está en cuarentena (se borra a las 24 h). «Ignorar» se lo devuelve a su proyecto.`
       : `⌛ <code>${esc(i.archivo)}</code>: la cuarentena venció (ya no se puede restaurar).`}</div>` : ""}
-    ${i.en_cuarentena ? '<button class="a-conv-btn a-analizar" type="button" data-dec="analizar">🔬 Analizar archivo (¿virus o falso positivo?)</button>' : ""}
+    ${i.en_cuarentena ? '<div class="a-chips" style="gap:8px"><button class="a-conv-btn a-analizar" type="button" data-dec="analizar">🔬 Analizar archivo (¿virus o falso positivo?)</button><button class="a-conv-btn a-borrar-virus" type="button" data-dec="eliminar_virus">🗑️ Eliminar el virus para siempre</button></div>' : ""}
     <button class="a-conv-btn" type="button" data-dec="conversar">💬 Conversación${i.mensajes ? ` (${i.mensajes})` : ""}${i.sin_leer ? ` <em class="a-nuevo">${i.sin_leer} nuevo${i.sin_leer === 1 ? "" : "s"}</em>` : ""}</button>
     <div class="a-conv" hidden></div>
     <div class="a-acc">
@@ -555,6 +607,10 @@ async function accionAlerta(boton, despues) {
   const dec = boton.dataset.dec;
   if (dec === "conversar") return abrirConversacion(boton.closest("[data-incidente]"));
   if (dec === "analizar") return abrirAnalisis(id, despues);
+  if (dec === "eliminar_virus") {
+    if (!(await confirmar("¿Eliminar este archivo para siempre?", { ok: "🗑️ Eliminar", peligro: true, detalle: "Se borra del servidor y ya no se podrá analizar ni restaurar. El aviso se queda en el historial de la persona." }))) return;
+    await api(`/api/admin/incidentes/${id}/archivo`, null, "DELETE"); toast("Virus eliminado del servidor."); return despues();
+  }
   if (dec === "ignorar" && boton.closest("[data-incidente]").querySelector(".a-cuarentena:not(.ok):not(.vencida)")) {
     return hojaForm({ titulo: "Ignorar y restaurar el archivo", boton: "♻️ Restaurar", cuerpo: `<p class="a-sub" style="margin-bottom:12px">El archivo vuelve a su proyecto y queda permitido (el antivirus ya no lo bloqueará para esta persona). Le llega un mensaje y un correo.</p>${campo("Mensaje para la persona (opcional)", '<textarea name="mensaje" placeholder="Ej.: Revisé tu archivo, es el ejemplo de clase. ¡Todo bien!"></textarea>')}`,
       enviar: async (v) => { await api(`/api/admin/incidentes/${id}`, { decision: "ignorar", mensaje: v.mensaje }); toast("Archivo restaurado en su proyecto."); despues(); } });
@@ -588,6 +644,16 @@ async function alertas(estado = "pendiente") {
 
 // =============================================================================== usuarios ====
 const inicial = (n) => esc((n || "?").trim().charAt(0).toUpperCase());
+/** Avatar de la persona: su foto de perfil si tiene; si no (o si no carga), la inicial. */
+const avatarU = (u, grande = false) => `<span class="a-avatar${grande ? " grande" : ""}${u.foto ? " con-foto" : ""}" data-inicial="${inicial(u.nombre)}">${u.foto && /^\/api\/perfil\/foto\/\d+/.test(u.foto) ? `<img src="${esc(u.foto)}" alt="Foto de ${esc(u.nombre)}" loading="lazy" decoding="async">` : inicial(u.nombre)}</span>`;
+// si una foto no carga, queda la inicial (sin onerror en línea: la política de seguridad lo prohíbe)
+addEventListener("error", (e) => {
+  const img = e.target;
+  if (img?.tagName !== "IMG" || !img.parentElement?.classList.contains("con-foto")) return;
+  const caja = img.parentElement;
+  caja.classList.remove("con-foto");
+  caja.textContent = caja.dataset.inicial || "?";
+}, true);
 async function usuarios(q = "", pagina = "1", filtro = "") {
   pagina = Number(pagina) || 1;
   cabecera("Usuarios", "Busca una cuenta para ver y editar su perfil");
@@ -596,7 +662,7 @@ async function usuarios(q = "", pagina = "1", filtro = "") {
   vista.innerHTML = `<form class="a-herr" id="buscarU"><div class="a-buscar"><input id="qU" type="search" placeholder="Nombre, correo o alias" value="${esc(q)}" enterkeyhint="search"></div>
       <div class="a-seg" id="filtroU"><button type="button" data-f="" class="${!filtro ? "on" : ""}">Todos (${filtro ? "…" : r.total})</button><button type="button" data-f="bloqueados" class="${filtro ? "on" : ""}">Bloqueados</button></div></form>
     <div class="a-usuarios">${r.usuarios.map((u) => `<button type="button" class="a-usuario" data-ir="usuario/${u.id}">
-      <span class="a-avatar">${inicial(u.nombre)}</span>
+      ${avatarU(u)}
       <span class="a-usuario-dat"><b>${esc(u.nombre)}${u.admin ? " 🛡️" : ""}</b><span>${esc(u.email)}${u.alias ? ` · @${esc(u.alias)}` : ""}</span></span>
       <span class="a-usuario-num"><span>Nv <b>${u.nivel}</b></span><span>💎 <b>${num(u.diamante)}</b></span><span>🔥 <b>${u.racha}</b></span>${impacto(u.impacto)}
         ${u.bloqueado ? '<span class="a-chip rojo">bloqueado</span>' : '<span class="a-chip verde">activo</span>'}</span></button>`).join("") || vacio("🔍", "No se encontró a nadie.")}</div>
@@ -614,7 +680,7 @@ async function usuario(id, pestana = "cuenta") {
   const [r, { medallas: ms }] = await Promise.all([api(`/api/admin/usuarios/${id}`), api("/api/admin/medallas")]);
   const u = r.usuario, p = r.perfil || {};
   cabecera(u.nombre, u.email, "", "usuarios");
-  const pestanas = [["cuenta", "✏️ Cuenta"], ["regalos", "🎁 Regalos"], ["seguridad", `🛡️ Seguridad${r.incidentes.length ? ` (${r.incidentes.length})` : ""}`], ["actividad", "🕒 Actividad"], ["datos", "🗂️ Datos"]];
+  const pestanas = [["cuenta", "✏️ Cuenta"], ["regalos", "🎁 Regalos"], ["seguridad", `🛡️ Seguridad${r.incidentes.length ? ` (${r.incidentes.length})` : ""}`], ["actividad", "🕒 Actividad"], ["archivos", "📁 Archivos"], ["datos", "🗂️ Datos"]];
   const numero = (name, valor, rapidos = []) => `<div class="a-numero"><button type="button" data-paso="-1">−</button><input type="number" inputmode="numeric" name="${name}" value="${valor ?? 0}" min="0"><button type="button" data-paso="1">+</button></div>
     ${rapidos.length ? `<div class="a-rapidos">${rapidos.map((n) => `<button type="button" class="a-btn sm ghost" data-suma="${n}">+${num(n)}</button>`).join("")}</div>` : ""}`;
   let cuerpo = "";
@@ -667,11 +733,13 @@ async function usuario(id, pestana = "cuenta") {
         ${r.sesiones.map((s) => `<tr><td>${esc(s.dispositivo)}</td><td>${esc(s.ip)}</td><td>${esc(s.metodo)}</td><td>${fecha(s.ultima)}</td><td>${s.revocada ? '<span class="a-chip">cerrada</span>' : '<span class="a-chip verde">abierta</span>'}</td></tr>`).join("") || '<tr><td colspan="5" class="a-sub">Sin sesiones.</td></tr>'}</tbody></table></div></section>
       <section class="a-sec"><div class="a-sec-cab"><h2>Compras</h2></div><div class="a-lista">${r.compras.map((c) => `<div class="a-fila"><span><b>${esc(c.articulo)}</b></span><small>${num(c.precio)} 💎 · ${fecha(c.fecha)}</small></div>`).join("") || '<p class="a-sub">Sin compras.</p>'}</div></section>
       <section class="a-sec"><div class="a-sec-cab"><h2>Medallas del mes</h2></div><div class="a-chips">${r.medallas_mes.map((c) => `<span class="a-chip">${esc(c)}</span>`).join("") || '<span class="a-sub">Ninguna.</span>'}</div></section>`;
+  } else if (pestana === "archivos") {
+    cuerpo = await almacenUsuario(id);
   } else {
     const datos = (o) => `<div class="a-datos">${Object.entries(o || {}).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "—")}</b></div>`).join("")}</div>`;
     cuerpo = `<section class="a-tarjeta"><div class="a-sec-cab"><h2>Cuenta</h2></div>${datos(r.cuenta)}</section><section class="a-tarjeta a-sec"><div class="a-sec-cab"><h2>Perfil</h2></div>${datos(r.perfil)}</section>`;
   }
-  vista.innerHTML = `<div class="a-ficha-cab"><span class="a-avatar grande">${inicial(u.nombre)}</span><div><h2>${esc(u.nombre)} ${u.admin ? "🛡️" : ""}</h2>
+  vista.innerHTML = `<div class="a-ficha-cab">${avatarU(u, true)}<div><h2>${esc(u.nombre)} ${u.admin ? "🛡️" : ""}</h2>
       <div class="a-mini-stats"><span class="a-chip">Nivel ${u.nivel}</span><span class="a-chip cian">💎 ${num(u.diamante)}</span><span class="a-chip nar">🔥 ${u.racha} días</span>${u.alias ? `<span class="a-chip">@${esc(u.alias)}</span>` : ""}${u.google ? '<span class="a-chip">Google</span>' : ""}${u.bloqueado ? '<span class="a-chip rojo">bloqueado</span>' : ""}</div></div></div>
     <div class="a-tabs">${pestanas.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === pestana ? "on" : ""}">${t}</button>`).join("")}</div>${cuerpo}`;
 
@@ -702,8 +770,10 @@ async function usuario(id, pestana = "cuenta") {
     e.preventDefault();
     try { await api(`/api/admin/usuarios/${id}/regalar`, valores(e.target)); toast("🎁 Regalo enviado."); otraVez(); } catch (x) { fallo(x); }
   });
+  if (pestana === "archivos") activarAlmacen(id, otraVez);
   vista.onclick = async (e) => {
     const qm = e.target.closest("[data-quitar-medalla]"), qc = e.target.closest("[data-quitar-cos]"), acc = e.target.closest("[data-acc]"), dec = e.target.closest("[data-dec]");
+    if (e.target.closest("[data-alm]")) return;   // los botones del almacén tienen su propio manejador
     try {
       if (qm) { await api(`/api/admin/usuarios/${id}/quitar-medalla`, { medalla_id: qm.dataset.quitarMedalla }); toast("Medalla quitada."); otraVez(); }
       else if (qc) { if (await confirmar("¿Quitarle este cosmético?")) { await api(`/api/admin/usuarios/${id}/quitar-cosmetico`, { clave: qc.dataset.quitarCos }); toast("Cosmético quitado."); otraVez(); } }
@@ -736,19 +806,21 @@ function vistasPerezosas(raiz) {
 async function tienda(filtro = "todos", q = "") {
   cabecera("Artículos de la tienda", "Precios, nombres, rarezas y visibilidad de todo", `<a class="a-btn sm" href="#disenar">🎨 <span class="txt">Diseñar</span></a><button class="a-btn pri sm" type="button" id="nuevoArt">＋ <span class="txt">Con premios</span></button>`);
   const [{ articulos }, { medallas: ms }, cat] = await Promise.all([api("/api/admin/tienda"), api("/api/admin/medallas"), traerCatalogo()]);
-  registrarDisenos(cat.disenados.map((d) => ({ clave: d.clave, tipo: d.tipo, diseno: d.diseno })));
+  registrarDisenos(cat.disenados.map((d) => ({ clave: d.clave, tipo: d.tipo, activo: d.activo, diseno: d.diseno })));
   const filtros = [["todos", "Todos"], ...Object.entries(TIPOS_COS), ["potenciador", "Potenciadores"], ["panel", "Creados por ti"], ["ocultos", "Ocultos"]];
   const pasa = (a) => (filtro === "todos" ? !a.oculto : filtro === "ocultos" ? !a.activo || a.oculto : filtro === "panel" ? a.origen !== "fabrica"
     : filtro === "potenciador" ? !TIPOS_COS[a.tipo] : a.tipo === filtro) && (!q || `${a.nombre} ${a.descripcion} ${a.clave}`.toLowerCase().includes(q.toLowerCase()));
   const lista = articulos.filter(pasa);
+  const redisenados = new Set(cat.disenados.filter((x) => x.diseno?.reemplaza && x.activo).map((x) => x.diseno.reemplaza));
   const origen = { fabrica: "", panel: '<span class="a-chip verde">Con premios</span>', diseno: '<span class="a-chip verde">Diseñado</span>' };
   vista.innerHTML = `<div class="a-herr"><div class="a-buscar"><input id="qT" type="search" placeholder="Buscar artículo" value="${esc(q)}"></div></div>
     <div class="a-seg" id="filtroT" style="margin-bottom:14px">${filtros.map(([v, t]) => `<button type="button" data-v="${v}" class="${v === filtro ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="a-articulos">${lista.map((a) => `<article class="a-articulo ${a.activo ? "" : "apagado"}" data-art="${a.id}">
       ${TIPOS_COS[a.tipo] && a.tipo !== "codi" ? `<div class="vista" data-prev="${esc(a.clave)}" data-tipo="${esc(a.tipo)}"></div>` : a.extra?.imagen ? `<div class="a-articulo-ico"><img src="${esc(a.extra.imagen)}" alt="" style="width:76px;height:76px;object-fit:contain"></div>` : `<div class="a-articulo-ico">${esc(TIPOS_COS[a.tipo] ? "🤖" : a.icono || "🎁")}</div>`}
-      <div class="a-articulo-cuerpo"><b>${esc(a.nombre)}</b><div class="a-chips">${rareza(a.rareza)}<span class="a-chip">${esc(TIPO_UNO[a.tipo] || a.tipo)}</span>${origen[a.origen]}${a.ajustado ? '<span class="a-chip ama">editado</span>' : ""}${a.activo ? "" : '<span class="a-chip rojo">oculto</span>'}</div>
+      <div class="a-articulo-cuerpo"><b>${esc(a.nombre)}</b><div class="a-chips">${rareza(a.rareza)}<span class="a-chip">${esc(TIPO_UNO[a.tipo] || a.tipo)}</span>${origen[a.origen]}${a.ajustado ? '<span class="a-chip ama">editado</span>' : ""}${redisenados.has(a.clave) ? '<span class="a-chip mor">🎨 rediseñado</span>' : ""}${a.activo ? "" : '<span class="a-chip rojo">oculto</span>'}</div>
         <p>${esc(a.descripcion)}</p><div style="display:flex;justify-content:space-between;gap:8px"><span class="a-precio">💎 ${num(a.precio)}</span><span class="a-sub" style="font-size:12.5px">${a.vendidos} vendidos</span></div></div>
       <div class="a-articulo-pie"><button class="a-btn sm" type="button" data-a="editar">✏️ Editar</button>
+        ${a.origen === "fabrica" && TIPOS_COS[a.tipo] ? `<button class="a-btn sm ghost" type="button" data-a="redisenar" title="Rediseñar (cambia cómo se ve)">🎨</button>` : ""}
         <button class="a-btn sm ghost" type="button" data-a="visible">${a.activo ? "🙈" : "👁"}</button>
         ${a.origen === "fabrica" ? (a.ajustado || a.oculto ? '<button class="a-btn sm ghost" type="button" data-a="restaurar" title="Volver a los valores de fábrica">↩️</button>' : "") : '<button class="a-btn sm ghost" type="button" data-a="borrar" title="Eliminar">🗑</button>'}</div></article>`).join("") || vacio("🛒", "No hay artículos con ese filtro.")}</div>`;
   vistasPerezosas(vista);
@@ -761,6 +833,7 @@ async function tienda(filtro = "todos", q = "") {
     const a = articulos.find((x) => String(x.id) === b.closest("[data-art]").dataset.art);
     try {
       if (b.dataset.a === "editar") formArticulo(a, ms);
+      else if (b.dataset.a === "redisenar") location.hash = `disenar/redisenar:${a.clave}`;
       else if (b.dataset.a === "visible") { await api(`/api/admin/tienda/${a.id}`, { activo: !a.activo }, "PATCH"); toast(a.activo ? "Oculto de la tienda." : "Visible en la tienda."); recargar(); }
       else if (b.dataset.a === "restaurar") { await api(`/api/admin/tienda/${a.id}/restaurar`, {}); toast("Volvió a los valores de fábrica."); recargar(); }
       else if (b.dataset.a === "borrar" && await confirmar(`¿Eliminar «${a.nombre}»?`, { peligro: true, ok: "Eliminar", detalle: a.origen === "diseno" ? "Se quita también a quienes lo tenían." : "Quien ya lo compró conserva lo que recibió." })) {
@@ -836,7 +909,7 @@ function formArticulo(a, ms) {
 const VIT_DEF = { efecto: "ninguno", aura: "", brillo: false, destellos: false };
 const DIS_DEF = {
   fondo: { estilo: "aurora", colores: ["#0b1026", "#7c3aed", "#22d3ee"], imagen: "", animacion: "nieve", capa: "ninguna", oscurecer: 0, oscuro: true,
-    modo: "cubrir", movil: "completa", mosaico: 160, movimiento: "ninguno", desenfoque: 0, stickers: [], lluvia: "ninguna", lluvia_emojis: "⭐ ✨ 💜", lluvia_cantidad: 18 },
+    modo: "cubrir", movil: "recortar", mosaico: 160, movimiento: "ninguno", desenfoque: 0, stickers: [], lluvia: "ninguna", lluvia_emojis: "⭐ ✨ 💜", lluvia_cantidad: 18 },
   tema: { acc: "#f472b6", acc2: "#be185d", cy: "#38bdf8", fuente: "sistema", neon: false, fluir: false },
   marco: { estilo: "aro", colores: ["#22d3ee", "#a855f7", "#f472b6"], gira: true, velocidad: 5, brillo: true, imagen: "", grosor: 4, orbita: false, pulso: false, insignia: null },
   cursor: { tam: 32, partes: {
@@ -954,17 +1027,18 @@ const NOMBRES_CAPA = { ninguna: "Ninguna", vineta: "Viñeta (bordes oscuros)", r
 const NOMBRES_VIT = [["ninguno", "Quieto"], ["inclinar", "🧊 Inclinar 3D"], ["flotar", "🎈 Flotar"], ["girar", "🪙 Girar 3D"], ["latido", "💓 Latido"]];
 // Tamaño y formato de la imagen que se usa en cada tipo
 const IMG_TIPO = {
-  fondo: { titulo: "Imagen de fondo", salida: [1600, 1000], formato: "jpg" },
-  marco: { titulo: "Imagen del aro", salida: [256, 256], formas: true, forma: "circulo" },
-  cursor: { titulo: "Imagen del puntero", salida: [48, 48], formas: true },
-  efecto: { titulo: "Imagen de las partículas", salida: [96, 96], formas: true },
-  dedo: { titulo: "Imagen del rastro", salida: [96, 96], formas: true },
-  teclado: { titulo: "Imagen detrás del teclado", salida: [1200, 520], formato: "jpg" },
-  articulo: { titulo: "Imagen del artículo", salida: [320, 320], formas: true, forma: "redondo" },
-  sticker: { titulo: "Sticker o GIF para el fondo", salida: [512, 512], formas: true },
-  insignia: { titulo: "Insignia del marco", salida: [256, 256], formas: true },
-  codi: { titulo: "Accesorio de Codi", salida: [400, 400], formas: true },
-  mascota: { titulo: "Mascota que sigue al mouse", salida: [256, 256], formas: true },
+  // Tamaños pensados para pantallas de celular (2x/3x): el editor guarda hasta el doble si la foto tiene detalle
+  fondo: { titulo: "Imagen de fondo", salida: [1920, 1200], formato: "jpg" },
+  marco: { titulo: "Imagen del aro", salida: [512, 512], formas: true, forma: "circulo" },
+  cursor: { titulo: "Imagen del puntero", salida: [64, 64], formas: true },
+  efecto: { titulo: "Imagen de las partículas", salida: [160, 160], formas: true },
+  dedo: { titulo: "Imagen del rastro", salida: [160, 160], formas: true },
+  teclado: { titulo: "Imagen detrás del teclado", salida: [1600, 700], formato: "jpg" },
+  articulo: { titulo: "Imagen del artículo", salida: [640, 640], formas: true, forma: "redondo" },
+  sticker: { titulo: "Sticker o GIF para el fondo", salida: [768, 768], formas: true },
+  insignia: { titulo: "Insignia del marco", salida: [384, 384], formas: true },
+  codi: { titulo: "Accesorio de Codi", salida: [640, 640], formas: true },
+  mascota: { titulo: "Mascota que sigue al mouse", salida: [384, 384], formas: true },
 };
 
 /** Clases de la vitrina (las mismas que usa la tienda). */
@@ -992,7 +1066,7 @@ function controlesVitrina(v) {
     <div>${`<label class="a-interruptor"><input type="checkbox" data-vit="destellos" ${v.destellos ? "checked" : ""}> Destellos que suben</label>`}</div>`;
 }
 /** Bloque para subir, editar o quitar una imagen. */
-function bloqueImagen(url, { redondo = false, texto = "Imagen", clave = "imagen", ayuda = "PNG, JPG, WEBP o GIF animado · hasta 4 MB · se recorta y se ajusta en el editor" } = {}) {
+function bloqueImagen(url, { redondo = false, texto = "Imagen", clave = "imagen", ayuda = "PNG, JPG, WEBP o GIF animado · hasta 15 MB · se recorta y se ajusta en el editor" } = {}) {
   return campo(texto, `<div class="a-subir">${url ? `<img src="${esc(url)}" alt=""${redondo ? ' class="redondo"' : ""}>` : ""}
     <label class="a-btn sm">📤 ${url ? "Cambiar" : "Subir"}<input type="file" data-subir="${clave}" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
     ${url ? `<button type="button" class="a-btn sm" data-editar-img="${clave}">✏️ Editar</button><button type="button" class="a-btn sm ghost" data-quitar-img="${clave}">Quitar</button>` : ""}
@@ -1002,13 +1076,18 @@ function bloqueImagen(url, { redondo = false, texto = "Imagen", clave = "imagen"
 async function disenar(clave = "") {
   catalogoCos = null;
   const cat = await traerCatalogo();
-  registrarDisenos(cat.disenados.map((d) => ({ clave: d.clave, tipo: d.tipo, diseno: d.diseno })));
+  registrarDisenos(cat.disenados.map((d) => ({ clave: d.clave, tipo: d.tipo, activo: d.activo, diseno: d.diseno })));
+  // «Rediseñar» un cosmético de fábrica (#disenar/redisenar:fondo_aurora): si ya tiene rediseño, se abre ese
+  const fabrica = clave.startsWith("redisenar:") ? cat.catalogo.find((c) => c.clave === clave.slice(10)) || null : null;
+  const yaHecho = fabrica ? cat.disenados.find((x) => x.diseno?.reemplaza === fabrica.clave) : null;
+  if (yaHecho) { location.hash = `disenar/${yaHecho.clave}`; return; }
   const actual = cat.disenados.find((d) => d.clave === clave) || null;
-  let tipo = actual?.tipo || "fondo";
+  const reemplaza = fabrica?.clave || actual?.diseno?.reemplaza || "";
+  let tipo = actual?.tipo || fabrica?.tipo || "fondo";
   const nuevo = (t, base = {}) => ({ ...structuredClone(DIS_DEF[t]), ...structuredClone(base), vitrina: { ...VIT_DEF, ...(base.vitrina || {}) } });
   let d = nuevo(tipo, actual?.diseno);
   let parteSel = "normal";
-  cabecera(actual ? `Diseño: ${actual.nombre}` : "Diseñar cosmético", "Fondos, temas, marcos, punteros, efectos, rastros y teclados · con imágenes, 3D y efectos legendarios", "", actual ? "tienda" : null);
+  cabecera(reemplaza ? `Rediseño: ${actual?.nombre || fabrica?.nombre}` : actual ? `Diseño: ${actual.nombre}` : "Diseñar cosmético", "Fondos, temas, marcos, punteros, efectos, rastros y teclados · con imágenes, 3D y efectos legendarios", "", actual ? "tienda" : null);
   const colores = (lista, min, max) => `<div class="a-colores" id="colores">${lista.map((c, i) => `<label>${i + 1}<input type="color" data-color="${i}" value="${esc(c)}"></label>`).join("")}
       ${lista.length < max ? '<button type="button" class="a-btn sm ghost" data-mas-color>＋</button>' : ""}${lista.length > min ? '<button type="button" class="a-btn sm ghost" data-menos-color>−</button>' : ""}</div>${paletas()}`;
   const color = (k, t) => campo(t, `<input type="color" data-k="${k}" value="${esc(d[k])}">`);
@@ -1020,7 +1099,7 @@ async function disenar(clave = "") {
     if (tipo === "fondo") return `${plantillas()}${campo("Estilo", seg("estilo", [["lineal", "Vertical"], ["diagonal", "Diagonal"], ["radial", "Círculo"], ["aurora", "Aurora"], ["imagen", "🖼 Imagen"]]), "todo")}
       ${d.estilo === "imagen" ? `${bloqueImagen(d.imagen, { texto: "Imagen o GIF de fondo" })}
         ${d.imagen ? `${campo("Cómo se pone", seg("modo", [["cubrir", "Cubrir todo"], ["mosaico", "Mosaico"], ["centrar", "Centrada"]]), "todo")}
-        ${d.modo !== "mosaico" ? campo("📱 En el celular (pantalla vertical)", seg("movil", [["completa", "Imagen completa"], ["recortar", "Recortar para llenar"]]), "todo") : ""}
+        ${d.modo !== "mosaico" ? campo("📱 En el celular (pantalla vertical)", seg("movil", [["recortar", "Llenar la pantalla (nítida)"], ["ver_completa", "Verla completa (bordes difuminados)"]]), "todo") : ""}
         ${d.modo === "mosaico" ? campo(`Tamaño del mosaico (${d.mosaico}px)`, `<input type="range" min="24" max="800" data-k="mosaico" value="${d.mosaico}">`) : ""}
         ${campo("Movimiento de la imagen", `<select data-k="movimiento">${opciones([["ninguno", "Quieta"], ["zoom", "Zoom lento (efecto cine)"], ["paneo", "Paneo de lado a lado"], ["flotar", "Flotar"], ["latido", "Latido"]], d.movimiento)}</select>`)}
         ${campo(`Desenfoque (${d.desenfoque}px)`, `<input type="range" min="0" max="20" data-k="desenfoque" value="${d.desenfoque}">`)}` : ""}` : ""}
@@ -1089,7 +1168,8 @@ async function disenar(clave = "") {
     <form id="formDis" class="a-tarjeta" novalidate>
       ${actual ? "" : `<div class="a-seg" id="segCos" style="margin-bottom:14px">${Object.keys(DIS_DEF).map((t) => `<button type="button" data-t="${t}" class="${t === tipo ? "on" : ""}">${TIPO_UNO[t]}</button>`).join("")}</div>`}
       <div class="a-campos">
-        ${campo("Nombre", `<input name="nombre" required maxlength="50" value="${esc(actual?.nombre || "")}" placeholder="Atardecer neón">`)}
+        ${reemplaza ? `<p class="a-aviso-med todo" style="margin:0">🏭 Rediseño de un cosmético de fábrica (<b>${esc(fabrica?.nombre || reemplaza)}</b>): se usa EN LUGAR del original y quien ya lo tiene lo ve así. No se vende aparte (el precio y el nombre de la tienda se cambian en Artículos). Para volver al original, apágalo.</p>` : ""}
+        ${campo("Nombre", `<input name="nombre" required maxlength="50" value="${esc(actual?.nombre || fabrica?.nombre || "")}" placeholder="Atardecer neón">`)}
         ${campo("Precio (💎)", `<input type="number" name="precio" min="0" max="1000000" value="${actual?.precio ?? 300}">`)}
         ${campo("Rareza", `<select name="rareza">${opciones(Object.entries(RAREZAS), actual?.rareza || "raro")}</select>`)}
         <div style="align-self:end">${interruptor("activo", "A la venta", actual ? actual.activo : true)}</div>
@@ -1110,7 +1190,7 @@ async function disenar(clave = "") {
       <div class="a-articulo-pie"><a class="a-btn sm" href="#disenar/${esc(c.clave)}">✏️ Editar</a></div></article>`).join("") || vacio("🎨", "Todavía no has diseñado cosméticos.")}</div></section>`;
   const form = $("formDis");
   if (tipo === "cursor" && !d.partes?.normal) d = nuevo("cursor");   // diseños viejos (flecha + emoji) pasan a partes
-  const limpio = () => { const x = structuredClone(d); if (!x.imagen) delete x.fuente; return x; };
+  const limpio = () => { const x = structuredClone(d); if (!x.imagen) delete x.fuente; if (reemplaza) x.reemplaza = reemplaza; else delete x.reemplaza; return x; };
   const previa = () => {
     probarDiseno({ clave: "a_vista_previa", tipo, diseno: limpio() });
     const v = valores(form);
@@ -1239,20 +1319,68 @@ const MED_PLANTILLAS = [
 const MED_MEDIDAS = [["encargos", "🗓️ Encargos del día superados"], ["xp", "⭐ XP ganada en el mes"], ["lecciones", "📚 Lecciones de Aprende"], ["niveles", "🎯 Niveles de retos"],
   ["perfectos", "💎 Niveles sin fallos"], ["dias", "📅 Días distintos practicando"], ["ia", "🤖 Preguntas al tutor de IA"], ["ejecuciones", "▶️ Veces que ejecuta código en Trabajo"]];
 const MES_NOMBRE = (c) => { const [a, m] = String(c || "").split("-").map(Number); return a ? `${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][m - 1]} ${a}` : ""; };
-async function medallas() {
-  cabecera("Medallas", "Medallas especiales (las entregas tú) y medallas del mes (se ganan completando experiencias, sin necesitar amigos)", '<button class="a-btn sm" type="button" id="nuevaMedMes">📅 <span class="txt">Medalla del mes</span></button><button class="a-btn pri sm" type="button" id="nuevaMed">＋ <span class="txt">Nueva medalla</span></button>');
-  const { medallas: ms } = await api("/api/admin/medallas");
-  vista.innerHTML = ms.length ? `<div class="a-medallas">${ms.map((m) => `<article class="a-med ${m.activa ? "" : "apagado"}" data-med="${m.id}">
+const MES_CORTO = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+/** Diseño «estilo Codi» (como las medallas del mes) a partir de la medalla de fábrica de un mes. */
+const codiDeFabrica = (anio, mes) => { const f = disenoMedalla(anio, mes);
+  return { forma: f.forma, c1: f.c1, c2: f.c2, borde: f.borde, cinta: f.cinta, cara: f.arte.codi || "feliz", acc: f.arte.acc || "", logo: f.arte.logo || "", adorno: f.adorno, etiqueta: `${MES_CORTO[mes - 1]} ${String(anio).slice(2)}` }; };
+const nombreAcc = (k) => k.replace(/^(codi|temp)_/, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) + (k.startsWith("temp_") ? " (temporada)" : "");
+const CARA_TXT = { feliz: "😊 Feliz", fuego: "🔥 Con fuego", preocupado: "😟 Preocupado", alarma: "🚨 Alarma", dormido: "😴 Dormido", saludo: "👋 Saluda", pensando: "🤔 Pensando", triste: "😢 Triste",
+  celebra: "🎉 Celebra", guino: "😉 Guiño", asombro: "😮 Asombro", ama: "😍 Enamorado", baila: "💃 Baila", tapa: "🙈 Se tapa", espia: "🕵️ Espía" };
+const MED_ESTADO = { actual: ["Este mes", "verde"], pasada: ["Ya pasó", ""], proxima: ["Próxima", "cian"] };
+const medExpTxt = (x) => { const t = (MED_MEDIDAS.find(([v]) => v === x.medida) || [, x.medida])[1]; return `${t}: <b>${num(x.meta)}</b>${x.diamante ? ` · ${num(x.diamante)} 💎` : ""}`; };
+/** Dibujo de una medalla del mes en el panel: la diseñada aquí o la de fábrica (Codi con la temporada). */
+const dibujoMes = (c, tam) => (c.diseno || c.personalizada_id ? medallaSVG({ nombre: c.nombre, icono: c.icono, color: c.color, diseno: c.diseno }, tam) : svgMedalla(c.numero, { anio: c.anio, tam, titulo: c.nombre }));
+async function medallas(anioTxt) {
+  estilosMedallas();
+  const hoy = new Date();
+  const anio = /^\d{4}$/.test(anioTxt || "") ? Number(anioTxt) : hoy.getFullYear();
+  cabecera("Medallas", "Todas las medallas del mes (las de fábrica y las que diseñas) y las medallas especiales que entregas tú",
+    '<button class="a-btn sm" type="button" id="nuevaMedMes">📅 <span class="txt">Nueva medalla del mes</span></button><button class="a-btn pri sm" type="button" id="nuevaMed">＋ <span class="txt">Nueva medalla especial</span></button>');
+  const [{ medallas: ms }, cal] = await Promise.all([api("/api/admin/medallas"), api(`/api/admin/medallas/calendario?anio=${anio}`)]);
+  ms.sort((a, b) => (b.mes || "").localeCompare(a.mes || "") || b.id - a.id);
+  const especiales = ms.filter((m) => !m.mes);
+  const apagadasMes = ms.filter((m) => m.mes && !m.activa);
+  const actual = cal.meses.find((c) => c.estado === "actual");
+  const tarjetaMes = (c) => {
+    const [est, color] = MED_ESTADO[c.estado];
+    return `<article class="a-mm ${c.estado}${c.antes_de_inicio ? " antes" : ""}" data-mm="${c.clave}">
+      <div class="a-mm-cab"><b>${esc(c.mes)}</b>${c.estado === "pasada" ? "" : `<span class="a-chip ${color}">${est}</span>`}</div>
+      <div class="a-mm-dibujo">${dibujoMes(c, 84)}</div>
+      <strong>${esc(c.nombre)}</strong>
+      <small>${esc(c.temporada)}</small>
+      <div class="a-mm-chips">${c.personalizada_id ? '<span class="a-chip mor">🎨 Diseñada por ti</span>' : '<span class="a-chip">🏭 De fábrica</span>'}${c.antes_de_inicio ? '<span class="a-chip nar">Antes del lanzamiento</span>' : `<span class="a-chip">🏅 ${num(c.ganadores)}</span>`}</div>
+      <div class="a-med-pie"><button class="a-btn sm" type="button" data-mm-acc="editar">✏️ Editar</button>${c.personalizada_id ? '<button class="a-btn sm ghost" type="button" data-mm-acc="fabrica" title="Volver a la de fábrica">↺</button>' : ""}</div></article>`;
+  };
+  const heroe = actual && anio === hoy.getFullYear() ? `<section class="a-mm-heroe">
+      <div class="a-mm-heroe-dib">${dibujoMes(actual, 150)}</div>
+      <div class="a-mm-heroe-txt"><span class="a-chip verde">📅 Medalla de este mes · ${esc(actual.mes)} ${actual.anio}</span>
+        <h2>${esc(actual.nombre)}</h2><p class="a-sub">${esc(actual.temporada)} · ${actual.antes_de_inicio ? `Las medallas empiezan en ${esc(MES_NOMBRE(cal.desde))}` : (actual.ganadores ? `${num(actual.ganadores)} persona${actual.ganadores === 1 ? "" : "s"} ya la gan${actual.ganadores === 1 ? "ó" : "aron"}` : "Nadie la ha ganado todavía")}</p>
+        <ul class="a-mm-exps">${actual.experiencias.map((x) => `<li>${medExpTxt(x)}</li>`).join("")}</ul>
+        <div class="a-med-pie"><button class="a-btn pri sm" type="button" data-mm="${actual.clave}" data-mm-acc="editar">✏️ Editar la medalla de ${esc(actual.mes)}</button>${actual.personalizada_id ? `<button class="a-btn sm ghost" type="button" data-mm="${actual.clave}" data-mm-acc="fabrica">↺ Volver a la de fábrica</button>` : ""}</div></div></section>` : "";
+  const tarjetaEsp = (m) => `<article class="a-med ${m.activa ? "" : "apagado"}" data-med="${m.id}">
       <div class="a-med-dibujo">${medallaSVG(m, 92)}</div><b>${esc(m.nombre)}</b><small>${esc(m.descripcion || "Sin descripción")}</small>
-      ${m.mes ? `<span class="a-chip a-chip-mes">📅 Medalla de ${esc(MES_NOMBRE(m.mes))} · ${m.experiencias.length} experiencia${m.experiencias.length === 1 ? "" : "s"}</span>` : `<span class="a-chip">${m.otorgadas} entregada${m.otorgadas === 1 ? "" : "s"}</span>`}
-      <div class="a-med-pie"><button class="a-btn sm" type="button" data-m="editar">✏️ Editar</button><button class="a-btn sm ghost" type="button" data-m="activa" title="${m.activa ? "Ocultar" : "Activar"}">${m.activa ? "🙈" : "👁"}</button><button class="a-btn sm ghost" type="button" data-m="borrar" title="Borrar">🗑</button></div></article>`).join("")}</div>`
-    : vacioCodi("Todavía no has creado medallas. ¡Diseña la primera, yo la estreno! 🏅", "saludo");
-  const form = (m = null, delMes = false) => {
-    const d = { ...MED_DEF, ...(m?.diseno || (m ? { emoji: m.icono, c1: m.color } : {})) };
+      ${m.mes ? `<span class="a-chip a-chip-mes">📅 ${esc(MES_NOMBRE(m.mes))} · apagada</span>` : `<span class="a-chip">${m.otorgadas} entregada${m.otorgadas === 1 ? "" : "s"}</span>`}
+      <div class="a-med-pie"><button class="a-btn sm" type="button" data-m="editar">✏️ Editar</button><button class="a-btn sm ghost" type="button" data-m="activa" title="${m.activa ? "Ocultar" : "Activar"}">${m.activa ? "🙈" : "👁"}</button><button class="a-btn sm ghost" type="button" data-m="borrar" title="Borrar">🗑</button></div></article>`;
+  vista.innerHTML = `${heroe}
+    <section class="a-sec"><div class="a-sec-cab"><h2>📅 Medallas del mes ${anio}</h2>
+      <div class="a-anios"><button class="a-btn sm ghost" type="button" data-anio="${anio - 1}" aria-label="Año anterior">‹ ${anio - 1}</button><b>${anio}</b><button class="a-btn sm ghost" type="button" data-anio="${anio + 1}" aria-label="Año siguiente">${anio + 1} ›</button>${anio !== hoy.getFullYear() ? `<button class="a-btn sm" type="button" data-anio="${hoy.getFullYear()}">Hoy</button>` : ""}</div></div>
+      <p class="a-sub" style="margin:-4px 0 12px">Las 12 del año. Las de fábrica salen solas; pulsa <b>Editar</b> para cambiarle el nombre, el diseño o las experiencias a cualquiera (también a las de meses que ya pasaron).</p>
+      <div class="a-mm-grid">${cal.meses.map(tarjetaMes).join("")}</div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🏅 Medallas especiales <small class="a-sub">(las entregas tú o se ganan comprando un artículo)</small></h2></div>
+      ${especiales.length ? `<div class="a-medallas">${especiales.map(tarjetaEsp).join("")}</div>` : vacioCodi("Todavía no has creado medallas especiales. ¡Diseña la primera, yo la estreno! 🏅", "saludo")}</section>
+    ${apagadasMes.length ? `<section class="a-sec"><div class="a-sec-cab"><h2>🙈 Medallas del mes apagadas</h2></div><p class="a-sub" style="margin:-4px 0 12px">No se usan: ese mes tiene la de fábrica u otra activa. Actívala para volver a usarla.</p><div class="a-medallas">${apagadasMes.map(tarjetaEsp).join("")}</div></section>` : ""}`;
+  const form = (m = null, delMes = false, pre = null) => {
+    // pre: medalla del mes de fábrica que se va a personalizar (nombre, temporada y experiencias de ese mes)
+    const esCodi = m?.diseno?.estilo === "codi";
+    const d = { ...MED_DEF, ...(esCodi ? {} : m?.diseno || (m ? { emoji: m.icono, c1: m.color } : pre ? { emoji: pre.icono, texto: pre.mes.slice(0, 16) } : {})) };
+    // «Estilo Codi» (como las del mes de fábrica): por defecto al editar una de fábrica o al crear una del mes
+    const [anioBase, mesBase] = (m?.mes || pre?.clave || `${anio}-${String(anio === hoy.getFullYear() ? hoy.getMonth() + 1 : 1).padStart(2, "0")}`).split("-").map(Number);
+    d.estilo = esCodi || pre || (!m && delMes) ? "codi" : "clasico";
+    d.cd = esCodi ? { ...m.diseno } : codiDeFabrica(anioBase, mesBase);
     // medalla del mes: mes y experiencias (lista editable)
-    const hoy = new Date(); const sig = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
-    const mesD = { es: Boolean(m?.mes) || delMes, mes: m?.mes || `${sig.getFullYear()}-${String(sig.getMonth() + 1).padStart(2, "0")}`,
-      exps: (m?.experiencias?.length ? m.experiencias : [{ medida: "encargos", meta: 20, diamante: 150 }, { medida: "xp", meta: 800, diamante: 120 }, { medida: "lecciones", meta: 20, diamante: 120 }]).map((x) => ({ ...x })) };
+    const mesActual = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+    const mesD = { es: Boolean(m?.mes) || delMes || Boolean(pre), mes: m?.mes || pre?.clave || (anio === hoy.getFullYear() ? mesActual : `${anio}-01`),
+      exps: (m?.experiencias?.length ? m.experiencias : pre?.experiencias?.length ? pre.experiencias : [{ medida: "encargos", meta: 20, diamante: 150 }, { medida: "xp", meta: 800, diamante: 120 }, { medida: "lecciones", meta: 20, diamante: 120 }]).map((x) => ({ ...x })) };
     const pintarMes = (f) => {
       const caja = f.querySelector("#medMes");
       caja.hidden = !mesD.es;
@@ -1266,7 +1394,22 @@ async function medallas() {
         ${mesD.exps.length < 6 ? '<button type="button" class="a-btn sm" data-agregar-exp>＋ Agregar experiencia</button>' : ""}</div>`;
     };
     const seg = (k, lista) => `<div class="a-seg a-seg-envuelve" data-mseg="${k}">${lista.map(([v, t]) => `<button type="button" data-v="${v}" class="${d[k] === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
-    const controles = () => `${m ? "" : campo("✨ Plantillas (un clic y luego ajustas)", `<div class="a-plantillas">${MED_PLANTILLAS.map(([t, x], i) => `<button type="button" data-mplant="${i}">${medallaSVG({ diseno: { ...MED_DEF, ...x, anim: "ninguna" } }, 40)}${esc(t)}</button>`).join("")}</div>`, "todo")}
+    const cdSeg = (k, lista) => `<div class="a-seg a-seg-envuelve" data-cdseg="${k}">${lista.map(([v, t]) => `<button type="button" data-v="${v}" class="${(d.cd[k] || "") === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
+    const controlesCodi = () => `${campo("📅 Copiar el diseño de un mes (y luego lo cambias)", `<div class="a-plantillas a-meses-cd">${MES_CORTO.map((t, i) => `<button type="button" data-copiar-mes="${i + 1}">${svgMedalla(i + 1, { anio: anioBase, tam: 38 })}${t}</button>`).join("")}</div>`, "todo")}
+      ${campo("Forma", cdSeg("forma", [["escudo", "🛡️ Escudo"], ["hexagono", "⬡ Hexágono"], ["octagono", "⯃ Octágono"], ["gota", "💧 Gota"]]), "todo")}
+      ${campo("Colores (toca una paleta)", `<div class="a-pal-med">${ESTILO_MESES.PALETAS.map(([a, b2, c], i) => `<button type="button" data-paleta="${i}" style="background:linear-gradient(160deg,${a},${b2});box-shadow:inset 0 0 0 3px ${c}" aria-label="Paleta ${i + 1}" class="${d.cd.c1 === a && d.cd.c2 === b2 ? "on" : ""}"></button>`).join("")}</div>`, "todo")}
+      ${campo("Color claro", `<input type="color" data-cd="c1" value="${esc(d.cd.c1)}">`)}${campo("Color oscuro", `<input type="color" data-cd="c2" value="${esc(d.cd.c2)}">`)}
+      ${campo("Borde", `<input type="color" data-cd="borde" value="${esc(d.cd.borde)}">`)}${campo("Cinta", `<input type="color" data-cd="cinta" value="${esc(d.cd.cinta)}">`)}
+      ${campo("En el centro", `<div class="a-seg" data-cdcentro><button type="button" data-v="codi" class="${d.cd.logo ? "" : "on"}">🤖 Codi</button><button type="button" data-v="logo" class="${d.cd.logo ? "on" : ""}">💻 Logo de un lenguaje</button></div>`, "todo")}
+      ${d.cd.logo ? campo("Logo", `<select data-cd="logo">${ESTILO_MESES.LOGOS_M.map((l) => `<option value="${l}" ${d.cd.logo === l ? "selected" : ""}>${l}</option>`).join("")}</select>`)
+        : `${campo("Cara de Codi", `<select data-cd="cara">${CARAS_CODI.map((c) => `<option value="${c}" ${d.cd.cara === c ? "selected" : ""}>${CARA_TXT[c] || c}</option>`).join("")}</select>`)}
+          ${campo("Disfraz / accesorio", `<select data-cd="acc"><option value="">Sin accesorio</option>${ACCESORIOS_LISTA.map((k) => `<option value="${k}" ${d.cd.acc === k ? "selected" : ""}>${esc(nombreAcc(k))}</option>`).join("")}</select>`)}`}
+      ${campo("Adornos a los lados", `<div class="a-seg a-seg-envuelve" data-cdseg="adorno">${["", ...ESTILO_MESES.ADORNOS].map((a) => `<button type="button" data-v="${esc(a)}" class="${(d.cd.adorno || "") === a ? "on" : ""}">${a ? esc(a) : "Ninguno"}</button>`).join("")}</div>`, "todo")}
+      ${campo("…o escribe el tuyo", `<input data-cd="adorno" maxlength="4" value="${esc(d.cd.adorno || "")}" placeholder="✦">`)}
+      ${campo("Texto de la cinta", `<input data-cd="etiqueta" maxlength="10" value="${esc(d.cd.etiqueta || "")}" placeholder="DIC 26">`)}`;
+    const controles = () => `${campo("Estilo", `<div class="a-seg" data-estilo-med><button type="button" data-v="codi" class="${d.estilo === "codi" ? "on" : ""}">🤖 Como las del mes (Codi)</button><button type="button" data-v="clasico" class="${d.estilo === "clasico" ? "on" : ""}">🏅 Medalla clásica (emoji o imagen)</button></div>`, "todo")}
+      ${d.estilo === "codi" ? controlesCodi() : controlesClasicos()}`;
+    const controlesClasicos = () => `${m ? "" : campo("✨ Plantillas (un clic y luego ajustas)", `<div class="a-plantillas">${MED_PLANTILLAS.map(([t, x], i) => `<button type="button" data-mplant="${i}">${medallaSVG({ diseno: { ...MED_DEF, ...x, anim: "ninguna" } }, 40)}${esc(t)}</button>`).join("")}</div>`, "todo")}
       ${campo("Forma", seg("forma", FORMAS_MEDALLA), "todo")}${campo("Metal del borde", seg("metal", METALES_MEDALLA), "todo")}
       ${campo("Color de adentro", `<input type="color" data-mk="c1" value="${esc(d.c1)}">`)}${campo("Color de adentro (sombra)", `<input type="color" data-mk="c2" value="${esc(d.c2)}">`)}
       ${campo("En el centro", seg("centro", [["emoji", "😀 Emoji"], ["imagen", "🖼 Imagen o GIF en el centro"], ["completa", "🖼 Imagen o GIF en toda la medalla"]]), "todo")}
@@ -1277,22 +1420,33 @@ async function medallas() {
       ${campo(`Estrellas arriba (${d.estrellas})`, `<input type="range" min="0" max="5" data-mk="estrellas" value="${d.estrellas}">`)}
       ${campo("Animación", seg("anim", ANIM_MEDALLA), "todo")}
       <div class="todo"><label class="a-interruptor"><input type="checkbox" data-mk="aura" ${d.aura ? "checked" : ""}> Aura de luz alrededor</label></div>`;
-    hojaForm({ titulo: m ? "Editar medalla" : "Nueva medalla", boton: m ? "Guardar" : "Crear medalla", ancha: true,
-      cuerpo: `<div class="a-med-editor"><div class="a-med-vista"><div id="medVista"></div><small class="a-sub">Así la verá el estudiante en su perfil</small></div>
-        <div><div class="a-campos">${campo("Nombre", `<input name="nombre" required maxlength="50" value="${esc(m?.nombre || "")}" placeholder="Cazador de bugs">`)}
-          ${campo("Descripción", `<input name="descripcion" maxlength="160" value="${esc(m?.descripcion || "")}" placeholder="Por reportar un error de la plataforma">`)}
+    hojaForm({ titulo: m ? "Editar medalla" : pre ? `Editar la medalla de ${pre.mes} ${pre.anio}` : delMes ? "Nueva medalla del mes" : "Nueva medalla especial", boton: m ? "Guardar" : pre ? "Guardar mi versión" : "Crear medalla", ancha: true,
+      cuerpo: `<div class="a-med-editor"><div class="a-med-vista">${pre ? `<div class="a-med-antes">${svgMedalla(pre.numero, { anio: pre.anio, tam: 64 })}<small>La de fábrica</small></div>` : ""}<div id="medVista"></div><small class="a-sub">Así la verá el estudiante en su perfil</small></div>
+        <div>${pre ? `<p class="a-aviso-med">🏭 Esta es la medalla de fábrica de <b>${esc(pre.mes)} ${pre.anio}</b>. Al guardar se usa tu versión en su lugar (quien ya la ganó la ve con el diseño nuevo). Puedes volver a la de fábrica cuando quieras con ↺.</p>` : ""}
+          <div class="a-campos">${campo("Nombre", `<input name="nombre" required maxlength="50" value="${esc(m?.nombre || pre?.nombre || "")}" placeholder="Cazador de bugs">`)}
+          ${campo("Descripción", `<input name="descripcion" maxlength="160" value="${esc(m?.descripcion || pre?.temporada || "")}" placeholder="Por reportar un error de la plataforma">`)}
           <div class="todo">${interruptor("activa", "Activa", m ? m.activa : true)}</div>
           <div class="todo"><div class="a-seg" data-tipo-med><button type="button" data-tm="especial" class="${mesD.es ? "" : "on"}">🏅 Especial (la entregas tú)</button><button type="button" data-tm="mes" class="${mesD.es ? "on" : ""}">📅 Medalla del mes</button></div></div></div>
           <div id="medMes" class="a-med-mes"></div>
           <h3 style="margin:16px 0 10px;font-size:15px">Diseño</h3><div class="a-campos" id="medCtrl"></div></div></div>`,
       alAbrir: (f) => {
-        const pintarVista = () => { f.querySelector("#medVista").innerHTML = medallaSVG({ nombre: f.nombre.value, diseno: d }, 170); };
+        const pintarVista = () => { f.querySelector("#medVista").innerHTML = medallaSVG({ nombre: f.nombre.value, diseno: d.estilo === "codi" ? { estilo: "codi", ...d.cd } : d }, 170); };
         const pintar = () => { f.querySelector("#medCtrl").innerHTML = controles(); pintarVista(); };
         f.__diseno = d;
         f.__mes = mesD;
         pintar();
         pintarMes(f);
         f.addEventListener("click", async (e) => {
+          const est = e.target.closest("[data-estilo-med] [data-v]");
+          if (est) { d.estilo = est.dataset.v; pintar(); return; }
+          const cm = e.target.closest("[data-copiar-mes]");
+          if (cm) { d.cd = codiDeFabrica(anioBase, Number(cm.dataset.copiarMes)); pintar(); return; }
+          const pa = e.target.closest("[data-paleta]");
+          if (pa) { const [a, b2, c] = ESTILO_MESES.PALETAS[Number(pa.dataset.paleta)]; Object.assign(d.cd, { c1: a, c2: b2, borde: c, cinta: b2 }); pintar(); return; }
+          const cc = e.target.closest("[data-cdcentro] [data-v]");
+          if (cc) { d.cd.logo = cc.dataset.v === "logo" ? d.cd.logo || "python" : ""; pintar(); return; }
+          const cs = e.target.closest("[data-cdseg] [data-v]");
+          if (cs) { d.cd[cs.closest("[data-cdseg]").dataset.cdseg] = cs.dataset.v; pintar(); return; }
           const tm = e.target.closest("[data-tm]");
           if (tm) { mesD.es = tm.dataset.tm === "mes"; f.querySelectorAll("[data-tm]").forEach((b) => b.classList.toggle("on", b === tm)); pintarMes(f); return; }
           if (e.target.closest("[data-agregar-exp]")) { const usadas = new Set(mesD.exps.map((x) => x.medida)); mesD.exps.push({ medida: (MED_MEDIDAS.find(([v]) => !usadas.has(v)) || MED_MEDIDAS[0])[0], meta: 10, diamante: 100 }); pintarMes(f); return; }
@@ -1302,25 +1456,27 @@ async function medallas() {
           if (pl) { const [t, x] = MED_PLANTILLAS[Number(pl.dataset.mplant)]; Object.assign(d, MED_DEF, x); if (!f.nombre.value) f.nombre.value = t; pintar(); return; }
           const sg = e.target.closest("[data-mseg] [data-v]");
           if (sg) { d[sg.closest("[data-mseg]").dataset.mseg] = sg.dataset.v; pintar(); return; }
-          if (e.target.closest("[data-editar-img=medalla]")) { const u = await editarImagen(d.imagen, { titulo: "Imagen de la medalla", salida: [256, 256], formas: true, forma: d.centro === "imagen" ? "circulo" : "cuadro" }).catch((x) => { fallo(x); return null; }); if (u) { d.imagen = u; pintar(); } }
+          if (e.target.closest("[data-editar-img=medalla]")) { const u = await editarImagen(d.imagen, { titulo: "Imagen de la medalla", salida: [512, 512], formas: true, forma: d.centro === "imagen" ? "circulo" : "cuadro" }).catch((x) => { fallo(x); return null; }); if (u) { d.imagen = u; pintar(); } }
           if (e.target.closest("[data-quitar-img=medalla]")) { d.imagen = ""; d.centro = "emoji"; pintar(); }
         });
         f.addEventListener("input", (e) => {
           if (e.target.matches("[data-mes]")) { mesD.mes = e.target.value; return; }
           const ek = e.target.dataset.ek;
           if (ek) { const x = mesD.exps[Number(e.target.closest("[data-exp]").dataset.exp)]; x[ek] = ek === "medida" ? e.target.value : Number(e.target.value); return; }
+          const ck = e.target.dataset.cd;
+          if (ck) { d.cd[ck] = e.target.value; if (e.target.tagName === "SELECT") pintar(); else pintarVista(); return; }
           const k = e.target.dataset.mk;
           if (k) { d[k] = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? Number(e.target.value) : e.target.value; if (e.target.type === "range") pintar(); else pintarVista(); }
           else if (e.target.name === "nombre") pintarVista();
         });
         f.addEventListener("change", async (e) => {
           if (!e.target.matches("[data-subir=medalla]") || !e.target.files[0]) return;
-          try { const r = await elegirYEditar(e.target.files[0], { titulo: "Imagen de la medalla", salida: [256, 256], formas: true, forma: d.centro === "imagen" ? "circulo" : "cuadro" }); if (r) { d.imagen = r.imagen; pintar(); } } catch (x) { fallo(x); }
+          try { const r = await elegirYEditar(e.target.files[0], { titulo: "Imagen de la medalla", salida: [512, 512], formas: true, forma: d.centro === "imagen" ? "circulo" : "cuadro" }); if (r) { d.imagen = r.imagen; pintar(); } } catch (x) { fallo(x); }
           e.target.value = "";
         });
       },
       enviar: async (v, f) => {
-        v.diseno = f.__diseno;
+        v.diseno = d.estilo === "codi" ? { estilo: "codi", ...d.cd } : f.__diseno;
         v.mes = f.__mes.es ? f.__mes.mes : "";
         v.experiencias = f.__mes.es ? f.__mes.exps : [];
         if (m) await api(`/api/admin/medallas/${m.id}`, v, "PATCH"); else await api("/api/admin/medallas", v);
@@ -1331,12 +1487,27 @@ async function medallas() {
   $("nuevaMedMes")?.addEventListener("click", () => form(null, true));
   vista.onclick = async (e) => {
     if (e.target.closest("[data-codi-accion]")) { form(); return; }
+    const an = e.target.closest("[data-anio]");
+    if (an) { location.hash = `#medallas/${an.dataset.anio}`; return; }
+    const mm = e.target.closest("[data-mm-acc]");
+    if (mm) {
+      const c = cal.meses.find((x) => x.clave === (mm.dataset.mm || mm.closest("[data-mm]")?.dataset.mm));
+      if (!c) return;
+      const propia = ms.find((x) => x.id === c.personalizada_id);
+      try {
+        if (mm.dataset.mmAcc === "editar") form(propia || null, true, propia ? null : c);
+        else if (propia && await confirmar(`¿Volver a la medalla de fábrica de ${c.mes} ${c.anio}?`, { ok: "Sí, la de fábrica", detalle: `Tu diseño «${propia.nombre}» queda guardado (apagado) por si lo quieres usar otra vez.` })) {
+          await api(`/api/admin/medallas/${propia.id}`, { activa: false }, "PATCH"); toast("Listo: vuelve la medalla de fábrica."); recargar();
+        }
+      } catch (y) { fallo(y); }
+      return;
+    }
     const b = e.target.closest("[data-m]");
     if (!b) return;
     const m = ms.find((x) => String(x.id) === b.closest("[data-med]").dataset.med);
     try {
       if (b.dataset.m === "editar") form(m);
-      else if (b.dataset.m === "activa") { await api(`/api/admin/medallas/${m.id}`, { activa: !m.activa }, "PATCH"); recargar(); }
+      else if (b.dataset.m === "activa") { await api(`/api/admin/medallas/${m.id}`, { activa: !m.activa }, "PATCH"); toast(m.activa ? "Medalla oculta." : "Medalla activada."); recargar(); }
       else if (await confirmar(`¿Borrar la medalla «${m.nombre}»?`, { peligro: true, ok: "Borrar", detalle: m.otorgadas ? `Se le quitará a ${m.otorgadas} persona${m.otorgadas === 1 ? "" : "s"}.` : "" })) {
         await api(`/api/admin/medallas/${m.id}`, null, "DELETE"); toast("Medalla borrada."); recargar();
       }
@@ -1388,6 +1559,422 @@ async function antivirus() {
       toast(bien ? "Antivirus funcionando: todas las amenazas bloqueadas." : "La prueba encontró problemas.", !bien);
     } catch (x) { fallo(x); } finally { b.disabled = false; b.innerHTML = "🧪 <span class=\"txt\">Probar otra vez</span>"; }
   });
+}
+
+// =============================================================================== archivos de una cuenta ====
+const peso = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
+const iconoArchivo = (tipo = "", ruta = "") => (/^image\//.test(tipo) ? "🖼️" : /^video\//.test(tipo) ? "🎬" : /^audio\//.test(tipo) ? "🎵" : /pdf/.test(tipo) ? "📕"
+  : /\.(py)$/.test(ruta) ? "🐍" : /\.(js|ts|jsx|tsx)$/.test(ruta) ? "📜" : /\.(html?)$/.test(ruta) ? "🌐" : /\.(css)$/.test(ruta) ? "🎨" : /\.(sql|db|sqlite)$/.test(ruta) ? "🗄️" : /zip|octet/.test(tipo) ? "📦" : "📄");
+let almacenActual = null;
+
+async function almacenUsuario(id) {
+  const a = await api(`/api/admin/usuarios/${id}/almacen`);
+  almacenActual = a;
+  const fila = (zona, ref, nombre, detalle, tipo, extra = "") => `<label class="a-alm-fila"><input type="checkbox" data-alm-sel data-zona="${zona}" value="${esc(ref)}">
+      <span class="a-alm-ic">${iconoArchivo(tipo, nombre)}</span><span class="a-alm-nom"><b>${esc(nombre)}</b><small>${detalle}</small></span>${extra}
+      <span class="a-alm-acc"><button class="a-btn sm ghost" type="button" data-alm="ver" data-zona="${zona}" data-ref="${esc(ref)}" data-tipo="${esc(tipo)}" data-nombre="${esc(nombre)}">👁️ Ver</button><button class="a-btn sm ghost peligro" type="button" data-alm="borrar" data-zona="${zona}" data-ref="${esc(ref)}" data-nombre="${esc(nombre)}">🗑️</button></span></label>`;
+  const proyecto = a.proyecto.map((x) => fila("proyecto", x.ruta, x.ruta, `${x.binario ? "archivo subido" : "texto"} · ${peso(x.bytes)}`, x.tipo)).join("");
+  const subidos = a.subidos.map((x) => fila("subido", x.hash, x.usado_en[0] || `${x.hash.slice(0, 12)}…`, `${esc(x.tipo)} · ${peso(x.bytes)} · ${fecha(x.creado)}`, x.tipo,
+    `${x.usado_en.length ? `<span class="a-chip verde">en el proyecto${x.usado_en.length > 1 ? ` ×${x.usado_en.length}` : ""}</span>` : ""}${x.adjunto ? '<span class="a-chip cian">adjunto</span>' : ""}${!x.usado_en.length && !x.adjunto ? '<span class="a-chip">sin usar</span>' : ""}`)).join("");
+  const otros = a.otros.map((x) => fila(x.zona, x.ref, x.nombre, `${esc(x.que)} · ${peso(x.bytes)} · ${fecha(x.fecha)}`, x.zona === "cuarentena" ? "application/octet-stream" : "",
+    `${x.en_uso ? '<span class="a-chip verde">en uso</span>' : ""}${x.zona === "cuarentena" ? '<span class="a-chip rojo">virus</span>' : ""}`)).join("");
+  const seccion = (titulo, ayuda, html, n) => `<section class="a-tarjeta a-sec"><div class="a-sec-cab"><h2>${titulo} <small class="a-sub" style="display:inline">(${n})</small></h2>${n ? '<button class="a-btn sm ghost" type="button" data-alm="todos">☑️ Elegir todos</button>' : ""}</div>
+      <p class="a-sub" style="margin:-4px 0 10px">${ayuda}</p><div class="a-alm-lista">${html || '<p class="a-sub">Nada por aquí.</p>'}</div></section>`;
+  return `<div id="almRaiz"><div class="a-kpis"><div class="a-kpi"><i>💾</i><b>${peso(a.total)}</b><span>ocupa en el servidor</span></div>
+      <div class="a-kpi"><i>📂</i><b>${num(a.proyecto.length)}</b><span>archivos en Trabajo</span></div><div class="a-kpi"><i>☁️</i><b>${num(a.subidos.length)}</b><span>subidos (imágenes, PDF…)</span></div>
+      <div class="a-kpi"><i>🗃️</i><b>${num(a.otros.length)}</b><span>otros (foto, fondo, versiones…)</span></div></div>
+    <div class="a-alm-barra" id="almBarra" hidden><b id="almCuenta">0 elegidos</b><button class="a-btn sm peligro" type="button" data-alm="borrar-sel">🗑️ Borrar los elegidos</button><button class="a-btn sm ghost" type="button" data-alm="ninguno">Quitar selección</button></div>
+    ${seccion("💻 Proyecto de Trabajo (su nube)", "Lo que ve en el explorador de Trabajo. Borrar un archivo lo quita de su proyecto; si era una imagen o un PDF que nada más usa, se borra también del disco.", proyecto, a.proyecto.length)}
+    ${seccion("☁️ Archivos subidos y adjuntos", "Imágenes, videos, PDF y documentos guardados en el disco (también los adjuntos de chats y de la IA). Borrar uno lo quita también del proyecto.", subidos, a.subidos.length)}
+    ${seccion("🗃️ Otros archivos de la cuenta", "Foto de perfil, fondo propio de Premium, adjuntos de avisos, versiones guardadas del proyecto y archivos en cuarentena.", otros, a.otros.length)}</div>`;
+}
+
+function activarAlmacen(id, otraVez) {
+  const raiz = $("almRaiz");
+  if (!raiz) return;
+  const elegidos = () => [...raiz.querySelectorAll("[data-alm-sel]:checked")];
+  const pintar = () => { const n = elegidos().length; $("almBarra").hidden = !n; $("almCuenta").textContent = `${n} elegido${n === 1 ? "" : "s"}`; };
+  raiz.addEventListener("change", (e) => { if (e.target.matches("[data-alm-sel]")) pintar(); });
+  const borrar = async (grupos, total) => {
+    if (!(await confirmar(`¿Borrar ${total === 1 ? "este archivo" : `${total} archivos`} de la cuenta?`, { ok: "🗑️ Borrar", peligro: true, detalle: "No se puede deshacer. Si están en su proyecto de Trabajo, desaparecen de ahí también." }))) return;
+    let n = 0;
+    for (const [zona, refs] of Object.entries(grupos)) n += (await api(`/api/admin/usuarios/${id}/almacen`, { zona, refs }, "DELETE")).borrados || 0;
+    toast(`🗑️ ${n} archivo${n === 1 ? "" : "s"} borrado${n === 1 ? "" : "s"}.`); otraVez();
+  };
+  raiz.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-alm]");
+    if (!b) return;
+    e.preventDefault();
+    const accion = b.dataset.alm;
+    try {
+      if (accion === "todos") { b.closest("section").querySelectorAll("[data-alm-sel]").forEach((c) => { c.checked = true; }); pintar(); }
+      else if (accion === "ninguno") { elegidos().forEach((c) => { c.checked = false; }); pintar(); }
+      else if (accion === "borrar") await borrar({ [b.dataset.zona]: [b.dataset.ref] }, 1);
+      else if (accion === "borrar-sel") {
+        const grupos = {};
+        elegidos().forEach((c) => { (grupos[c.dataset.zona] ||= []).push(c.value); });
+        await borrar(grupos, elegidos().length);
+      } else if (accion === "ver") verArchivoAlmacen(id, b.dataset);
+    } catch (x) { fallo(x); }
+  });
+}
+
+async function verArchivoAlmacen(id, { zona, ref, nombre, tipo }) {
+  const url = `/api/admin/usuarios/${id}/almacen/ver?zona=${encodeURIComponent(zona)}&ref=${encodeURIComponent(ref)}&nombre=${encodeURIComponent(nombre || "")}`;
+  let cuerpo;
+  const item = zona === "proyecto" ? almacenActual?.proyecto.find((x) => x.ruta === ref) : null;
+  if (zona === "proyecto" && item && !item.binario) {
+    const r = await api(url);
+    cuerpo = `<pre class="a-alm-texto">${esc(r.texto)}</pre>${r.cortado ? '<p class="a-sub">(Se muestran los primeros 400.000 caracteres.)</p>' : ""}`;
+  } else {
+    const t = item?.tipo || tipo || "";
+    const nombreB = nombre || ref;
+    cuerpo = /^image\//.test(t) || /\.(png|jpe?g|gif|webp|avif)$/i.test(nombreB) ? `<img class="a-alm-media" src="${url}" alt="">`
+      : /^video\//.test(t) || /\.(mp4|webm|mov)$/i.test(nombreB) ? `<video class="a-alm-media" src="${url}" controls></video>`
+      : /^audio\//.test(t) || /\.(mp3|wav|ogg|m4a)$/i.test(nombreB) ? `<audio src="${url}" controls style="width:100%"></audio>`
+      : /pdf/.test(t) || /\.pdf$/i.test(nombreB) ? `<iframe class="a-alm-media" src="${url}" sandbox style="height:70vh;width:100%;border:0"></iframe>`
+      : `<p class="a-sub">Este tipo de archivo no se abre aquí por seguridad (${zona === "cuarentena" ? "está en cuarentena por el antivirus" : "podría ejecutarse"}).</p>`;
+    cuerpo += `<div style="display:flex;justify-content:flex-end;margin-top:12px"><a class="a-btn sm" href="${url}" download>⬇️ Descargar</a></div>`;
+  }
+  hoja({ titulo: nombre || ref, cuerpo, ancha: true });
+}
+
+// =============================================================================== ofertas de la tienda ====
+async function ofertas() {
+  cabecera("Ofertas de la tienda", "Tú eliges qué rebajar, el porcentaje y hasta cuándo. Las automáticas cambian solas cada día",
+    '<button class="a-btn pri sm" type="button" id="ofGuardar">💾 <span class="txt">Guardar</span></button>');
+  let d = await api("/api/admin/ofertas");
+  let filas = d.manuales.map((m) => ({ ...m }));
+  const opciones = (sel) => d.articulos.map((a) => `<option value="${esc(a.clave)}" ${a.clave === sel ? "selected" : ""}>${esc(a.nombre)} · 💎 ${num(a.precio)}</option>`).join("");
+  const precioDe = (f) => { const a = d.articulos.find((x) => x.clave === f.clave); return a ? Math.max(1, Math.round(a.precio * (100 - (Number(f.descuento) || 0)) / 100)) : 0; };
+  const pintar = () => {
+    vista.innerHTML = `<section class="a-sec"><div class="a-sec-cab"><h2>🔥 Activas hoy</h2></div>
+      ${d.hoy.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Artículo</th><th>Descuento</th><th>Precio</th><th>Origen</th></tr></thead><tbody>
+        ${d.hoy.map((x) => `<tr><td><b>${esc(x.nombre)}</b></td><td>-${x.descuento}%</td><td><s>${num(x.precio)}</s> → 💎 ${num(x.precio_oferta)}</td><td>${x.origen === "panel" ? '<span class="a-chip verde">Tuya</span>' : '<span class="a-chip">Automática</span>'}</td></tr>`).join("")}</tbody></table></div>`
+        : vacio("🛒", "Hoy no hay ofertas.")}</section>
+      <section class="a-sec"><div class="a-sec-cab"><h2>Ofertas automáticas</h2></div>
+        ${interruptor("auto", "Además de las mías, rebajar 4 artículos al azar cada día (20 % a 50 %)", d.automaticas)}</section>
+      <section class="a-sec"><div class="a-sec-cab"><h2>Mis ofertas</h2><button class="a-btn sm" type="button" id="ofNueva">＋ Agregar oferta</button></div>
+        ${filas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Artículo</th><th>Descuento</th><th>Desde</th><th>Hasta</th><th>Queda en</th><th></th></tr></thead><tbody>
+          ${filas.map((f, i) => `<tr data-i="${i}"><td><select data-f="clave">${opciones(f.clave)}</select></td>
+            <td><input type="number" min="1" max="95" step="5" data-f="descuento" value="${f.descuento}" style="width:76px"> %</td>
+            <td><input type="date" data-f="desde" value="${esc(f.desde || "")}"></td><td><input type="date" data-f="hasta" value="${esc(f.hasta || "")}"></td>
+            <td>💎 <b data-precio>${num(precioDe(f))}</b></td><td><button class="a-btn sm ghost peligro" type="button" data-quitar="${i}">🗑️</button></td></tr>`).join("")}</tbody></table></div>
+          <p class="a-sub" style="font-size:12.5px">Sin fechas = desde ya y sin final. Si un artículo también sale en las automáticas, manda tu porcentaje.</p>`
+        : vacio("🏷️", "Aún no pusiste ofertas. Agrega una para elegir el artículo y el porcentaje.")}</section>`;
+  };
+  pintar();
+  vista.onchange = (e) => { if (e.target.name === "auto") d.automaticas = e.target.checked; };
+  vista.oninput = (e) => {
+    const tr = e.target.closest("[data-i]"); if (!tr || !e.target.dataset.f) return;
+    const f = filas[tr.dataset.i]; f[e.target.dataset.f] = e.target.dataset.f === "descuento" ? Number(e.target.value) : e.target.value || null;
+    tr.querySelector("[data-precio]").textContent = num(precioDe(f));
+  };
+  vista.onclick = (e) => {
+    if (e.target.closest("#ofNueva")) { filas.push({ clave: d.articulos[0]?.clave, descuento: 30, desde: null, hasta: null }); pintar(); }
+    const q = e.target.closest("[data-quitar]"); if (q) { filas.splice(Number(q.dataset.quitar), 1); pintar(); }
+  };
+  $("ofGuardar").onclick = async () => {
+    try {
+      d = await api("/api/admin/ofertas", { automaticas: vista.querySelector("[name=auto]").checked, manuales: filas });
+      filas = d.manuales.map((m) => ({ ...m })); pintar(); toast("🔥 Ofertas guardadas.");
+    } catch (x) { fallo(x); }
+  };
+}
+
+// =============================================================================== eventos de juego ====
+async function eventos() {
+  cabecera("Eventos", "XP doble, diamantes dobles (con un cofre legendario al día) o los dos. Fines de semana automáticos y eventos que tú programas",
+    '<button class="a-btn pri sm" type="button" id="evGuardar">💾 <span class="txt">Guardar</span></button>');
+  let d = await api("/api/admin/eventos");
+  let filas = d.manuales.map((m) => ({ ...m }));
+  const opt = (sel) => Object.entries(d.tipos).map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t.emoji} ${esc(t.nombre)}</option>`).join("");
+  const pintar = () => {
+    vista.innerHTML = `<section class="a-sec"><div class="a-sec-cab"><h2>Ahora mismo</h2></div>
+      ${d.ahora ? `<div class="a-kpis"><div class="a-kpi"><i>${d.ahora.emoji}</i><b style="font-size:18px">${esc(d.ahora.nombre)}</b><span>hasta ${fecha(d.ahora.hasta)} · ${esc(d.ahora.texto)}</span></div></div>` : vacio("😴", "No hay ningún evento activo en este momento (hora del servidor).")}</section>
+      <section class="a-sec"><div class="a-sec-cab"><h2>Fines de semana</h2></div>
+        <div class="a-seg" id="evFinde">${[["turnar", "🔁 Turnar cada semana"], ["xp", "⚡ XP doble"], ["diamantes", "💎 Diamantes dobles"], ["todo", "🎉 Doble de todo"], ["apagado", "⏸️ Apagado"]]
+          .map(([v, t]) => `<button type="button" data-v="${v}" class="${d.fin_de_semana === v ? "on" : ""}">${t}</button>`).join("")}</div>
+        <p class="a-sub" style="font-size:12.5px;margin-top:8px">Sábado y domingo, en la hora de cada persona. «Turnar»: una semana XP doble, la siguiente diamantes dobles y la otra los dos.</p></section>
+      <section class="a-sec"><div class="a-sec-cab"><h2>Eventos programados</h2><button class="a-btn sm" type="button" id="evNuevo">＋ Programar evento</button></div>
+        ${filas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Nombre</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th></th></tr></thead><tbody>
+          ${filas.map((f, i) => `<tr data-i="${i}"><td><input data-f="nombre" maxlength="60" value="${esc(f.nombre || "")}" placeholder="Ej.: Semana del programador"></td><td><select data-f="tipo">${opt(f.tipo)}</select></td>
+            <td><input type="datetime-local" data-f="desde" value="${esc(f.desde || "")}"></td><td><input type="datetime-local" data-f="hasta" value="${esc(f.hasta || "")}"></td>
+            <td><button class="a-btn sm ghost peligro" type="button" data-quitar="${i}">🗑️</button></td></tr>`).join("")}</tbody></table></div>
+          <p class="a-sub" style="font-size:12.5px">Las horas son las de cada persona. Un evento programado manda sobre el del fin de semana.</p>`
+          : vacio("📅", "No hay eventos programados.")}</section>`;
+  };
+  pintar();
+  vista.oninput = (e) => { const tr = e.target.closest("[data-i]"); if (tr && e.target.dataset.f) filas[tr.dataset.i][e.target.dataset.f] = e.target.value; };
+  vista.onclick = (e) => {
+    const s = e.target.closest("#evFinde [data-v]"); if (s) { d.fin_de_semana = s.dataset.v; pintar(); }
+    if (e.target.closest("#evNuevo")) {
+      const ini = new Date(); ini.setMinutes(0, 0, 0); const fin = new Date(ini.getTime() + 48 * 3600000);
+      const iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      filas.push({ nombre: "", tipo: "xp", desde: iso(ini), hasta: iso(fin) }); pintar();
+    }
+    const q = e.target.closest("[data-quitar]"); if (q) { filas.splice(Number(q.dataset.quitar), 1); pintar(); }
+  };
+  $("evGuardar").onclick = async () => {
+    try { d = await api("/api/admin/eventos", { fin_de_semana: d.fin_de_semana, manuales: filas }); filas = d.manuales.map((m) => ({ ...m })); pintar(); toast("⚡ Eventos guardados."); } catch (x) { fallo(x); }
+  };
+}
+
+// =============================================================================== álbum de cartas ====
+async function album(paginaSel = "") {
+  cabecera("Álbum de cartas", "Crea páginas y cartas, cambia las de fábrica, ocúltalas o regálale sobres y cartas a alguien",
+    '<button class="a-btn sm" type="button" id="alDar">🎁 <span class="txt">Regalar sobres</span></button> <button class="a-btn sm" type="button" id="alNuevaPag">＋ <span class="txt">Página</span></button> <button class="a-btn pri sm" type="button" id="alNueva">＋ <span class="txt">Carta</span></button>');
+  const d = await api("/api/admin/album");
+  const pag = d.paginas.find((p) => p.id === paginaSel) ? paginaSel : d.paginas[0]?.id;
+  const RZ = { comun: "Común", rara: "Rara", epica: "Épica", legendaria: "Legendaria" };
+  const cartas = d.cartas.filter((c) => c.pagina === pag);
+  const cp = d.config_poderes;
+  vista.innerHTML = `<section class="a-sec"><div class="a-sec-cab"><h2>⚡ Poderes de las cartas</h2><span class="a-sub">${num(d.en_mazo)} persona${d.en_mazo === 1 ? "" : "s"} usan su mazo</span></div>
+      <p class="a-sub" style="margin:0 0 10px">Cada persona pone cartas en su mazo y le ayudan: <b>Conceptos</b> ⚡ más XP · <b>Lenguajes</b> 💎 más diamantes · <b>Leyendas</b> ❤️ recarga de vidas al día · <b>Codi</b> 🧊 salvarrachas cada pocos días. Más rareza = más poder; las holográficas, todavía más.</p>
+      <div class="a-chips" style="gap:10px;align-items:center">${interruptor("poderesOn", "Poderes encendidos", cp.activo)}
+        <label class="a-campo" style="margin:0;max-width:220px">Cartas en el mazo<select id="poderesMazo">${[1, 2, 3, 4, 5].map((n) => `<option ${n === cp.mazo ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <button class="a-btn sm pri" type="button" id="poderesGuardar">Guardar</button></div></section>
+    <div class="a-seg" id="alPags" style="margin-bottom:12px;flex-wrap:wrap">${d.paginas.map((p) => `<button type="button" data-v="${esc(p.id)}" class="${p.id === pag ? "on" : ""}">${esc(p.emoji)} ${esc(p.nombre)} (${p.cartas})</button>`).join("")}</div>
+    ${d.paginas.find((p) => p.id === pag)?.admin ? `<div class="a-sec-cab" style="margin-bottom:10px"><small class="a-sub">Página creada en el panel</small><span><button class="a-btn sm" type="button" id="alEditPag">✏️ Editar página</button> <button class="a-btn sm ghost peligro" type="button" id="alBorrarPag">🗑️ Borrar página</button></span></div>` : ""}
+    <section class="a-sec">${cartas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Carta</th><th>Rareza</th><th>Poder</th><th>En sobres</th><th>La tienen</th><th></th></tr></thead><tbody>
+      ${cartas.map((c) => `<tr style="${c.oculta ? "opacity:.5" : ""}"><td><b>${esc(c.emoji || c.sigla || "🃏")} ${esc(c.nombre)}</b>${c.oculta ? ' <span class="a-chip">Oculta</span>' : ""}${c.admin ? ' <span class="a-chip verde">Tuya</span>' : ""}<br><small>${esc(c.texto || "")}</small></td>
+        <td>${RZ[c.rareza]}</td><td><small>${esc(c.poder.emoji)} ${esc(c.poder.texto)}</small></td><td>${c.en_sobres ? "Sí" : "No"}</td><td>${num(c.duenos)}</td>
+        <td style="white-space:nowrap"><button class="a-btn sm" type="button" data-editar="${esc(c.clave)}">✏️</button> <button class="a-btn sm" type="button" data-ocultar="${esc(c.clave)}" data-o="${c.oculta ? 0 : 1}" title="${c.oculta ? "Mostrar" : "Ocultar"}">${c.oculta ? "👁️" : "🙈"}</button>
+          ${c.admin ? `<button class="a-btn sm ghost peligro" type="button" data-borrar="${esc(c.clave)}">🗑️</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+      : vacio("🃏", "Esta página no tiene cartas. Crea una con «＋ Carta».")}</section>
+    <p class="a-sub" style="font-size:12.5px">Las cartas de fábrica no se borran (solo se ocultan) para no quitarle nada a quien ya las tiene. Las que crees aquí sí se pueden borrar.</p>`;
+  vista.onclick = async (e) => {
+    const p = e.target.closest("#alPags [data-v]"); if (p) { location.hash = `album/${p.dataset.v}`; return; }
+    const ed = e.target.closest("[data-editar]"); if (ed) return formCarta(d, d.cartas.find((c) => c.clave === ed.dataset.editar), pag);
+    const oc = e.target.closest("[data-ocultar]");
+    if (oc) { try { await api("/api/admin/album/ocultar", { clave: oc.dataset.ocultar, ocultar: oc.dataset.o === "1" }); album(pag).catch(fallo); } catch (x) { fallo(x); } return; }
+    const bo = e.target.closest("[data-borrar]");
+    if (bo && await confirmar("¿Borrar esta carta?", { ok: "Sí, borrar", peligro: true, detalle: "Quien la tenga la pierde." })) {
+      try { await api("/api/admin/album/carta", { clave: bo.dataset.borrar }, "DELETE"); toast("🗑️ Carta borrada."); album(pag).catch(fallo); } catch (x) { fallo(x); }
+    }
+    if (e.target.closest("#alEditPag")) formPagina(d.paginas.find((x) => x.id === pag));
+    if (e.target.closest("#alBorrarPag") && await confirmar("¿Borrar esta página?", { ok: "Sí, borrar", peligro: true, detalle: "Se borran también sus cartas (y quien las tenga las pierde)." })) {
+      try { await api("/api/admin/album/pagina", { id: pag }, "DELETE"); toast("🗑️ Página borrada."); location.hash = "album"; } catch (x) { fallo(x); }
+    }
+  };
+  $("poderesGuardar").onclick = async () => {
+    try { await api("/api/admin/album/poderes", { activo: vista.querySelector("[name=poderesOn]")?.checked ?? true, mazo: Number($("poderesMazo").value) }); toast("⚡ Poderes guardados."); } catch (x) { fallo(x); }
+  };
+  $("alNueva").onclick = () => formCarta(d, null, pag);
+  $("alNuevaPag").onclick = () => formPagina(null);
+  $("alDar").onclick = () => hojaForm({
+    titulo: "🎁 Regalar sobres o una carta", boton: "Regalar",
+    cuerpo: `<label class="a-campo">ID de la cuenta<input name="uid" type="number" min="1" required placeholder="Lo ves en Usuarios"></label>
+      <label class="a-campo">Sobres<input name="sobres" type="number" min="0" max="50" value="3"></label>
+      <label class="a-campo">…o una carta concreta<select name="clave"><option value="">— Ninguna —</option>${d.cartas.map((c) => `<option value="${esc(c.clave)}">${esc(c.nombre)}</option>`).join("")}</select></label>`,
+    enviar: async (_v, f) => { await api("/api/admin/album/dar", f.clave.value ? { usuario_id: Number(f.uid.value), clave: f.clave.value } : { usuario_id: Number(f.uid.value), sobres: Number(f.sobres.value) }); toast("🎁 Listo."); },
+  });
+  function formCarta(d, c, pagina) {
+    hojaForm({
+      titulo: c ? `✏️ ${c.nombre}` : "＋ Nueva carta", boton: "Guardar",
+      cuerpo: `<label class="a-campo">Nombre<input name="nombre" maxlength="40" required value="${esc(c?.nombre || "")}"></label>
+        <label class="a-campo">Emoji<input name="emoji" maxlength="8" value="${esc(c?.emoji || "🃏")}"></label>
+        <label class="a-campo">Página<select name="pagina" ${c && !c.admin ? "disabled" : ""}>${d.paginas.map((p) => `<option value="${esc(p.id)}" ${p.id === (c?.pagina || pagina) ? "selected" : ""}>${esc(p.nombre)}</option>`).join("")}</select></label>
+        <label class="a-campo">Rareza<select name="rareza">${d.rarezas.map((r) => `<option value="${r}" ${r === (c?.rareza || "comun") ? "selected" : ""}>${RZ[r]}</option>`).join("")}</select></label>
+        <label class="a-campo">Texto<textarea name="texto" maxlength="160" rows="3">${esc(c?.texto || "")}</textarea></label>
+        <label class="a-campo">Poder<select name="poder"><option value="">Según la página</option>${Object.entries(d.poderes).map(([k, p]) => `<option value="${k}" ${k === c?.poder_fijo ? "selected" : ""}>${p.emoji} ${esc(p.nombre)}</option>`).join("")}</select></label>
+        ${interruptor("en_sobres", "Puede salir en los sobres", c ? c.en_sobres : true)}`,
+      enviar: async (_v, f) => {
+        await api("/api/admin/album/carta", { clave: c?.clave || "", nombre: f.nombre.value, emoji: f.emoji.value, pagina: f.pagina.value || c?.pagina, rareza: f.rareza.value, texto: f.texto.value, en_sobres: f.en_sobres.checked, poder: f.poder.value });
+        toast("🃏 Carta guardada."); album(f.pagina.value || pagina).catch(fallo);
+      },
+    });
+  }
+  function formPagina(p) {
+    hojaForm({
+      titulo: p ? `✏️ ${p.nombre}` : "＋ Nueva página", boton: "Guardar",
+      cuerpo: `<label class="a-campo">Nombre<input name="nombre" maxlength="40" required value="${esc(p?.nombre || "")}"></label>
+        <label class="a-campo">Emoji<input name="emoji" maxlength="8" value="${esc(p?.emoji || "📘")}"></label>
+        <label class="a-campo">Premio al completarla (💎)<input name="premio" type="number" min="0" max="5000" value="${p?.premio ?? 150}"></label>
+        <label class="a-campo">Título que gana<input name="titulo" maxlength="40" value="${esc(p?.titulo || "")}" placeholder="Ej.: Elfo del código"></label>
+        <label class="a-campo">Texto<input name="texto" maxlength="160" value="${esc(p?.texto || "")}"></label>`,
+      enviar: async (_v, f) => {
+        const r = await api("/api/admin/album/pagina", { id: p?.id || "", nombre: f.nombre.value, emoji: f.emoji.value, premio: Number(f.premio.value), titulo: f.titulo.value, texto: f.texto.value });
+        toast("📘 Página guardada."); location.hash = `album/${r.id}`;
+      },
+    });
+  }
+}
+
+// =============================================================================== entrevistas ====
+async function entrevistas(dias = "30") {
+  cabecera("Entrevistas simuladas", "Cuántas se hacen, cómo les va y qué preguntas cuestan más");
+  const r = await api(`/api/admin/entrevistas?dias=${encodeURIComponent(dias)}`);
+  const VER = { contratado: "✅ Contratado", segunda: "🤝 Segunda entrevista", casi: "💪 Casi", aun_no: "📚 Aún no" };
+  const nota = (n) => n == null ? "—" : `<span class="a-impacto"><i style="--p:${n}%;${n < 50 ? "background:#ef4444" : n < 70 ? "background:#f59e0b" : ""}"></i>${n}</span>`;
+  const tabla = (cab, filas) => filas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas.join("")}</tbody></table></div>` : vacio("📭", "Aún no hay datos en este periodo.");
+  vista.innerHTML = `<div class="a-seg" id="entDias" style="margin-bottom:12px">${[["7", "7 días"], ["30", "30 días"], ["90", "3 meses"], ["365", "1 año"]].map(([v, t]) => `<button type="button" data-v="${v}" class="${String(r.dias) === v ? "on" : ""}">${t}</button>`).join("")}</div>
+    <div class="a-kpis"><div class="a-kpi"><i>🎤</i><b>${num(r.total)}</b><span>entrevistas</span></div>
+      <div class="a-kpi verde"><i>✅</i><b>${num(r.terminadas)}</b><span>terminadas</span></div>
+      <div class="a-kpi"><i>👥</i><b>${num(r.personas)}</b><span>personas</span></div>
+      <div class="a-kpi"><i>⭐</i><b>${r.promedio ?? "—"}</b><span>nota promedio</span></div>
+      <div class="a-kpi ${r.abandonadas ? "rojo" : ""}"><i>🚪</i><b>${num(r.abandonadas)}</b><span>abandonadas</span></div>
+      <div class="a-kpi"><i>✨</i><b>${num(r.con_ia)}</b><span>con IA</span></div></div>
+    <section class="a-sec"><div class="a-sec-cab"><h2>Resultados</h2></div>
+      <div class="a-chips">${Object.entries(r.veredictos).filter(([k]) => k !== "?").map(([k, n]) => `<span class="a-chip">${esc(VER[k] || k)} · ${n}</span>`).join("") || '<span class="a-sub">Sin entrevistas terminadas.</span>'}</div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🧠 Competencias (promedio)</h2></div>
+      ${tabla(["Competencia", "Nota"], Object.entries(r.competencias).sort((a, b) => (a[1] ?? 0) - (b[1] ?? 0)).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${nota(v)}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>💼 Por cargo</h2></div>
+      ${tabla(["Cargo", "Entrevistas", "Nota promedio"], r.por_rol.map((x) => `<tr><td>${esc(x.emoji)} ${esc(x.rol)}</td><td>${num(x.cantidad)}</td><td>${nota(x.promedio)}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>❌ Preguntas que más cuestan</h2></div>
+      ${tabla(["Pregunta", "Veces", "Nota promedio"], r.dificiles.map((x) => `<tr><td>${esc(x.pregunta)}</td><td>${num(x.veces)}</td><td>${nota(x.promedio)}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🤖 Entrevistadores</h2></div>
+      <div class="a-chips">${Object.entries(r.entrevistadores).map(([k, n]) => `<span class="a-chip">${esc(k)} · ${n}</span>`).join("") || '<span class="a-sub">—</span>'}</div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🕒 Recientes</h2></div>
+      ${tabla(["Persona", "Cargo", "Empresa", "Entrevistador", "Estado", "Nota", "Fecha"], r.recientes.map((x) => `<tr><td><a href="#usuario/${x.usuario_id}">${esc(x.nombre)}</a></td><td>${esc(x.rol)}</td><td>${esc(x.empresa || "—")}</td><td>${esc(x.entrevistador)}</td>
+        <td><span class="a-chip ${x.estado === "terminada" ? "verde" : x.estado === "abandonada" ? "rojo" : ""}">${esc(x.estado.replace("_", " "))}</span></td><td>${nota(x.puntaje)}</td><td>${fecha(x.fecha)}</td></tr>`))}</section>`;
+  vista.onclick = (e) => { const b = e.target.closest("#entDias [data-v]"); if (b) location.hash = `entrevistas/${b.dataset.v}`; };
+}
+
+// =============================================================================== estadísticas de retos ====
+async function retos(curso = "") {
+  cabecera("Estadísticas de retos", "Qué retos se fallan más, qué lecciones son muy difíciles o muy fáciles y dónde deja de avanzar la gente");
+  const r = await api(`/api/admin/estadisticas-retos${curso ? `?curso=${curso}` : ""}`);
+  const donde = (x) => `<small>${esc(x.curso)} · ${esc(x.seccion)} · ${esc(x.nivel)}</small>`;
+  const tabla = (cab, filas) => filas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas.join("")}</tbody></table></div>`
+    : vacio("📭", "Aún no hay suficientes datos (hacen falta al menos 3 personas por lección).");
+  const barra = (p, rojo) => `<span class="a-impacto"><i style="--p:${Math.min(100, p)}%;${rojo ? "background:#ef4444" : ""}"></i>${p}%</span>`;
+  vista.innerHTML = `<div class="a-sec-cab" style="margin-bottom:12px"><select id="retCurso" class="a-input" style="max-width:320px"><option value="">Todos los cursos</option>${r.cursos.map((c) => `<option value="${c.id}" ${String(c.id) === String(r.curso ?? "") ? "selected" : ""}>${esc(c.nombre)}</option>`).join("")}</select></div>
+    <div class="a-kpis"><div class="a-kpi"><i>✅</i><b>${num(r.completados)}</b><span>lecciones terminadas</span></div>
+      <div class="a-kpi ${r.en_repaso ? "rojo" : ""}"><i>❌</i><b>${num(r.en_repaso)}</b><span>retos fallados en repaso</span></div>
+      <div class="a-kpi"><i>📚</i><b>${num(r.lecciones_con_datos)}</b><span>lecciones con datos</span></div></div>
+    <section class="a-sec"><div class="a-sec-cab"><h2>❌ Retos que más se fallan</h2></div>
+      ${tabla(["Reto", "Personas que fallaron", "Tasa de fallo", "Fallos"], r.fallados.map((x) => `<tr><td><b>${esc(x.enunciado)}</b><br>${donde(x)}</td><td>${num(x.personas)}</td><td>${barra(x.tasa, x.tasa >= 50)}</td><td>${num(x.fallos)}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🔥 Lecciones muy difíciles</h2></div>
+      ${tabla(["Lección", "Terminadas", "Estrellas promedio", "Veces promedio"], r.dificiles.map((x) => `<tr><td>${donde(x)}</td><td>${num(x.completados)}</td><td>⭐ ${x.estrellas}</td><td>${x.veces}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>😴 Lecciones demasiado fáciles</h2></div>
+      ${tabla(["Lección", "Terminadas", "Estrellas promedio"], r.faciles.map((x) => `<tr><td>${donde(x)}</td><td>${num(x.completados)}</td><td>⭐ ${x.estrellas}</td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🚪 Dónde deja de avanzar la gente</h2></div>
+      ${tabla(["Lección", "Venían", "Siguieron", "Abandono"], r.abandono.map((x) => `<tr><td>${donde(x)}<br><small>después de «${esc(x.desde)}»</small></td><td>${num(x.antes)}</td><td>${num(x.despues)}</td><td>${barra(x.caida, x.caida >= 40)}</td></tr>`))}</section>`;
+  $("retCurso").onchange = (e) => retos(e.target.value).catch(fallo);
+}
+
+// =============================================================================== lenguajes del servidor ====
+async function lenguajes() {
+  cabecera("Lenguajes del servidor", "Qué lenguajes ejecuta tu servidor por su cuenta (sin depender del navegador ni de servicios en línea) y cómo instalar los que faltan");
+  const d = await api("/api/admin/lenguajes");
+  vista.innerHTML = `<div class="a-kpis"><div class="a-kpi"><i>✅</i><b>${d.instalados} de ${d.total}</b><span>instalados en el servidor</span></div>
+      <div class="a-kpi"><i>🐳</i><b>${d.piston ? "Sí" : "No"}</b><span>Piston (Docker)</span></div><div class="a-kpi"><i>☁️</i><b>${d.en_linea ? "Sí" : "No"}</b><span>respaldo en línea</span></div></div>
+    <section class="a-sec"><div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Lenguaje</th><th>Cómo se ejecuta</th><th>Dónde está</th><th>Instalar (Windows / Linux)</th></tr></thead><tbody>
+      ${d.lenguajes.map((x) => `<tr><td><b>${esc(x.nombre)}</b></td><td>${esc(d.modos[x.modo])}</td><td><small>${esc(x.ruta || "—")}</small></td>
+        <td><small>${x.instalado ? "—" : [x.winget ? `<code>winget install --id ${esc(x.winget)}</code>` : "", x.apt ? `<code>apt install ${esc(x.apt)}</code>` : ""].filter(Boolean).join("<br>") || "Con Piston"}</small></td></tr>`).join("")}</tbody></table></div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>Instalar todo de una vez</h2></div>
+      <p class="a-sub">En la carpeta <code>backend</code> del servidor:</p>
+      <ul class="a-sub" style="line-height:1.9"><li><b>Windows</b>: <code>powershell -ExecutionPolicy Bypass -File herramientas\\instalar_lenguajes.ps1 -Todos</code></li>
+        <li><b>Linux</b>: <code>sudo bash herramientas/instalar_lenguajes.sh --todos</code></li>
+        <li><b>Docker (todos los lenguajes)</b>: <code>bash herramientas/piston.sh --todos</code> y en <code>.env</code>: <code>PISTON_URL=http://127.0.0.1:2000/api/v2</code></li></ul>
+      <p class="a-sub">Después reinicia CódigoCamp. También puedes revisar desde la terminal con <code>flask lenguajes</code>.</p></section>`;
+}
+
+// =============================================================================== almacén de archivos ====
+async function almacen(modo = "carpeta", ...resto) {
+  const pestanas = `<div class="a-seg" id="almModo" style="margin-bottom:14px"><button type="button" data-v="carpeta" class="${modo === "carpeta" ? "on" : ""}">🗂️ Carpeta del servidor</button><button type="button" data-v="cuentas" class="${modo === "cuentas" ? "on" : ""}">👥 Por cuenta</button></div>`;
+  const conPestanas = () => $("almModo").addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) location.hash = `almacen/${b.dataset.v}`; });
+  if (modo === "cuentas") return almacenCuentas(resto[0] || "", pestanas, conPestanas);
+  return almacenCarpeta(resto.join("/"), pestanas, conPestanas);
+}
+
+// 🗂️ La carpeta real del servidor (backend/almacen_archivos): entrar a carpetas, ver archivos y borrar
+async function almacenCarpeta(ruta, pestanas, conPestanas) {
+  cabecera("Almacén de archivos", "La carpeta donde el servidor guarda todo. Las carpetas con número son cuentas. Ver o borrar: lo borrado no se puede recuperar");
+  const r = await api(`/api/admin/almacen/explorar?ruta=${encodeURIComponent(ruta)}`);
+  const partes = r.ruta ? r.ruta.split("/") : [];
+  const migas = [`<a href="#almacen/carpeta">📁 almacen_archivos</a>`, ...partes.map((p, i) => `<a href="#almacen/carpeta/${partes.slice(0, i + 1).map(encodeURIComponent).join("/")}">${esc(p)}</a>`)].join(" / ");
+  const icono = (x) => (x.carpeta ? (/^\d+$/.test(x.nombre) ? "👤" : x.nombre === "_cuarentena" ? "🦠" : "📁") : /^image\//.test(x.tipo) ? "🖼️" : /^video\//.test(x.tipo) ? "🎬" : /^audio\//.test(x.tipo) ? "🎵" : /pdf/.test(x.tipo) ? "📕" : x.nombre.endsWith(".bin") ? "🦠" : "📄");
+  const total = r.items.reduce((a, x) => a + x.bytes, 0);
+  vista.innerHTML = `${pestanas}<div class="a-sec-cab" style="margin-bottom:10px"><div style="font-size:14px">${migas}</div><small class="a-sub">${esc(r.raiz)}</small></div>
+    <div class="a-kpis"><div class="a-kpi"><i>💾</i><b>${peso(total)}</b><span>en esta carpeta</span></div><div class="a-kpi"><i>📄</i><b>${num(r.items.length)}</b><span>elementos</span></div></div>
+    <div class="a-alm-barra" id="carBarra" hidden><b id="carCuenta"></b><button class="a-btn sm peligro" type="button" id="carBorrarSel">🗑️ Borrar los elegidos</button></div>
+    <section class="a-sec">${r.items.length ? `<div class="a-alm-lista">${partes.length ? `<a class="a-alm-fila" href="#almacen/carpeta/${partes.slice(0, -1).map(encodeURIComponent).join("/")}"><span></span><span class="a-alm-ic">⬆️</span><span class="a-alm-nom"><b>..</b><small>Subir una carpeta</small></span></a>` : ""}
+      ${r.items.map((x) => `<label class="a-alm-fila"><input type="checkbox" data-car value="${esc(x.ruta)}"><span class="a-alm-ic">${icono(x)}</span>
+        <span class="a-alm-nom"><b>${esc(x.nombre)}</b><small>${x.nota ? `${esc(x.nota)} · ` : ""}${peso(x.bytes)}${x.carpeta ? ` · ${num(x.archivos)} archivo${x.archivos === 1 ? "" : "s"}` : ""} · ${fecha(x.fecha)}</small></span>
+        <span class="a-alm-acc">${x.carpeta ? `<a class="a-btn sm" href="#almacen/carpeta/${x.ruta.split("/").map(encodeURIComponent).join("/")}">Abrir</a>` : `<button class="a-btn sm" type="button" data-car-ver="${esc(x.ruta)}" data-tipo="${esc(x.tipo)}">👁 Ver</button>`}
+        <button class="a-btn sm ghost peligro" type="button" data-car-borrar="${esc(x.ruta)}">🗑️ Borrar</button></span></label>`).join("")}</div>`
+      : vacio("📭", "Esta carpeta está vacía.")}</section>`;
+  conPestanas();
+  const borrar = async (rutas) => {
+    const carpetas = r.items.filter((x) => x.carpeta && rutas.includes(x.ruta)).length;
+    if (!await confirmar(`¿Borrar ${rutas.length === 1 ? `«${rutas[0].split("/").pop()}»` : `${rutas.length} elementos`}?`, { ok: "Sí, borrar", peligro: true,
+      detalle: `${carpetas ? "Se borra la carpeta con todo lo que tiene adentro. " : ""}No se puede deshacer. Si es el proyecto o un archivo de una cuenta, esa persona lo pierde.` })) return;
+    try { const res = await api("/api/admin/almacen/archivo", { rutas }, "DELETE"); toast(`🗑️ ${res.borrados} borrado${res.borrados === 1 ? "" : "s"}.`); almacenCarpeta(ruta, pestanas, conPestanas).catch(fallo); } catch (e) { fallo(e); }
+  };
+  const marcar = () => { const n = vista.querySelectorAll("[data-car]:checked").length; $("carBarra").hidden = !n; $("carCuenta").textContent = `${n} elegido${n === 1 ? "" : "s"}`; };
+  vista.onchange = (e) => { if (e.target.matches("[data-car]")) marcar(); };
+  vista.onclick = (e) => {
+    const v = e.target.closest("[data-car-ver]"); const b = e.target.closest("[data-car-borrar]");
+    if (v || b) e.preventDefault();
+    if (v) verArchivoCarpeta(v.dataset.carVer, v.dataset.tipo);
+    if (b) borrar([b.dataset.carBorrar]);
+    if (e.target.closest("#carBorrarSel")) borrar([...vista.querySelectorAll("[data-car]:checked")].map((x) => x.value));
+  };
+}
+
+async function verArchivoCarpeta(ruta, tipo) {
+  const url = `/api/admin/almacen/archivo?ruta=${encodeURIComponent(ruta)}`;
+  const nombre = ruta.split("/").pop();
+  const cuarentena = ruta.split("/").includes("_cuarentena");
+  let cuerpo;
+  if (cuarentena) cuerpo = '<p class="a-sub">🦠 Está en cuarentena por el antivirus: no se abre aquí. Puedes descargarlo (con cuidado) o borrarlo.</p>';
+  else if (/^image\//.test(tipo)) cuerpo = `<img class="a-alm-media" src="${url}" alt="">`;
+  else if (/^video\//.test(tipo)) cuerpo = `<video class="a-alm-media" src="${url}" controls></video>`;
+  else if (/^audio\//.test(tipo)) cuerpo = `<audio src="${url}" controls style="width:100%"></audio>`;
+  else if (/pdf/.test(tipo)) cuerpo = `<iframe class="a-alm-media" src="${url}" sandbox style="height:70vh;width:100%;border:0"></iframe>`;
+  else if (/^text\/|json|javascript|xml/.test(tipo) || /\.(json|eml|txt|md|log|py|js|css|html|sql|csv)$/i.test(nombre)) {
+    const t = await (await fetch(url, { credentials: "same-origin" })).text();
+    cuerpo = `<pre class="a-alm-texto">${esc(t.slice(0, 400000))}</pre>${t.length > 400000 ? '<p class="a-sub">(Se muestran los primeros 400.000 caracteres.)</p>' : ""}`;
+  } else cuerpo = '<p class="a-sub">Este tipo de archivo no se abre aquí (podría ejecutarse). Descárgalo para verlo.</p>';
+  cuerpo += `<div style="display:flex;justify-content:flex-end;margin-top:12px"><a class="a-btn sm" href="${url}" download>⬇️ Descargar</a></div>`;
+  hoja({ titulo: nombre, cuerpo, ancha: true });
+}
+
+// 👥 Cada cuenta con lo que ocupa (para entrar a su pestaña de archivos)
+async function almacenCuentas(q, pestanas, conPestanas) {
+  cabecera("Almacén de archivos", "Todo lo que cada cuenta guarda en el servidor: su Trabajo en la nube, archivos subidos, foto, fondos y adjuntos. Entra a una para ver y borrar");
+  const r = await api("/api/admin/almacen");
+  const lista = r.cuentas.filter((c) => !q || `${c.nombre} ${c.email}`.toLowerCase().includes(q.toLowerCase()));
+  const mayor = Math.max(1, ...r.cuentas.map((c) => c.bytes));
+  vista.innerHTML = `${pestanas}<div class="a-kpis"><div class="a-kpi"><i>💾</i><b>${peso(r.total)}</b><span>ocupan en total</span></div>
+      <div class="a-kpi"><i>👥</i><b>${num(r.cuentas.length)}</b><span>cuentas con archivos</span></div></div>
+    <div class="a-herr"><div class="a-buscar"><input id="qAlm" type="search" placeholder="Buscar por nombre o correo" value="${esc(q)}"></div></div>
+    <section class="a-sec">${lista.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Cuenta</th><th>Ocupa</th><th>Archivos</th><th>Subidos</th><th></th></tr></thead><tbody>
+      ${lista.map((c) => `<tr><td><b>${esc(c.nombre)}</b><br><small>${esc(c.email)}</small></td>
+        <td><span class="a-impacto"><i style="--p:${Math.round(100 * c.bytes / mayor)}%"></i>${peso(c.bytes)}</span></td><td>${num(c.archivos)}</td><td>${num(c.subidos)}</td>
+        <td><a class="a-btn sm" href="#usuario/${c.id}/archivos">📁 Ver y borrar</a></td></tr>`).join("")}</tbody></table></div>`
+      : vacio("📭", q ? "Ninguna cuenta coincide con la búsqueda." : "Ninguna cuenta tiene archivos guardados todavía.")}</section>`;
+  conPestanas();
+  $("qAlm").addEventListener("change", (e) => { location.hash = `almacen/cuentas/${encodeURIComponent(e.target.value.trim())}`; });
+}
+
+// =============================================================================== papelera de virus ====
+async function papelera() {
+  cabecera("Papelera de virus", "Todo lo que el antivirus bloqueó y quedó en cuarentena. Se borra solo a las 24 h; aquí lo eliminas ya",
+    '<button class="a-btn sm peligro" type="button" id="vaciarPapelera">🗑️ <span class="txt">Vaciar papelera</span></button>');
+  const r = await api("/api/admin/papelera");
+  const fila = (x) => `<label class="a-alm-fila"><input type="checkbox" data-pap value="${x.usuario_id}|${esc(x.token)}">
+      <span class="a-alm-ic">🦠</span><span class="a-alm-nom"><b>${esc(x.nombre)}</b>
+      <small><a href="#usuario/${x.usuario_id}/seguridad">${esc(x.usuario)}</a> · ${peso(x.bytes)} · ${fecha(x.fecha)} · se borra solo ${fecha(x.vence)}${x.motivo ? `<br>🛡️ ${esc(x.motivo)}` : ""}</small></span>
+      ${x.gravedad ? gravedad(x.gravedad, GRAV[x.gravedad]?.[0] || x.gravedad) : ""}<span class="a-alm-acc">${x.incidente ? `<a class="a-btn sm ghost" href="#alertas">Ver aviso</a>` : ""}<button class="a-btn sm ghost peligro" type="button" data-pap-borrar="${x.usuario_id}|${esc(x.token)}">🗑️ Eliminar</button></span></label>`;
+  vista.innerHTML = `<div class="a-kpis"><div class="a-kpi ${r.archivos.length ? "rojo" : "verde"}"><i>🦠</i><b>${num(r.archivos.length)}</b><span>archivos en cuarentena</span></div>
+      <div class="a-kpi"><i>💾</i><b>${peso(r.total)}</b><span>ocupan</span></div></div>
+    <div class="a-alm-barra" id="papBarra" hidden><b id="papCuenta"></b><button class="a-btn sm peligro" type="button" id="papBorrarSel">🗑️ Eliminar los elegidos</button></div>
+    <section class="a-sec" id="papRaiz">${r.archivos.length ? `<div class="a-alm-lista">${r.archivos.map(fila).join("")}</div>` : vacio("✅", "La papelera está vacía: no hay virus guardados.")}</section>`;
+  $("vaciarPapelera").disabled = !r.archivos.length;
+  const elegidos = () => [...vista.querySelectorAll("[data-pap]:checked")].map((c) => c.value);
+  const items = (vals) => vals.map((v) => { const [usuario_id, token] = v.split("|"); return { usuario_id: Number(usuario_id), token }; });
+  $("papRaiz").addEventListener("change", () => { const n = elegidos().length; $("papBarra").hidden = !n; $("papCuenta").textContent = `${n} elegido${n === 1 ? "" : "s"}`; });
+  const eliminar = async (cuerpo, texto) => {
+    if (!(await confirmar(texto, { ok: "🗑️ Eliminar para siempre", peligro: true, detalle: "Se borran del servidor y ya no se pueden analizar ni restaurar. Los avisos quedan en el historial." }))) return;
+    const res = await api("/api/admin/papelera", cuerpo, "DELETE");
+    toast(`🗑️ ${res.eliminados} archivo${res.eliminados === 1 ? "" : "s"} eliminado${res.eliminados === 1 ? "" : "s"}.`); papelera().catch(fallo);
+  };
+  $("vaciarPapelera").onclick = () => eliminar({ todos: true }, `¿Vaciar la papelera (${r.archivos.length} archivos)?`).catch(fallo);
+  $("papBorrarSel").onclick = () => eliminar({ items: items(elegidos()) }, `¿Eliminar ${elegidos().length} archivos?`).catch(fallo);
+  vista.onclick = (e) => { const b = e.target.closest("[data-pap-borrar]"); if (b) { e.preventDefault(); eliminar({ items: items([b.dataset.papBorrar]) }, "¿Eliminar este virus?").catch(fallo); } };
 }
 
 async function bd(nombre = "", pagina = "1", q = "") {

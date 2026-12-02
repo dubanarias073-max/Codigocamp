@@ -113,7 +113,7 @@ class CofreDelCaminoTest(unittest.TestCase):
         from servicios.enganche import POR_CLAVE_LOGRO
         de_logros = sum(POR_CLAVE_LOGRO[l.clave][5] for l in LogroObtenido.query.all())
         # (los encargos del día cambian con la fecha y también dan diamantes)
-        de_encargos = sum((d.get("datos") or {}).get("diamante", 0) for d in r.get("desafios_completados") or [])
+        de_encargos = sum((d.get("datos") or {}).get("diamante", 0) for d in r.get("desafios_completados") or [] if not str(d.get("clave", "")).startswith("logro_"))
         self.assertEqual(Profile.query.first().diamante - antes - de_logros - de_encargos, r["premios"][0]["cantidad"])
         g.pop("_login_user", None)
         otra = c.post(f"/api/nivel/{self.cofre.id}/completar/", json={"fallos": 0}, headers=h).get_json()

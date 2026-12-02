@@ -189,9 +189,9 @@ app.listen(puerto, () => console.log(`Listo en ${puerto}`));""", h="usa el puert
   pr2=("En la nube, el puerto suele venir en process.env.___. (4 letras)", "port"),
   ec="dejar el puerto fijo en el código y que el servidor no arranque", out="Listo en 3000"),
 K("Frameworks sobre Node", d="herramientas construidas con Node para apps completas", u="elegir la herramienta adecuada para cada tipo de proyecto",
-  mas="Vite sirve y compila el frontend (React, Vue, Svelte). Next.js y Nuxt hacen apps con servidor. NestJS organiza APIs grandes con módulos. Electron crea apps de escritorio, como VS Code, con tecnologías web.",
+  mas="Vite sirve y compila el frontend (React, Vue, Svelte). Next.js y Nuxt hacen apps con servidor. NestJS organiza APIs grandes con módulos. Electron crea apps de escritorio, como Discord o Slack, con tecnologías web.",
   k=["Vite es una herramienta de desarrollo para el frontend.", "Next.js crea apps de React con servidor.", "Electron crea apps de escritorio con tecnologías web."],
-  sit="Quieres crear una aplicación de escritorio con HTML, CSS y JavaScript, como lo es VS Code. ¿Qué framework usas?",
+  sit="Quieres crear una aplicación de escritorio con HTML, CSS y JavaScript, como Discord. ¿Qué framework usas?",
   cod="""npm create vite@latest mi-app -- --template react
 cd mi-app && npm install && npm run dev""", h="crea y arranca un proyecto de React con Vite",
   pr=("El framework para apps de escritorio con tecnología web es ___. (8 letras)", "electron"),

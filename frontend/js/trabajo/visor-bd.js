@@ -1,5 +1,5 @@
 // Visor de bases de datos SQLite (.db, .sqlite, .sqlite3, .db3) dentro de Trabajo, como «SQLite Viewer» / DB Browser
-// en VS Code: tablas y vistas, datos con edición, estructura, consultas SQL y exportar. Funciona igual con el proyecto
+// en un editor profesional: tablas y vistas, datos con edición, estructura, consultas SQL y exportar. Funciona igual con el proyecto
 // de la cuenta y con la carpeta de tu equipo (Conector): lee el archivo, trabaja en memoria (sql.js) y guarda de vuelta.
 //
 // Tiene la forma de VisorArchivo (raiz, ta, mostrar, ocultar, establecer…) para que trabajo.js lo trate igual.

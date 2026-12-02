@@ -1,4 +1,4 @@
-// Editor de VS Code (Monaco) dentro de Trabajo. Se sirve desde /vendor/monaco (sin CDN).
+// el editor Monaco dentro de Trabajo. Se sirve desde /vendor/monaco (sin CDN).
 //
 // Qué aporta frente al editor simple: autocompletado e IntelliSense de JavaScript/TypeScript/JSX (también entre los
 // archivos del proyecto: ir a la definición, renombrar, errores subrayados), HTML, CSS y JSON; minimapa, varios
@@ -123,7 +123,7 @@ function modeloPara(ruta, texto) {
  * Los que están abiertos en un editor no se tocan: el editor maneja su propio texto (y lo que no se ha guardado).
  */
 // En proyectos enormes, un modelo por archivo vuelve lento todo el editor (el revisor de TypeScript analiza miles).
-// Se mantienen los más cercanos a lo que tienes abierto; los demás se revisan al abrirlos (como VS Code).
+// Se mantienen los más cercanos a lo que tienes abierto; los demás se revisan al abrirlos (como en un editor profesional).
 const MAX_MODELOS = 180;
 
 export function sincronizarModelos(py, esTexto) {
@@ -156,7 +156,7 @@ function soltarModelo(m) {
   m.dispose();
 }
 
-/** Código de librerías (node_modules, vendor, dist, venv, .min.js…): como en VS Code, sus errores no son tuyos y no
+/** Código de librerías (node_modules, vendor, dist, venv, .min.js…): como en un editor profesional, sus errores no son tuyos y no
  *  van a Problemas (si abres uno de esos archivos, se revisa igual mientras está abierto). */
 const TERCEROS = /(^|\/)(node_modules|bower_components|vendor|dist|build|out|coverage|\.next|\.nuxt|\.venv|venv|env|site-packages|__pycache__|target|\.gradle|\.git)\//;
 export const deTerceros = (ruta) => TERCEROS.test(ruta) || /\.min\.(js|css)$|\.bundle\.js$|-bundle\.js$/i.test(ruta);
@@ -254,7 +254,7 @@ export class EditorMonaco {
     this.#lenteErrores();
     this.editor.addCommand(K.CtrlCmd | C.KeyB, () => this.alAtajo("explorador"));
     this.editor.addCommand(K.CtrlCmd | K.Shift | C.KeyG, () => this.alAtajo("git"));
-    // Como VS Code: ajustes, dividir, zen, atajos, zoom, ajuste de línea, reabrir pestaña
+    // Como un editor profesional: ajustes, dividir, zen, atajos, zoom, ajuste de línea, reabrir pestaña
     this.editor.addCommand(K.CtrlCmd | C.Comma, () => this.alAtajo("ajustes"));
     this.editor.addCommand(K.CtrlCmd | C.Backslash, () => this.alAtajo("dividir"));
     this.editor.addCommand(monaco.KeyMod.chord(K.CtrlCmd | C.KeyK, C.KeyZ), () => this.alAtajo("zen"));
@@ -507,7 +507,7 @@ export class EditorMonaco {
   }
 }
 
-/** Editor de diferencias (como «Ver cambios» de VS Code) dentro de un contenedor. Devuelve una función para cerrarlo. */
+/** Editor de diferencias (como en un editor profesional) dentro de un contenedor. Devuelve una función para cerrarlo. */
 export function crearDiff(contenedor, ruta, antes, despues) {
   const lenguaje = lenguajeDe(ruta);
   const a = monaco.editor.createModel(antes, lenguaje);

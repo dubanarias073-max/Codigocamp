@@ -1,4 +1,4 @@
-// Ajustes del editor de Trabajo (como «Settings» de VS Code): se guardan en este navegador y se aplican al instante
+// Ajustes del editor de Trabajo (como en un editor profesional): se guardan en este navegador y se aplican al instante
 // a todos los editores abiertos (también al editor dividido).
 const CLAVE = "cc_trabajo_ajustes";
 

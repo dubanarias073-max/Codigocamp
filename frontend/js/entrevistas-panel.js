@@ -33,6 +33,10 @@ export async function pintarPanel(raiz) {
   // ¿lleva reto de código? (completa: si lo pides; técnica y código: sí; recursos humanos: no)
   const llevaCodigo = () => CON_CODIGO.has(sel.rol) && (sel.tipo === "codigo" || (sel.tipo === "rrhh" ? false : sel.codigo ?? true));
   const sinCupo = !d.cupo.premium && d.cupo.restantes <= 0;
+  // 📄 La hoja de vida vive en su propio elemento (no se vuelve a pintar al cambiar opciones)
+  const hvCaja = document.createElement("div");
+  let tieneCv = false, usarCv = ultimo.usar_cv ?? true;
+  import("/js/hoja-vida.js").then((m) => m.montarHojaVida(hvCaja, sel.rol, (t) => { tieneCv = t; const c = raiz.querySelector("[data-usar-cv-fila]"); if (c) c.hidden = !t; })).catch(() => {});
 
   const pintar = () => {
     // lo que la persona ya escribió no se pierde al cambiar de opción
@@ -70,23 +74,61 @@ export async function pintarPanel(raiz) {
       ${d.ia ? `<label class="en-vacante">Oferta de trabajo<textarea rows="4" maxlength="4000" placeholder="Pega aquí la descripción de la vacante: requisitos, funciones, tecnologías…" data-vacante>${esc(ultimo.vacante || "")}</textarea></label>` : ""}
     </details>
 
+    <div data-hv-sitio></div>
     <div class="en-empezar">
+      <label class="en-voz" data-usar-cv-fila ${tieneCv ? "" : "hidden"}><input type="checkbox" data-usar-cv ${usarCv ? "checked" : ""}> 📄 Que Codi me pregunte sobre mi hoja de vida</label>
       <label class="en-voz"><input type="checkbox" data-voz ${localStorage.getItem("cc_entrevista_voz") === "1" ? "checked" : ""}> 🔊 Que Codi lea las preguntas en voz alta</label>
       <button type="button" class="bj en-go" data-empezar ${sinCupo ? "disabled" : ""}>${sinCupo ? "⏳ Ya usaste tu entrevista de esta semana" : "🎤 Comenzar entrevista"}</button>
       <p class="en-sub">Consejo: busca un lugar tranquilo y responde como si fuera de verdad. Puedes escribir o dictar con el micrófono.</p>
     </div>
+
+    ${progreso()}
 
     <section class="en-sec"><h2>📋 Tus entrevistas</h2>
       ${d.historial.length ? `<div class="en-hist">${d.historial.map((h) => `<div class="en-h-fila"><a class="en-h" href="/pages/entrevista.html?id=${h.id}">
         <span class="en-h-nota" style="--c:${color(h.puntaje)}">${h.puntaje ?? (h.estado === "en_curso" ? "▶" : "—")}</span>
         <span class="en-h-txt"><b>${h.emoji} ${esc(h.rol_nombre)}</b><small>${esc(h.nivel)} · ${esc(h.tipo)} · ${fecha(h.fecha)}</small>
         <small>${h.estado === "terminada" ? esc(h.veredicto || "") : h.estado === "en_curso" ? "En curso: toca para continuar" : "Sin terminar"}</small></span><span aria-hidden="true">›</span></a>
+        ${h.config ? `<button type="button" class="en-h-borrar en-h-repetir" data-repetir="${h.id}" aria-label="Repetir con la misma configuración" title="Repetir con la misma configuración">🔁</button>` : ""}
         <button type="button" class="en-h-borrar" data-borrar="${h.id}" aria-label="Borrar la entrevista de ${esc(h.rol_nombre)} del ${fecha(h.fecha)}" title="Borrar">🗑</button></div>`).join("")}</div>
         <button type="button" class="en-borrar-todas" data-borrar-todas>🗑 Borrar todas mis entrevistas</button>`
         : '<p class="en-vacio">Aún no has hecho entrevistas. ¡La primera es la más difícil! 💪</p>'}
-      ${d.promedio != null ? `<p class="en-sub">Tu promedio: <b>${d.promedio}</b> / 100</p>` : ""}
     </section>`;
+    raiz.querySelector("[data-hv-sitio]")?.replaceWith(hvCaja);
   };
+
+  // 📈 Cómo vas: notas, línea de evolución (con la meta de 80 para «pasarías») y competencias
+  function progreso() {
+    const p = d.progreso;
+    if (!p || !p.terminadas) return "";
+    const notas = p.notas || [];
+    const W = 320, H = 96, x0 = 8, x1 = W - 8, y = (v) => 8 + (100 - v) * (H - 16) / 100;
+    const xs = (i) => (notas.length < 2 ? (x0 + x1) / 2 : x0 + (i * (x1 - x0)) / (notas.length - 1));
+    const linea = notas.map((n, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)} ${y(n.puntaje).toFixed(1)}`).join(" ");
+    const area = notas.length > 1 ? `${linea} L${xs(notas.length - 1).toFixed(1)} ${H} L${xs(0).toFixed(1)} ${H}Z` : "";
+    const graf = `<svg class="en-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tus notas de entrevista, de la más vieja a la más nueva: ${notas.map((n) => n.puntaje).join(", ")}">
+      <defs><linearGradient id="enArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6366f1" stop-opacity=".35"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></linearGradient></defs>
+      <line x1="0" x2="${W}" y1="${y(80)}" y2="${y(80)}" class="en-graf-meta"/>
+      ${area ? `<path d="${area}" fill="url(#enArea)"/>` : ""}${notas.length > 1 ? `<path d="${linea}" class="en-graf-linea"/>` : ""}
+      ${notas.map((n, i) => `<circle cx="${xs(i).toFixed(1)}" cy="${y(n.puntaje).toFixed(1)}" r="4.5" fill="${color(n.puntaje)}"><title>${n.puntaje} · ${esc(n.rol)} · ${fecha(n.fecha)}</title></circle>`).join("")}
+    </svg>`;
+    const t = p.tendencia;
+    const tend = t == null ? "" : t > 2 ? `<span class="en-tend sube">↑ ${t} puntos vs. antes</span>` : t < -2 ? `<span class="en-tend baja">↓ ${Math.abs(t)} puntos vs. antes</span>` : '<span class="en-tend">→ Estable</span>';
+    const flojo = p.competencias.length > 1 ? p.competencias[p.competencias.length - 1] : null;
+    return `<section class="en-sec en-prog"><h2>📈 Cómo vas</h2>
+      <div class="en-stats">
+        <div><b>${p.terminadas}</b><small>entrevista${p.terminadas === 1 ? "" : "s"}</small></div>
+        <div><b style="color:${color(d.promedio)}">${d.promedio ?? "—"}</b><small>promedio</small></div>
+        <div><b style="color:${color(d.mejor)}">${d.mejor ?? "—"}</b><small>mejor nota</small></div>
+        <div><b>${p.aprobadas}</b><small>con 80 o más</small></div>
+      </div>
+      <div class="en-prog-dos">
+        <div class="en-caja"><div class="en-caja-cab"><b>Tus notas</b>${tend}</div>${graf}<p class="en-nota-meta"><i></i> 80: pasarías a la siguiente etapa</p></div>
+        ${p.competencias.length ? `<div class="en-caja"><div class="en-caja-cab"><b>Competencias</b><small>promedio</small></div>
+          <div class="en-comps">${p.competencias.map((c) => `<div class="en-comp"><span>${esc(c.nombre)}</span><i><em style="width:${c.nota}%;background:${color(c.nota)}"></em></i><b>${c.nota}</b></div>`).join("")}</div>
+          ${flojo && flojo.nota < 80 ? `<p class="en-sub en-refuerza">💡 Para subir tu nota, refuerza <b>${esc(flojo.nombre.toLowerCase())}</b>.</p>` : ""}</div>` : ""}
+      </div></section>`;
+  }
   pintar();
 
   raiz.onchange = (e) => {
@@ -117,13 +159,27 @@ export async function pintarPanel(raiz) {
     else if (b.dataset.nivel) { sel.nivel = Number(b.dataset.nivel); pintar(); }
     else if (b.dataset.dur) { sel.duracion = b.dataset.dur; pintar(); }
     else if (b.dataset.tipo) { sel.tipo = b.dataset.tipo; pintar(); }
+    else if (b.dataset.repetir) {
+      const c = d.historial.find((h) => String(h.id) === b.dataset.repetir)?.config;
+      if (!c) return;
+      Object.assign(sel, { rol: c.rol, nivel: c.nivel, tipo: c.tipo, duracion: c.duracion, tecnologias: new Set(c.tecnologias || []), codigo: c.codigo });
+      ultimo.empresa = c.empresa || "";
+      const emp = raiz.querySelector("[data-empresa]");
+      if (emp) emp.value = ultimo.empresa;   // pintar() lee lo escrito en el campo
+      pintar();
+      const go = raiz.querySelector("[data-empezar]");
+      go?.scrollIntoView({ behavior: "smooth", block: "center" });
+      go?.classList.add("en-go-listo");
+      setTimeout(() => go?.focus({ preventScroll: true }), 400);
+    }
     else if (b.dataset.tec) { const t = b.dataset.tec; sel.tecnologias.has(t) ? sel.tecnologias.delete(t) : sel.tecnologias.add(t); b.classList.toggle("on"); }
     else if (b.dataset.empezar !== undefined) {
       const vacante = raiz.querySelector("[data-vacante]")?.value || "";
       const voz = raiz.querySelector("[data-voz]").checked;
       localStorage.setItem("cc_entrevista_voz", voz ? "1" : "0");
       const empresa = raiz.querySelector("[data-empresa]")?.value.trim() || "";
-      const datos = { rol: sel.rol, nivel: sel.nivel, tipo: sel.tipo, duracion: sel.duracion, tecnologias: [...sel.tecnologias], vacante, empresa, codigo: llevaCodigo() };
+      usarCv = Boolean(raiz.querySelector("[data-usar-cv]")?.checked);
+      const datos = { rol: sel.rol, nivel: sel.nivel, tipo: sel.tipo, duracion: sel.duracion, tecnologias: [...sel.tecnologias], vacante, empresa, codigo: llevaCodigo(), usar_cv: tieneCv && usarCv };
       localStorage.setItem("cc_entrevista_ultima", JSON.stringify(datos));
       b.disabled = true;
       b.textContent = vacante || sel.tecnologias.size ? "✨ Codi está preparando tus preguntas…" : "Preparando la sala…";

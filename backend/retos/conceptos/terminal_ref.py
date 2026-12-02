@@ -27,9 +27,9 @@ Comando ps aux y pgrep ¦ pgrep ¦ comandos para buscar procesos ¦ encontrar el
 
 E7 = filas(r"""
 Comando apt a fondo ¦ apt ¦ gestor de paquetes de Ubuntu y Debian ¦ instalar, actualizar y quitar programas ¦ sudo apt update && sudo apt upgrade⏎apt search python3-pip⏎sudo apt remove --purge programa ¦ actualiza el sistema y busca paquetes ¦ olvidar apt update antes de instalar
-winget y choco ¦ winget ¦ gestores de paquetes para Windows ¦ instalar programas en Windows desde la terminal ¦ winget search vscode⏎winget install Microsoft.VisualStudioCode⏎winget upgrade --all ¦ busca e instala VS Code ¦ descargar instaladores de páginas no oficiales
+winget y choco ¦ winget ¦ gestores de paquetes para Windows ¦ instalar programas en Windows desde la terminal ¦ winget search git⏎winget install Git.Git⏎winget upgrade --all ¦ busca e instala Git ¦ descargar instaladores de páginas no oficiales
 brew ¦ brew ¦ gestor de paquetes de macOS ¦ instalar herramientas en Mac ¦ brew install git node⏎brew upgrade⏎brew list ¦ instala git y node en Mac ¦ usar sudo con brew
-Snap y Flatpak ¦ snap ¦ formatos de paquetes que funcionan en muchas distribuciones ¦ instalar apps de escritorio en Linux ¦ sudo snap install code --classic⏎flatpak install flathub org.gimp.GIMP ¦ instala VS Code y GIMP ¦ instalar el mismo programa por dos vías
+Snap y Flatpak ¦ snap ¦ formatos de paquetes que funcionan en muchas distribuciones ¦ instalar apps de escritorio en Linux ¦ sudo snap install postman⏎flatpak install flathub org.gimp.GIMP ¦ instala Postman y GIMP ¦ instalar el mismo programa por dos vías
 Variables especiales de Bash ¦ $? ¦ variables como $?, $$, $# y $@ ¦ saber si el último comando funcionó ¦ ls /no-existe; echo "código: $?"⏎echo "PID: $$, argumentos: $#" ¦ muestra el código de salida y el PID ¦ revisar $? después de otro comando que lo cambió
 Operadores && y || ¦ && ¦ operadores que encadenan comandos según si funcionaron ¦ ejecutar algo solo si el anterior salió bien ¦ npm test && npm run build || echo "Algo falló" ¦ compila solo si pasan las pruebas ¦ confundir ; con &&
 Expansión de llaves ¦ {a,b} ¦ forma de generar varias palabras de una vez ¦ crear varias carpetas con un comando ¦ mkdir -p proyecto/{src,tests,docs}⏎cp config.json{,.bak} ¦ crea tres carpetas y una copia de respaldo ¦ poner espacios dentro de las llaves

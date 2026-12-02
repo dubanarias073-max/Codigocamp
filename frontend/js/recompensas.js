@@ -5,6 +5,16 @@ import { activarCofres, svgCofre } from "/js/cofres.js";
 import { estilosMedallas, separarMedallas, svgMedalla, vitrinaMedallas } from "/js/medallas.js";
 await iniciar("recompensas");
 activarCofres().catch(() => {});
+// 🤖 tu compañero te acompaña en el tablero (en vez del sello «CC»)
+import("/js/mascotas.js").then((M) => {
+  const sello = document.querySelector(".misiones-stamp");
+  if (!sello) return;
+  const sitio = document.createElement("div");
+  sitio.className = "misiones-compa";
+  sello.replaceWith(sitio);
+  const c = M.montarMascota(sitio, { tam: 84, saludo: false });
+  setTimeout(() => c.decir("¡Abre tus cofres! 🎁", 3500), 900);
+}).catch(() => {});
 const $ = (id) => document.getElementById(id);
 async function cargar() {
   const d = await api("/api/desafios/");
@@ -70,16 +80,28 @@ function hitos(lista, valor, unidad) {
 const reward = (p) => Object.entries(p).map(([k, v]) => `+${v} ${{ diamante: "diamantes", xp: "XP", vidas: "vidas", salvarrachas: "salvarrachas" }[k] || k}`).join(" · ");
 async function cargarColeccion() {
   try {
-    const { medallas, desde } = await api("/api/medallas/");
-    const anio = new Date().getFullYear();
-    $("mdAnio").textContent = anio;
-    const otras = separarMedallas(medallas, anio, desde).otras;
-    $("mdVitrina").innerHTML = vitrinaMedallas(medallas, { anio, tam: 58, desde })
+    const hoy = new Date();
+    const anioMin = 2000;
+    const anioMax = 2100;
+    const anioActual = window.__anioMedallas ?? hoy.getFullYear();
+    const { medallas, desde } = await api(`/api/medallas/?anio=${anioActual}`);
+    $("mdAnio").textContent = anioActual;
+    const anterior = document.querySelector('[data-med-anio="-1"]');
+    const siguiente = document.querySelector('[data-med-anio="1"]');
+    if (anterior) anterior.disabled = anioActual <= anioMin;
+    if (siguiente) siguiente.disabled = anioActual >= anioMax;
+    const otras = separarMedallas(medallas, anioActual, desde).otras;
+    $("mdVitrina").innerHTML = vitrinaMedallas(medallas, { anio: anioActual, tam: 58, desde })
       + (otras.length ? `<h3 style="margin:14px 0 6px;font-size:14px">Años anteriores</h3>${vitrinaMedallas(otras, { tam: 50 })}` : "");
   } catch { /* sin conexión */ }
 }
 estilosMedallas();
 cargarColeccion();
+document.querySelectorAll("[data-med-anio]").forEach((b) => b.addEventListener("click", () => {
+  const actual = window.__anioMedallas ?? new Date().getFullYear();
+  window.__anioMedallas = Math.max(2000, Math.min(2100, actual + Number(b.dataset.medAnio)));
+  cargarColeccion();
+}));
 document.addEventListener("cc-cofre-abierto", cargarColeccion);
 
 cargar();

@@ -39,3 +39,11 @@
 .lg-logro-ic { font-size: 34px; }
 .lg-logro small { font-size: 12px; opacity: .8; }
 .lg-logro i { font-style: normal; font-size: 12px; font-weight: 700; color: #22d3ee; }
+/* Tablero en vivo */
+.lg-vivo { align-self: flex-start; margin-left: auto; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #16a34a; background: color-mix(in srgb, #22c55e 14%, transparent); animation: lgVivo 2s ease-in-out infinite; }
+@keyframes lgVivo { 50% { opacity: .55; } }
+.lg-mov { display: block; font-style: normal; font-size: 10px; line-height: 1; }
+.lg-mov.sube { color: #16a34a; } .lg-mov.baja { color: #dc2626; }
+.lg-fila.movio { animation: lgMovio .8s ease; }
+@keyframes lgMovio { 30% { transform: scale(1.03); box-shadow: 0 0 0 3px color-mix(in srgb, var(--liga, #58cc02) 40%, transparent); } }
+.lg-compa{display:inline-grid;place-items:center;margin-right:6px}

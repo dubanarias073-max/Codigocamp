@@ -128,6 +128,27 @@ small,.nota{color:var(--sub)}
 @media(max-width:700px){
   .chip{padding:5px 8px;font-size:12px}
 }
+
+/* Mejoras compartidas de interfaz: estados táctiles, lectura clara y respiración visual */
+html { scrollbar-gutter: stable; }
+button, a, input, textarea, select { touch-action: manipulation; }
+.tarjeta, .mision, .d-item, .stat-p, .producto {
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+@media (hover:hover) {
+  .tarjeta:hover, .mision:hover, .d-item:hover, .stat-p:hover {
+    border-color: color-mix(in srgb, var(--cy) 42%, var(--borde));
+  }
+}
+.nav-i, .inf-i, .bj, .btn, .opc, .pieza, .par, .pr-kata, .pr-proy {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width:700px) {
+  .aviso { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); width: calc(100% - 28px); text-align: center; }
+  .tarjeta, .mision, .stat-p { border-radius: 14px; }
+  .tope { gap: 6px; }
+  .inf { padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+}
 /* Compatibilidad con los botones de la página Aprende */
 .btn{display:inline-block;padding:10px 18px;border:2px solid var(--borde);border-bottom-width:4px;border-radius:12px;background:var(--panel2);color:var(--txt);font-weight:800;text-decoration:none;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc2);color:#04130d}
@@ -348,6 +369,7 @@ button.cl:focus-visible{outline:2px solid var(--c);outline-offset:-2px}
 .wr-semana small{font-size:11px;color:var(--sub);font-weight:800}
 .wr-semana i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--panel2);border:1px solid var(--borde);font-style:normal;font-size:14px}
 .wr-semana .si i{background:color-mix(in srgb,#f97316 25%,transparent);border-color:#f97316}
+.wr-semana .hielo i{background:color-mix(in srgb,#38bdf8 25%,transparent);border-color:#38bdf8;color:#0284c7}
 .wr-semana .hoy i{border:2px solid var(--acc)}
 .wr-estado{color:var(--sub);font-weight:700}
 .widget-racha.peligro .wr-estado{color:#f97316}
@@ -538,4 +560,26 @@ svg.codi{cursor:pointer}
 .lg-badge{font-style:normal;min-width:20px;padding:1px 6px;border-radius:99px;background:#ff4b4b;color:#fff;font-size:12px}
 @media (max-width:520px){.lg-pestanas a{flex-direction:column;gap:1px;font-size:12px;padding:7px 2px}.lg-pestanas a>span:first-child{font-size:19px}}
 .lg-pestanas a{position:relative}.lg-pestanas .lg-badge{position:absolute;top:2px;right:6px}
-.conf-offline{margin-top:18px;padding-top:14px;border-top:2px solid var(--borde)}.conf-offline h3{margin:0 0 4px;font-size:16px}.conf-offline .sub{margin:0 0 10px;color:var(--sub);font-size:14px}
+
+/* Llama de la racha en el encabezado: gris si hoy falta practicar, viva cuando ya practicaste */
+.chip.llama-off .stat-icon{filter:grayscale(1) brightness(1.1);opacity:.55}
+.chip.llama-on .stat-icon{transform-origin:50% 90%;animation:llamaViva 1.4s ease-in-out infinite alternate}
+.chip.llama-on b{color:#f97316}
+.chip.enciende .stat-icon{animation:llamaEnciende .7s cubic-bezier(.3,1.9,.5,1),llamaViva 1.4s .7s ease-in-out infinite alternate}
+@keyframes llamaViva{from{transform:scale(1) rotate(-3deg)}to{transform:scale(1.08) rotate(3deg)}}
+@keyframes llamaEnciende{0%{transform:scale(.3);filter:grayscale(1)}60%{transform:scale(1.5)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.chip.llama-on .stat-icon,.chip.enciende .stat-icon{animation:none}}
+/* Corrección: la regla de .app de arriba (3 columnas) pisaba las de tablet. Entre 701 y 1100 px: menú de íconos + contenido */
+@media (min-width:701px) and (max-width:1100px){.app,.app.ancho{grid-template-columns:84px minmax(0,1fr)}.der{display:none}.yo-chip>span{display:none}.yo-chip{justify-content:center;padding-inline:0}}
+/* ⚡ Cinta de evento (XP doble / diamantes dobles) */
+.cc-evento{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:10px 14px;border-radius:16px;color:#fff;font-size:14px;
+  background:linear-gradient(90deg,#7c3aed,#2563eb);box-shadow:0 4px 0 rgba(0,0,0,.25);position:relative;overflow:hidden}
+.cc-evento.ev-diamantes{background:linear-gradient(90deg,#0891b2,#7c3aed)}
+.cc-evento.ev-todo{background:linear-gradient(90deg,#db2777,#f59e0b)}
+.cc-evento::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-100%);animation:evBrillo 3.5s ease-in-out infinite}
+.cc-evento .ev-ic{font-size:26px;animation:evLatido 1.2s ease-in-out infinite}
+.cc-evento .ev-t{flex:1;display:grid;line-height:1.25}.cc-evento .ev-t small{opacity:.9}
+.cc-evento .ev-reloj{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;background:rgba(0,0,0,.22);padding:4px 10px;border-radius:999px}
+@keyframes evBrillo{60%,100%{transform:translateX(100%)}}
+@keyframes evLatido{50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.cc-evento::after,.cc-evento .ev-ic{animation:none}}

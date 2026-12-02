@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Álbum de cartas · CódigoCamp</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b1a">
+  <script src="/js/carga.js"></script>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/album.css">
+  <link rel="stylesheet" href="/css/tema.css">
+</head>
+<body class="cargando">
+  <div class="app ancho">
+    <nav class="lado" id="lado" aria-label="Principal"></nav>
+    <main class="centro" id="contenido">
+      <section class="al-cab">
+        <div><h1 class="titulo-pag">🃏 Álbum de cartas</h1><p class="al-sub" id="alResumen">Cargando…</p></div>
+        <div class="al-recursos"><span title="Polvo de estrella: sale de tus cartas repetidas y sirve para crear las que te faltan">✨ <b id="alPolvo">0</b></span>
+          <span title="Sobres guardados (de logros secretos y eventos)">📦 <b id="alSobres">0</b></span></div>
+      </section>
+      <section class="al-sobres" id="alTienda" aria-label="Sobres"></section>
+      <nav class="al-pags" id="alPags" aria-label="Páginas del álbum"></nav>
+      <section id="alPagina" aria-live="polite"></section>
+      <details class="al-ayuda"><summary>¿Cómo funciona el álbum?</summary>
+        <ul>
+          <li>📦 <b>Sobres</b>: traen 3 cartas. Tienes <b>uno gratis cada día que practicas</b>; también los ganas con logros secretos y en los eventos, o los compras con diamantes.</li>
+          <li>💻 <b>Lenguajes</b>: la carta de cada curso la ganas al terminar tu primer nivel de ese curso.</li>
+          <li>🤖 <b>Formas de Codi</b>: llegan solas cuando Codi evoluciona al subir de nivel.</li>
+          <li>🌈 <b>Brillantes</b>: muy de vez en cuando una carta sale holográfica.</li>
+          <li>✨ <b>Repetidas</b>: conviértelas en polvo de estrella para crear la carta que te falte, o regálaselas a un amigo.</li>
+          <li>🏆 <b>Página completa</b>: diamantes y un título para mostrar en tu perfil.</li>
+        </ul></details>
+    </main>
+    <aside class="der" id="der" aria-label="Tus estadísticas"></aside>
+  </div>
+  <nav class="inf" id="inf" aria-label="Principal"></nav>
+  <script type="module" src="/js/album.js"></script>
+  <script type="module" src="/js/pwa.js"></script>
+</body>
+</html>

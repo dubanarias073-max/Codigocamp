@@ -1,4 +1,4 @@
-"""Enlace «en vivo» de Trabajo, como Live Server de VS Code.
+"""Enlace «en vivo» de Trabajo, como Live Server de un editor profesional.
 
 Tu proyecto se puede abrir en cualquier navegador con una dirección de verdad:
     /live/<clave>/              -> index.html

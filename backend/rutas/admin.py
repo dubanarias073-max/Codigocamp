@@ -117,7 +117,25 @@ def resumen():
         pagos_por_revisar=_pagos_por_revisar(),
         reportes_comunidad=_reportes_comunidad(),
         reportes_usuarios=__import__("rutas.reportes", fromlist=["pendientes"]).pendientes(),
+        juego=_juego_resumen(),
     )
+
+
+def _juego_resumen():
+    """Aprendizaje y juego de la última semana (para el resumen del panel). Nunca rompe el resumen."""
+    try:
+        from models import CartaObtenida, CompletedLevel, Entrevista
+        from servicios.eventos_juego import evento_en
+        semana = utcnow() - timedelta(days=7)
+        ent = Entrevista.query.filter(Entrevista.creado_en >= semana).all()
+        notas = [e.puntaje for e in ent if e.estado == "terminada" and e.puntaje is not None]
+        lecciones = CompletedLevel.query.filter(CompletedLevel.completado_en >= semana).count() if hasattr(CompletedLevel, "completado_en") else None
+        ev = evento_en(utcnow().replace(tzinfo=None))
+        return {"entrevistas": len(ent), "nota_entrevistas": round(sum(notas) / len(notas)) if notas else None,
+                "cartas": CartaObtenida.query.filter(CartaObtenida.creado_en >= semana).count(), "lecciones": lecciones,
+                "evento": {"nombre": ev["nombre"], "emoji": ev["emoji"]} if ev else None}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _reportes_comunidad():
@@ -302,7 +320,17 @@ def _fila_usuario(u, p):
             "alias": p.alias if p else None, "nivel": p.nivel if p else 1, "xp_total": p.xp_total if p else 0,
             "diamante": p.diamante if p else 0, "racha": p.racha_actual if p else 0,
             "ultima_actividad": _iso(p.ultima_actividad) if p else None, "impacto": impacto_de(u.id),
-            "bloqueado": db.session.get(Bloqueo, u.id) is not None, "admin": adm.es_admin(u)}
+            "bloqueado": db.session.get(Bloqueo, u.id) is not None, "admin": adm.es_admin(u), "foto": _foto(u.id)}
+
+
+def _foto(uid):
+    """Foto de perfil (si la subió); si no, el panel muestra la inicial."""
+    from rutas.cosmeticos import foto_url
+    try:
+        return foto_url(uid) or None
+    except Exception:  # noqa: BLE001
+        db.session.rollback()
+        return None
 
 
 @bp.get("/api/admin/usuarios")
@@ -861,7 +889,24 @@ def _datos_medalla(data):
 @bp.get("/api/admin/medallas")
 @requiere_admin
 def medallas():
-    return jsonify(medallas=[_medalla(m) for m in MedallaEspecial.query.order_by(MedallaEspecial.id.desc())])
+    filas = MedallaEspecial.query.all()
+    filas.sort(key=lambda m: ((m.mes or ""), m.id), reverse=True)
+    return jsonify(medallas=[_medalla(m) for m in filas])
+
+
+@bp.get("/api/admin/medallas/calendario")
+@requiere_admin
+def calendario_medallas():
+    """Las 12 medallas del mes del año pedido (de fábrica o diseñadas aquí), para verlas y editarlas todas."""
+    from datetime import date
+    from servicios.medallas import calendario_admin, medallas_desde
+    hoy = date.today()
+    try:
+        anio = max(2020, min(2100, int(request.args.get("anio") or hoy.year)))
+    except ValueError:
+        anio = hoy.year
+    desde = medallas_desde()
+    return jsonify(anio=anio, hoy=f"{hoy:%Y-%m}", desde=f"{desde:%Y-%m}", meses=calendario_admin(anio, hoy))
 
 
 @bp.post("/api/admin/medallas")

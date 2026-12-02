@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Notificaciones como Duolingo: recordatorio del día y las últimas horas de la racha -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Solo si el usuario lo permite: buscar a sus contactos en CódigoCamp o invitarlos (la agenda no se sube al servidor) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Videollamada de entrevista con Codi: responder hablando -->
@@ -23,6 +26,8 @@
         android:theme="@style/Tema"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
+        <!-- Para que la página sepa si la app está instalada (navigator.getInstalledRelatedApps) -->
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
         <activity
             android:name=".MainActivity"
@@ -41,6 +46,24 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="codigocamp-widget" android:host="conectar" />
             </intent-filter>
+            <!-- Enlaces de CódigoCamp (WhatsApp, correo, otra app…): se abren AQUÍ y no en el navegador.
+                 autoVerify: Android comprueba https://<servidor>/.well-known/assetlinks.json y los abre directo, sin preguntar. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${ccHost}" />
+                <data android:path="/" />
+                <data android:pathPrefix="/pages/" />
+            </intent-filter>
+            <!-- «📱 Abrir en la app» desde el navegador: codigocamp-app://abrir?ruta=/pages/... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="codigocamp-app" android:host="abrir" />
+            </intent-filter>
             <!-- Vuelta desde el navegador después de «Continuar con Google» (código de un solo uso) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -49,6 +72,19 @@
                 <data android:scheme="codigocamp-app" android:host="entrar" />
             </intent-filter>
         </activity>
+
+        <!-- Notificaciones: pregunta al servidor qué aviso toca (sin Firebase) -->
+        <receiver android:name=".Notificador" android:exported="false">
+            <intent-filter>
+                <action android:name="com.codigocamp.app.REVISAR_AVISOS" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".Notificador$AlArrancar" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".WidgetRacha"

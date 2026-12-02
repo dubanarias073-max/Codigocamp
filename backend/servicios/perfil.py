@@ -28,7 +28,21 @@ def get_profile(user):
     if not profile.alias or not profile.codigo:
         ensure_identity(profile, user.nombre)
     refresh_lives(profile)
+    _salvarrachas_al_dia(profile)
     return profile
+
+
+def _salvarrachas_al_dia(profile):
+    """Si ya terminó un día sin práctica y hay salvarrachas, se gasta en ese momento (no cuando la persona vuelve)."""
+    u = profile.ultima_actividad
+    if not u or not profile.salvarrachas or not profile.racha_actual:
+        return
+    try:
+        from servicios.racha import aplicar_salvarrachas
+        from servicios.zona import hoy_de
+        aplicar_salvarrachas(profile, hoy_de(profile))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def serialize_user(user, profile):
@@ -91,12 +105,38 @@ def progress(user):
             "dias_para_salvarrachas": 10 - (profile.racha_actual % 10),
             "racha_actual": profile.racha_actual, "racha_maxima": profile.racha_maxima,
             "vidas_infinitas": _infinitas(profile),
+            "practicado_hoy": _practicado_hoy(profile),
             "meta_minutos": profile.meta_minutos,
         },
         "curso_actual": {"slug": profile.curso_actual.slug, "nombre": profile.curso_actual.nombre} if profile.curso_actual else None,
         "lecciones_hechas": {slug: count for slug, count in lessons},
         "niveles_hechos": completed_count,
+        "evento": _evento(profile),
+        "regalos": _regalos(user.id),
+        "companero": _companero(user.id),
     }
+
+
+def _companero(usuario_id):
+    from servicios.album import leer
+    from rutas.juegos import CORREDORES
+    c = (leer(usuario_id, "perfil", {}) or {}).get("companero")
+    return c if c in CORREDORES else "codi"
+
+
+def _regalos(usuario_id):
+    from models import Regalo
+    return Regalo.query.filter_by(para_id=usuario_id, abierto=False).count()
+
+
+def _evento(profile):
+    from servicios.eventos_juego import evento_de
+    return evento_de(profile)
+
+
+def _practicado_hoy(profile):
+    from servicios.zona import hoy_de
+    return profile.ultima_actividad == hoy_de(profile)
 
 
 def refresh_lives(profile):
@@ -144,23 +184,24 @@ def update_streak(profile):
     today = hoy_de(profile)   # el día donde está la persona (su dispositivo), no el del servidor
     if profile.ultima_actividad == today:
         return []
+    from servicios.racha import aplicar_salvarrachas
+    aplicar_salvarrachas(profile, today)   # los días sin práctica que ya pasaron gastan salvarrachas (si hay)
     days = (today - profile.ultima_actividad).days if profile.ultima_actividad else None
     if days == 1:
         profile.racha_actual += 1
-    elif days == 2 and profile.salvarrachas > 0:
-        profile.salvarrachas -= 1
-        profile.racha_actual += 1
-        ayer = today - timedelta(days=1)
-        fila = DailyActivity.query.filter_by(usuario_id=profile.usuario_id, fecha=ayer).first()
-        if not fila:
-            fila = DailyActivity(usuario_id=profile.usuario_id, fecha=ayer, xp=0, niveles=0, perfectos=0, lecciones=0, mensajes=0, ia=0, ejecuciones=0)
-            db.session.add(fila)
-        fila.salvada = True
     else:
+        if profile.ultima_actividad and profile.racha_actual >= 2:   # se perdió: se guarda por si la quiere recuperar
+            from servicios.racha import guardar_perdida
+            guardar_perdida(profile, today)
         profile.racha_actual = 1
     profile.racha_maxima = max(profile.racha_maxima, profile.racha_actual)
     profile.ultima_actividad = today
     db.session.flush()
+    try:   # rachas con amigos: suben si el amigo ya practicó hoy (y si no, le llega un aviso)
+        from servicios.racha_amigos import al_practicar
+        al_practicar(profile, today)
+    except Exception:  # noqa: BLE001
+        pass
     return premios_de_racha(profile, today)
 
 
@@ -212,8 +253,12 @@ def reward_text(reward):
 
 
 def apply_reward(profile, reward):
+    from servicios.eventos_juego import multiplicador
     for key in ("xp", "diamante"):
-        amount = reward.get(key, 0)
+        amount = reward.get(key, 0) * (multiplicador(profile, "diamantes") if key == "diamante" and reward.get(key) else 1)   # ⚡ eventos
+        if key == "diamante" and amount:
+            from servicios.album import con_bono
+            amount = con_bono(profile, "diamantes", amount)   # 🃏 cartas del mazo
         setattr(profile, key, getattr(profile, key) + amount)
         if key == "xp":
             profile.xp_total += amount
@@ -313,6 +358,10 @@ def award_xp(profile, amount, levels=0, perfect=False):
     ahora = ahora_de(profile)
     dias_fuera = (ahora.date() - antes).days if antes else None
     logros_racha = update_streak(profile)
+    from servicios.eventos_juego import multiplicador
+    amount *= multiplicador(profile, "xp")   # ⚡ XP doble en eventos
+    from servicios.album import con_bono
+    amount = con_bono(profile, "xp", amount)   # 🃏 cartas del mazo
     profile.xp += amount
     profile.xp_total += amount
     from servicios.zona import hoy_de
@@ -330,6 +379,13 @@ def award_xp(profile, amount, levels=0, perfect=False):
     except Exception:  # noqa: BLE001
         import logging
         logging.getLogger(__name__).exception("enganche falló")
+    try:   # 🥚→🏆 Codi evoluciona con tu nivel: cartas de sus formas y el logro secreto de la forma dorada
+        from servicios.album import sincronizar_etapa
+        with db.session.begin_nested():
+            nuevos += sincronizar_etapa(profile)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("etapa de Codi falló")
     return nuevos
 
 

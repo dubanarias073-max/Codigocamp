@@ -1,4 +1,5 @@
 // Duelos 1 contra 1 y retos entre amigos (sección «Ligas»).
+import { mascotaPrincipal } from "/js/mascotas.js";
 import { iniciar, api, esc, aviso, fotoDe } from "/js/app.js";
 import { codiSVG } from "/js/codi.js";
 import { sonar, vibrar } from "/js/sonidos.js";
@@ -139,7 +140,7 @@ async function jugar(id) {
     clearInterval(reloj);
     const d = r.duelo;
     const t = d.resultado === "gane" ? "🏆 ¡Ganaste el duelo!" : d.resultado === "empate" ? "🤝 ¡Empate en el primer puesto!" : d.mi_puesto ? `Quedaste #${d.mi_puesto}` : "¡Listo! Ahora le toca a los demás";
-    capa.innerHTML = `<div class="so-juego-caja so-final">${codiSVG(d.resultado === "perdi" ? "triste" : "celebra", { tam: 120 })}<h2>${t}</h2>
+    capa.innerHTML = `<div class="so-juego-caja so-final">${mascotaPrincipal(d.resultado === "perdi" ? "triste" : "celebra", { tam: 120 })}<h2>${t}</h2>
       <p>Hiciste <b>${d.mis_aciertos}/${n}</b> en ${seg(d.mi_tiempo)}.</p>${tablaJugadores(d)}
       ${d.estado === "terminado" ? "" : "<p class='sub'>Te avisaremos cuando terminen todos.</p>"}<button class="bj" type="button" data-salir>Continuar</button></div>`;
     if (d.resultado === "gane") { sonar("leccion"); vibrar([30, 60, 30]); }

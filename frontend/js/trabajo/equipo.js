@@ -53,7 +53,7 @@ export class DiscoConector {
   }
 
   /** Todos los archivos de la carpeta. Con el Conector v10 solo viajan los cambios desde la última revisión: con
-   *  cientos de miles de archivos cada revisión pesa unos bytes (como el vigilante de archivos de VS Code). */
+   *  cientos de miles de archivos cada revisión pesa unos bytes (como en un editor profesional). */
   async listar() {
     const inicio = Date.now();
     // Carpetas pesadas (node_modules, venv…) que abriste en el explorador: solo esas se leen por dentro

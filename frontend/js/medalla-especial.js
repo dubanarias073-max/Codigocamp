@@ -1,5 +1,6 @@
 // Medallas especiales diseñadas en el panel de administrador: forma, metal, colores, centro (emoji o imagen/GIF),
 // cinta, letrero, estrellas y animación. Se dibujan igual en el panel y en el perfil del estudiante.
+import { desdeDiseno, insigniaHTML } from "/js/insignia.js";
 
 const METALES = {
   oro: ["#fff7c2", "#fbbf24", "#92400e"], plata: ["#ffffff", "#cbd5e1", "#475569"], bronce: ["#fde2c4", "#d97706", "#7c2d12"],
@@ -56,6 +57,8 @@ function ponerEstilos() {
 
 /** SVG de una medalla especial. m: { nombre, icono, color, diseno } (sin diseño se dibuja la clásica con ícono y color). */
 export function medallaSVG(m = {}, tam = 64) {
+  // «Estilo Codi»: igual que las medallas del mes de fábrica (escudo, Codi disfrazado y cinta)
+  if (m.diseno?.estilo === "codi") return insigniaHTML(desdeDiseno(m.diseno), { tam, etiqueta: m.diseno.etiqueta || "", nombre: m.nombre || "Medalla" });
   ponerEstilos();
   const d = m.diseno || { forma: "circulo", metal: "oro", c1: hex(m.color, "#c4ff3d"), c2: "#0f172a", centro: "emoji", emoji: m.icono || "🏅", cinta: "v", cinta1: "#ef4444", cinta2: "#2563eb", texto: "", anim: "ninguna", aura: false, estrellas: 0 };
   const id = `mde${++n}`;

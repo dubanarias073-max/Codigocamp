@@ -132,6 +132,19 @@ def registrar_comandos(app):
         from rutas.archivos import limpiar_disco
         click.echo(f"Archivos borrados del disco: {limpiar_disco(app)}")
 
+    @app.cli.command("lenguajes")
+    def lenguajes():
+        """Qué lenguajes ejecuta este servidor por su cuenta y cómo instalar los que faltan."""
+        from servicios.lenguajes import MODOS, estado
+        e = estado()
+        print(f"\nLenguajes instalados en este servidor: {e['instalados']} de {e['total']}\n")
+        for x in e["lenguajes"]:
+            print(f"  {x['nombre']:<22} {MODOS[x['modo']]:<26} {x['ruta']}")
+        print("\nPara instalar los que faltan:")
+        print("  Windows:  powershell -ExecutionPolicy Bypass -File herramientas\\instalar_lenguajes.ps1 [-Todos]")
+        print("  Linux:    sudo bash herramientas/instalar_lenguajes.sh [--todos]")
+        print("  Docker:   bash herramientas/piston.sh [--todos]   y luego PISTON_URL en .env\n")
+
     @app.cli.command("check-retos")
     def check_retos():
         """Revisa los archivos de retos (sin base de datos) y muestra cuántas preguntas tiene cada curso."""

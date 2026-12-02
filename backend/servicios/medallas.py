@@ -118,6 +118,11 @@ def experiencias_del_mes(fecha):
     if propias:
         return [{"clave": e["medida"], "icono": MEDIDAS[e["medida"]][0], "titulo": MEDIDAS[e["medida"]][1].format(meta=e["meta"]),
                  "medida": e["medida"], "meta": e["meta"], "premio": {"diamante": e["diamante"]} if e["diamante"] else {"xp": 20}} for e in propias]
+    return experiencias_predeterminadas(fecha)
+
+
+def experiencias_predeterminadas(fecha):
+    """Las experiencias que trae el mes de fábrica (sin lo que haya cambiado el administrador)."""
     r = random.Random(f"cc-medalla-{fecha:%Y-%m}")
     extra = r.sample(POOL, 3)
     desafio = {"clave": "desafio", "icono": "🗓️", "titulo": f"Supera {META_MES // PUNTOS_POR_DESAFIO} encargos del día",
@@ -220,3 +225,37 @@ def medallas_de(usuario_id):
     return salida
 
 
+
+
+def calendario_admin(anio, hoy=None):
+    """Las 12 medallas del mes de un año para el panel: la de fábrica o la que diseñó el administrador,
+    con sus experiencias (en el formato del formulario), cuántas personas la ganaron y si es la del mes actual."""
+    from datetime import date
+    from models import MedallaEspecial
+    hoy = hoy or date.today()
+    desde = medallas_desde()
+    try:
+        propias = {m.mes: m for m in MedallaEspecial.query.filter(MedallaEspecial.mes.like(f"{anio}-%"), MedallaEspecial.activa.is_(True))
+                   .order_by(MedallaEspecial.id.asc())}
+    except Exception:  # noqa: BLE001
+        db.session.rollback()
+        propias = {}
+    ganadas = dict(db.session.query(Medal.clave, func.count(Medal.id)).filter(Medal.clave.like(f"{anio}-%")).group_by(Medal.clave).all())
+    salida = []
+    for mes in range(1, 13):
+        primero = date(anio, mes, 1)
+        clave = f"{anio}-{mes:02d}"
+        base = MEDALLAS[mes]
+        fabrica = [{"medida": e["medida"], "meta": e["meta"], "diamante": int(e["premio"].get("diamante", 0))} for e in experiencias_predeterminadas(primero)]
+        adm = propias.get(clave)
+        estado = "actual" if (anio, mes) == (hoy.year, hoy.month) else ("pasada" if primero < hoy.replace(day=1) else "proxima")
+        salida.append({
+            "clave": clave, "anio": anio, "numero": mes, "mes": MESES[mes - 1], "estado": estado,
+            "antes_de_inicio": primero < desde, "ganadores": int(ganadas.get(clave, 0)),
+            "nombre": adm.nombre if adm else base["nombres"][anio % len(base["nombres"])],
+            "icono": adm.icono if adm else base["icono"], "temporada": (adm.descripcion if adm and adm.descripcion else base["temporada"]),
+            "experiencias": limpiar_experiencias(adm.experiencias) if adm and adm.experiencias else fabrica,
+            "experiencias_fabrica": fabrica, "personalizada_id": adm.id if adm else None,
+            "diseno": (adm.diseno or None) if adm else None, "color": adm.color if adm else None,
+        })
+    return salida

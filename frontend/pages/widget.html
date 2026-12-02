@@ -2,7 +2,6 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <script src="/js/i18n.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Widget · CódigoCamp</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -21,9 +20,10 @@
         <button type="button" role="tab" data-v="reloj">⏳ <span>Reloj</span></button>
         <button type="button" role="tab" data-v="hoy">📋 <span>Hoy</span></button>
         <button type="button" role="tab" data-v="reto">⚡ <span>Reto</span></button>
+        <button type="button" role="tab" data-v="medalla">🏅 <span>Medalla</span></button>
         <button type="button" role="tab" data-v="calendario">📅 <span>Semana</span></button>
       </nav>
-      <span class="wg-vidas" id="vidas"></span>
+      <span class="wg-vidas" id="vidas" aria-label="Vidas y diamantes"></span>
     </header>
     <section class="wg-cuerpo" id="cuerpo"><p class="wg-sub">Cargando…</p></section>
     <footer class="wg-pie">

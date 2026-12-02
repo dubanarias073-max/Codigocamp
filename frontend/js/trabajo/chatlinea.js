@@ -1,4 +1,4 @@
-// Ctrl+I en el editor (como el chat en línea de Copilot en VS Code): le pides algo a la IA justo donde está tu código.
+// Ctrl+I en el editor (como en un editor profesional): le pides algo a la IA justo donde está tu código.
 // Reescribe la selección (o escribe en el cursor), resalta el cambio y tú decides: Aceptar (Enter) o Descartar (Esc).
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -21,7 +21,7 @@ export function abrirChatEnLinea({ editor, monaco, ruta, lenguaje, pedir, instru
   nodo.className = "ia-linea";
   let decoraciones = [];
   let aplicado = null;   // rango con el texto nuevo
-  // Como VS Code: se abre un espacio entre las líneas (zona) y el recuadro va ahí, sin tapar el código
+  // Como un editor profesional: se abre un espacio entre las líneas (zona) y el recuadro va ahí, sin tapar el código
   nodo.style.position = "absolute";
   const widget = { getId: () => "cc.ia.linea", getDomNode: () => nodo, getPosition: () => null };
   let zona = null;

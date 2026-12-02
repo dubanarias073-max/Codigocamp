@@ -56,11 +56,11 @@
   --tag-c:#ff81bb;
   --on-acc:#04130d;
   --on-cy:#0b1020;
-  --body-img:radial-gradient(ellipse at 12% 0,rgba(117,64,255,.13),transparent 36%),radial-gradient(ellipse at 92% 18%,rgba(0,224,255,.08),transparent 30%),linear-gradient(rgba(139,155,201,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(139,155,201,.025) 1px,transparent 1px);
+  --body-img:radial-gradient(circle at 1px 1px,rgba(148,163,194,.11) 1px,transparent 0),linear-gradient(180deg,rgba(30,41,72,.55),transparent 420px);
   --aula-bd:#29304b;
   --lab-top:#10162a;
-  --onb-img:radial-gradient(ellipse at 15% 10%,rgba(117,64,255,.16),transparent 42%),radial-gradient(ellipse at 90% 75%,rgba(0,224,255,.09),transparent 34%),linear-gradient(rgba(139,155,201,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(139,155,201,.025) 1px,transparent 1px);
-  --onb-glow:radial-gradient(ellipse at 85% 50%,rgba(57,231,255,.08),transparent 42%);
+  --onb-img:radial-gradient(circle at 1px 1px,rgba(148,163,194,.11) 1px,transparent 0),linear-gradient(160deg,rgba(30,41,72,.6),transparent 60%);
+  --onb-glow:none;
   --onb-label:#596381;
   --onb-form-bd:#303956;
   --onb-form-bg:linear-gradient(145deg,rgba(17,22,41,.98),rgba(10,14,27,.99));
@@ -133,11 +133,11 @@
   --tag-c:#c2185b;
   --on-acc:#ffffff;
   --on-cy:#ffffff;
-  --body-img:radial-gradient(ellipse at 12% 0,rgba(117,64,255,.07),transparent 36%),radial-gradient(ellipse at 92% 18%,rgba(0,150,200,.06),transparent 30%),linear-gradient(rgba(60,80,140,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(60,80,140,.04) 1px,transparent 1px);
+  --body-img:radial-gradient(circle at 1px 1px,rgba(30,41,59,.09) 1px,transparent 0),linear-gradient(180deg,rgba(226,232,240,.7),transparent 420px);
   --aula-bd:#d5dbec;
   --lab-top:#f1f4fb;
-  --onb-img:radial-gradient(ellipse at 15% 10%,rgba(117,64,255,.08),transparent 42%),radial-gradient(ellipse at 90% 75%,rgba(0,150,200,.07),transparent 34%),linear-gradient(rgba(60,80,140,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(60,80,140,.04) 1px,transparent 1px);
-  --onb-glow:radial-gradient(ellipse at 85% 50%,rgba(11,114,133,.07),transparent 42%);
+  --onb-img:radial-gradient(circle at 1px 1px,rgba(30,41,59,.09) 1px,transparent 0),linear-gradient(160deg,rgba(226,232,240,.8),transparent 60%);
+  --onb-glow:none;
   --onb-label:#8a93b0;
   --onb-form-bd:#d5dbec;
   --onb-form-bg:linear-gradient(145deg,#ffffff,#f7f9fe);
@@ -211,11 +211,11 @@
     --tag-c:#c2185b;
     --on-acc:#ffffff;
     --on-cy:#ffffff;
-    --body-img:radial-gradient(ellipse at 12% 0,rgba(117,64,255,.07),transparent 36%),radial-gradient(ellipse at 92% 18%,rgba(0,150,200,.06),transparent 30%),linear-gradient(rgba(60,80,140,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(60,80,140,.04) 1px,transparent 1px);
+    --body-img:radial-gradient(circle at 1px 1px,rgba(30,41,59,.09) 1px,transparent 0),linear-gradient(180deg,rgba(226,232,240,.7),transparent 420px);
     --aula-bd:#d5dbec;
     --lab-top:#f1f4fb;
-    --onb-img:radial-gradient(ellipse at 15% 10%,rgba(117,64,255,.08),transparent 42%),radial-gradient(ellipse at 90% 75%,rgba(0,150,200,.07),transparent 34%),linear-gradient(rgba(60,80,140,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(60,80,140,.04) 1px,transparent 1px);
-    --onb-glow:radial-gradient(ellipse at 85% 50%,rgba(11,114,133,.07),transparent 42%);
+    --onb-img:radial-gradient(circle at 1px 1px,rgba(30,41,59,.09) 1px,transparent 0),linear-gradient(160deg,rgba(226,232,240,.8),transparent 60%);
+    --onb-glow:none;
     --onb-label:#8a93b0;
     --onb-form-bd:#d5dbec;
     --onb-form-bg:linear-gradient(145deg,#ffffff,#f7f9fe);
@@ -227,7 +227,8 @@
 }
 
 /* ---------- Reglas que usan esas variables (aplican a los dos temas) ---------- */
-body{background-image:var(--body-img)}
+/* Fondo base: papel de puntos (como una libreta) y una luz suave arriba; nada de manchas de colores */
+body{background-image:var(--body-img);background-size:22px 22px,100% 100%;background-attachment:fixed}
 .lado{background:var(--lado-bg)}
 .nav-i{color:var(--nav-txt)}
 .nav-i:hover{color:var(--txt);background:var(--nav-hover-bg);border-color:var(--nav-hover-bd)}
@@ -277,7 +278,7 @@ body{background-image:var(--body-img)}
 .aula .sal-t{border-color:var(--aula-bd)}
 
 /* Onboarding */
-.onb{background-image:var(--onb-img)}
+.onb{background-image:var(--onb-img);background-size:22px 22px,100% 100%}
 .onb::before{background:var(--onb-glow)}
 .onb::after{color:var(--onb-label)}
 .onb-atras{border-color:var(--chip-bd);background:var(--chip-bg);color:var(--txt)}

@@ -26,12 +26,12 @@ export class Explorador {
   constructor({ raiz, proyecto, expandidas, alAbrir, alCambiar, alBorrar, alAbrirTerminalEn, alSoltarArchivos = null, alSubirEn = null, alDescargar = null,
     rutaCompleta = null, urlDe = null, entrarEn = null }) {
     Object.assign(this, { raiz, proyecto, expandidas, alAbrir, alCambiar, alBorrar, alAbrirTerminalEn, alSoltarArchivos, alSubirEn, alDescargar, rutaCompleta, urlDe, entrarEn });
-    this.portapapeles = null;   // { rutas: [...], cortar: bool } — Copiar / Cortar / Pegar como en VS Code
+    this.portapapeles = null;   // { rutas: [...], cortar: bool } — Copiar / Cortar / Pegar como en un editor profesional
     this.seleccion = null;
     this.activo = null;
     this.edicion = null;
     this.prob = new Map();  // ruta → { e: errores, a: advertencias } (archivos dañados en rojo, con advertencias en amarillo)
-    this.git = new Map();   // ruta → M | U | A | C (como los colores de Git en VS Code)
+    this.git = new Map();   // ruta → M | U | A | C (como en un editor profesional)
     raiz.tabIndex = 0;
     raiz.setAttribute("role", "tree");
     raiz.setAttribute("aria-label", "Archivos del proyecto");

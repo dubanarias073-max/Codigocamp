@@ -129,7 +129,7 @@ K("curl", d="programa de terminal para hacer peticiones HTTP", u="probar APIs y 
   pr2=("La opción de curl que envía datos en el cuerpo es -___. (1 letra)", "d"),
   ec="olvidar la cabecera Content-Type al enviar JSON", out='{\n  "login": "octocat",\n  "id": 583231,'),
 K("WSL", d="Subsistema de Windows para Linux", u="usar Bash y herramientas de Linux dentro de Windows",
-  mas="wsl --install instala Ubuntu en Windows 10 y 11. Así tienes una terminal Linux real, con apt, para programar como en un servidor. VS Code se conecta con la extensión WSL y tus archivos de Windows están en /mnt/c.",
+  mas="wsl --install instala Ubuntu en Windows 10 y 11. Así tienes una terminal Linux real, con apt, para programar como en un servidor. Tu editor se conecta a WSL y tus archivos de Windows están en /mnt/c.",
   k=["WSL ejecuta Linux dentro de Windows.", "wsl --install instala WSL con Ubuntu.", "En WSL, el disco C: está en /mnt/c."],
   sit="Tu curso usa comandos de Linux pero tu computador tiene Windows. ¿Qué instalas para tener Bash real?",
   cod="""# En PowerShell como administrador:

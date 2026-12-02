@@ -1,4 +1,4 @@
-// Temas de color del editor (como «Preferences: Color Theme» de VS Code). Se guardan en este navegador.
+// Temas de color del editor (como en un editor profesional). Se guardan en este navegador.
 const CLAVE = "cc_trabajo_tema_editor";
 
 const t = (tok, fg, extra = {}) => ({ token: tok, foreground: fg.replace("#", ""), ...extra });

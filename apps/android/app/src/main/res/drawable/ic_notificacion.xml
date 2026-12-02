@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono pequeño de las notificaciones: el logo de CódigoCamp ({ </> } con la base de datos y la plataforma).
+     Android lo pinta de un solo color, por eso son solo trazos blancos. Coordenadas del logo (512) escaladas a 24. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Llaves { } -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M176,82C146,82 136,94 136,122L136,166C136,184 128,194 108,197C128,200 136,210 136,228L136,272C136,300 146,312 176,312" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M336,82C366,82 376,94 376,122L376,166C376,184 384,194 404,197C384,200 376,210 376,228L376,272C376,300 366,312 336,312" />
+    <!-- </> -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="22" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M222,96L196,118L222,140M268,88L246,148M290,96L316,118L290,140" />
+    <!-- Base de datos -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="24" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M204,196L204,292C204,305 227,314 256,314C285,314 308,305 308,292L308,196M204,196C204,183 227,174 256,174C285,174 308,183 308,196C308,209 285,218 256,218C227,218 204,209 204,196M204,246C204,259 227,268 256,268C285,268 308,259 308,246" />
+    <!-- Plataforma -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="24" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M150,350L256,394L362,350M144,382L256,428L368,382M138,412L256,460L374,412" />
+</vector>

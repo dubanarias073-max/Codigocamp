@@ -89,7 +89,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:maxLines="2"
-        android:text="L  M  X  J  V  S  D"
+        android:text="L  M  M  J  V  S  D"
         android:textColor="#FFE5EAFF"
         android:textSize="13sp" />
 

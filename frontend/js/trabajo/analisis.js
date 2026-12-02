@@ -1,4 +1,4 @@
-// Detección de errores en vivo para Trabajo (los subrayados rojos/amarillos y el panel Problemas), como VS Code.
+// Detección de errores en vivo para Trabajo (los subrayados rojos/amarillos y el panel Problemas), como en un editor profesional.
 //  · JavaScript, TypeScript, CSS y JSON: los revisa Monaco; aquí se traducen sus mensajes al español.
 //  · HTML: etiquetas sin cerrar, mal cerradas o que sobran (en el navegador).
 //  · Python, Java, C/C++, Go, PHP, Ruby, Bash y Lua: los revisa el servidor sin ejecutar el código (/api/trabajo/analizar/).
@@ -168,7 +168,7 @@ function aMarcas(monaco, modelo, lista) {
 
 /** Revisa un modelo cada vez que cambia (con una pausa para no revisar a cada tecla).
  *  completo=false (archivos del proyecto que no están abiertos): solo la revisión local, al instante y sin servidor.
- *  Como VS Code, la revisión completa con el compilador es para los archivos que abres: así un proyecto de miles de
+ *  Como un editor profesional, la revisión completa con el compilador es para los archivos que abres: así un proyecto de miles de
  *  archivos no manda miles de peticiones al servidor (eso trababa todo lo demás, también el Conector). */
 export function vigilar(monaco, modelo, ruta, { completo = true } = {}) {
   if (!modelo) return;

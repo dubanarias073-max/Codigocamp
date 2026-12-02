@@ -10,7 +10,7 @@ export const RAIZ = "/workspace";
 // caracteres: solo el texto editable; los archivos guardados en la cuenta (marcadores) no cuentan.
 export const LIMITES = { archivos: 5000, carpetas: 2000, caracteres: 5_000_000, ruta: 400, nombre: 120 };
 const LIMITES_CUENTA = { ...LIMITES };
-/** Con el Conector (la carpeta de tu equipo) no hay límites de la cuenta: tu disco es el límite, como en VS Code. */
+/** Con el Conector (la carpeta de tu equipo) no hay límites de la cuenta: tu disco es el límite, como en un editor profesional. */
 export function sinLimites(si) {
   Object.assign(LIMITES, si ? { archivos: Infinity, carpetas: Infinity, caracteres: Infinity } : LIMITES_CUENTA);
 }

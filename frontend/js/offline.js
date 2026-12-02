@@ -1,2 +1,2 @@
-// Página «sin conexión»: reintentar y, si hay lecciones descargadas, el enlace para practicarlas.
+// Página de «no hay internet»: botón para reintentar.
 document.getElementById("reintentar")?.addEventListener("click", () => location.reload());

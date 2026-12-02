@@ -5,10 +5,10 @@ import { LEE_ENTRADA } from "/js/trabajo/entradateclado.js";
 const SERVIDOR = new Set(['java', 'c', 'cpp', 'csharp', 'php', 'go', 'rust', 'swift', 'kotlin', 'ruby', 'lua', 'r']);
 const avisoEnLinea = new Set();
 
-/* ===== Editor de VS Code (Monaco) en Aprende: colores, autocompletado y atajos. Si no carga, queda el editor simple. ===== */
+/* ===== el editor Monaco en Aprende: colores, autocompletado y atajos. Si no carga, queda el editor simple. ===== */
 const IDIOMA_MONACO = { html: 'html', css: 'css', javascript: 'javascript', python: 'python', sql: 'sql', bd: 'sql',
   typescript: 'typescript', java: 'java', c: 'c', cpp: 'cpp', csharp: 'csharp', php: 'php', go: 'go', rust: 'rust',
-  swift: 'swift', kotlin: 'kotlin', ruby: 'ruby', terminal: 'shell', git: 'shell', docker: 'dockerfile', node: 'javascript',
+  swift: 'swift', kotlin: 'kotlin', ruby: 'ruby', terminal: 'shell', linux: 'shell', git: 'shell', docker: 'dockerfile', node: 'javascript',
   github: 'yaml', nosql: 'javascript', react: 'typescript', reactnative: 'typescript', lua: 'lua', r: 'r' };
 let editorMonaco = null;
 
@@ -34,6 +34,7 @@ const CONFIG = {
   kotlin:     { k: "kt", n: "Kotlin", c: "#c084fc", run: "srv" },
   ruby:       { k: "rb", n: "Ruby", c: "#f87171", run: "srv" },
   terminal:   { k: "terminal", n: "Terminales", c: "#4ade80", run: "srv" },
+  linux:      { k: "linux", n: "Linux", c: "#facc15", run: "srv" },
   git:        { k: "git", n: "Git", c: "#f97316", run: "srv" },
   docker:     { k: "docker", n: "Docker", c: "#38bdf8", run: "srv" },
   node:       { k: "node", n: "Node.js", c: "#84cc16", run: "node" },

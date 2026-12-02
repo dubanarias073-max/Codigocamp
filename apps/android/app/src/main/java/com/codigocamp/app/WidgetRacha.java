@@ -88,27 +88,27 @@ public class WidgetRacha extends WidgetBase {
         v.setTextViewText(R.id.vidas, "❤ " + d.optInt("vidas", 0) + "  💎 " + d.optInt("diamantes", 0));
         v.setProgressBar(R.id.barra, 100, Math.max(0, Math.min(100, d.optInt("progreso_hoy", 0))), false);
 
-        // Commit graph: los últimos días terminando hoy (5 si es angosto, 7 si cabe)
-        JSONArray dias = d.optJSONArray("ultimos");
-        if (dias == null) dias = d.optJSONArray("semana");
+        // La semana en orden, de lunes a domingo (L M M J V S D), como el calendario
+        JSONArray dias = d.optJSONArray("semana");
+        if (dias == null) dias = d.optJSONArray("ultimos");
         int n = dias != null ? dias.length() : 0;
-        int mostrar = angosto ? 5 : 7;
         v.setViewVisibility(R.id.semana, n > 0 ? View.VISIBLE : View.GONE);
         int seguidos = 0;
         for (int i = 0; i < 7; i++) {
-            int k = n - 7 + i;
-            JSONObject dia = dias != null && k >= 0 ? dias.optJSONObject(k) : null;
-            if (dia == null || i < 7 - mostrar) { v.setViewVisibility(COL[i], View.GONE); continue; }
+            JSONObject dia = dias != null && i < n ? dias.optJSONObject(i) : null;
+            if (dia == null) { v.setViewVisibility(COL[i], View.GONE); continue; }
             v.setViewVisibility(COL[i], View.VISIBLE);
             String e = dia.optString("estado");
             boolean hoy = dia.optBoolean("hoy");
             boolean hecho = "hecho".equals(e);
+            boolean salvado = "salvado".equals(e);   // 🧊 un salvarrachas protegió ese día
             seguidos = hecho ? seguidos + 1 : 0;
-            // Sin cuadros: cada día practicado es un 🔥 grande; hoy pendiente ⏳; días sin practicar un punto gris
+            // Sin cuadros: cada día practicado es un 🔥; salvado 🧊; hoy pendiente ⏳; días sin practicar un punto gris
             boolean futuro = "futuro".equals(e);
-            v.setTextViewText(CUADROS[i], hecho ? "🔥" : hoy ? "⏳" : futuro ? "○" : "·");
-            v.setTextColor(CUADROS[i], hecho ? 0xFFFFFFFF : hoy ? AMBAR : 0xFF4B5578);
-            v.setFloat(CUADROS[i], "setTextSize", hecho ? (seguidos >= 3 ? 24f : 21f) : hoy ? 18f : 22f);
+            v.setTextViewText(CUADROS[i], hecho ? "🔥" : salvado ? "🧊" : hoy ? "⏳" : futuro ? "○" : "·");
+            v.setTextColor(CUADROS[i], hecho || salvado ? 0xFFFFFFFF : hoy ? AMBAR : 0xFF4B5578);
+            float t = angosto ? 0.82f : 1f;
+            v.setFloat(CUADROS[i], "setTextSize", t * (hecho ? (seguidos >= 3 ? 24f : 21f) : salvado ? 20f : hoy ? 18f : 22f));
             v.setTextViewText(LETRAS[i], dia.optString("letra"));
             v.setTextColor(LETRAS[i], hoy ? TEXTO : 0xFF6B7499);
             v.setViewVisibility(LETRAS[i], bajo ? View.GONE : View.VISIBLE);

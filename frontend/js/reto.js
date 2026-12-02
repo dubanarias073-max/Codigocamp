@@ -1,9 +1,13 @@
 // Lógica de reto.html
 import { codiSVG } from "/js/codi.js";
+import { MASCOTAS, companero, estilosMascota, frase as fraseMascota, mascotaSVG } from "/js/mascotas.js";
+// 🤖 Como en Duolingo: cada pregunta te la presenta un personaje distinto (Codi, Bit, Byte, Chip…), y es el que reacciona
+const ELENCO = MASCOTAS.filter((m) => m.id !== "dorado").map((m) => m.id);
+const presentador = (q) => { if (!q) return "codi"; if (!q._pj) { const n = Number(q.id) || 0; q._pj = ELENCO[(n * 7 + hechas) % ELENCO.length]; } return q._pj; };
 import { aplicarCosmeticos } from "/js/cosmeticos.js";
 // El fondo y los cosméticos que compraste también se ven en los retos
 try { aplicarCosmeticos(JSON.parse(localStorage.getItem("cc_cosm") || "{}")); } catch { /* sin cosméticos guardados */ }
-import { sonar, vibrar } from "/js/sonidos.js";
+import { sonar, sonidoActivo as sonidoPermitido, vibrar } from "/js/sonidos.js";
 import { api, getUser } from "/js/auth.js";
 import { correr } from "/js/retos-motor.js";
 const $ = (id) => document.getElementById(id);
@@ -33,7 +37,7 @@ const ELOGIOS = ["¡Muy bien!", "¡Excelente!", "¡Genial!", "¡Perfecto!", "¡A
 const ANIMO = ["Casi lo tienes", "Uy, no era esa", "¡No pasa nada! Sigue", "Revisa la explicación"];
 const azar = (lista) => lista[Math.floor(Math.random() * lista.length)];
 let sonidoActivo = true, audioContext = null, audioDisponible = Boolean(window.AudioContext || window.webkitAudioContext), animacionRespuesta;
-try { sonidoActivo = localStorage.getItem("cc_sonido") !== "0"; } catch {}
+sonidoActivo = sonidoPermitido();   // respeta «Sonidos» y el modo clase
 sonidoActivo = sonidoActivo && audioDisponible;
 
 function prepararAudio() {
@@ -120,8 +124,18 @@ const RENDER = {
     if (q.codigo) cont.append(el("pre", q.codigo, "cod"));
     let sel = null; const botones = q.opciones.map((t, i) => {
       const b = el("button", null, "opc"); b.type = "button";
+      b.setAttribute("aria-pressed", "false");
       b.append(el("kbd", String(i + 1), "opc-n"), el("span", t));
-      b.onclick = () => { sel = t; botones.forEach((x) => x.classList.toggle("sel", x === b)); cambio(); }; cont.append(b); return b; });
+      b.onclick = () => {
+        sel = t;
+        botones.forEach((x) => { const activa = x === b; x.classList.toggle("sel", activa); x.setAttribute("aria-pressed", String(activa)); });
+        cambio();
+      };
+      cont.append(b); return b; });
+    if (q.opciones.length <= 9) {
+      cont.dataset.opcionesTeclado = "1";
+      cont._selectorAtajo = (tecla) => botones[tecla - 1]?.click();
+    }
     return { obtener: () => sel, bloquear: () => botones.forEach((b) => { b.disabled = true; }) };
   },
   completar(q, cont, cambio) {
@@ -303,7 +317,9 @@ function mostrar() {
   // Como en Duolingo: Codi te «dice» la pregunta en un globo
   const enunciado = document.createElement("div");
   enunciado.className = "r-enunciado";
-  enunciado.innerHTML = `<span class="r-codi-preg">${codiSVG(hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando", { tam: 84 })}</span>`;
+  const pj = presentador(q);
+  estilosMascota();
+  enunciado.innerHTML = `<span class="r-codi-preg pet r-pj-${pj}" title="${pj === "codi" ? "Codi" : pj}">${pj === "codi" ? codiSVG(hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando", { tam: 84 }) : mascotaSVG(pj, 84)}</span>`;
   enunciado.append(el("h1", q.enunciado));
   const tipo = el("p", TIPOS[q.tipo], "r-tipo");
   if (item.fallada) tipo.prepend(el("span", "↺ Error anterior", "r-repaso"));   // la que fallaste vuelve
@@ -319,11 +335,18 @@ function feedback(ok, r, extra) {
   const m = $("mensaje"); m.replaceChildren();
   const codi = document.createElement("span");
   codi.className = "r-codi";
-  codi.innerHTML = codiSVG(ok ? "celebra" : (vidas <= 1 ? "alarma" : "triste"), { tam: 72 });
+  const compa = presentador(cola[0]?.q);
+  if (compa === "codi") codi.innerHTML = codiSVG(ok ? "celebra" : (vidas <= 1 ? "alarma" : "triste"), { tam: 72 });
+  else {   // 🤖 tu compañero de estudio reacciona a su manera
+    estilosMascota();
+    codi.innerHTML = `<span class="pet ${ok ? "salta" : "tiembla"}">${mascotaSVG(compa, 72)}</span>`;
+    codi.title = fraseMascota(compa, ok ? "bien" : "mal");
+  }
   m.append(codi);
   const titulo = el("h2", ok ? "✅ " + azar(ELOGIOS) : tipoDe() === "parejas" ? "❌ Te equivocaste al unir más de lo permitido" : "❌ " + azar(ANIMO));
   if (ok && seguidas >= 3) titulo.append(el("span", `🔥 ${seguidas} seguidas`, "r-racha"));
   m.append(titulo);
+  if (compa !== "codi") m.append(el("p", `${fraseMascota(compa, ok ? "bien" : "mal")}`, "r-compa"));
   if (!ok && r.correcta && tipoDe() !== "parejas") { const sol = el("p", "", "r-solucion"); sol.append(el("b", "Respuesta correcta: "), el("code", String(r.correcta))); m.append(sol); }
   if (extra?.titulo) m.append(el("p", extra.titulo));
   (extra?.detalle || []).forEach((d) => m.append(el("p", (d.ok ? "✓ " : "✗ ") + d.texto, "det")));
@@ -400,13 +423,24 @@ async function continuar() {
     const r = REPASO ? await api("/api/repaso/terminar/", { aciertos: total, fallos }) : await api(`/api/nivel/${datos.nivel.id}/completar/`, { fallos });
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     sonar("leccion"); vibrar([30, 60, 30]);
-    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${codiSVG("celebra", { tam: 150 })}</div><div class="grande">${"⭐".repeat(r.estrellas)}</div><h1>${REPASO ? "¡Repaso completado!" : "¡Nivel completado!"}</h1>${REPASO && r.pendientes ? `<p>Te quedan ${r.pendientes} para hoy. <a href="/pages/reto.html?repaso=1">Seguir repasando</a></p>` : ""}
-      ${r.racha_hoy ? `<div class="racha-hoy" role="status"><div class="racha-fuego racha-codi" aria-hidden="true">${codiSVG("fuego", { tam: 76 })}</div><div class="racha-num"><b>${r.perfil.racha_actual}</b><span>${r.perfil.racha_actual === 1 ? "día de racha" : "días de racha"}</span></div><p>${r.perfil.racha_actual > (r.racha_antes || 0) ? "¡Hiciste la racha de hoy!" : "¡Empezaste una racha nueva!"}</p></div>` : ""}
+    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${companero() === "codi" ? codiSVG("celebra", { tam: 150 }) : `<span class="pet salta">${mascotaSVG(companero(), 150)}</span>`}</div><div class="grande fin-estrellas">${"⭐".repeat(r.estrellas).split("").filter((c) => c.trim()).map((s, i) => `<span style="--i:${i}">${s}</span>`).join("")}</div><h1>${REPASO ? "¡Repaso completado!" : "¡Nivel completado!"}</h1>${REPASO && r.pendientes ? `<p>Te quedan ${r.pendientes} para hoy. <a href="/pages/reto.html?repaso=1">Seguir repasando</a></p>` : ""}
       ${resumenLeccion(r)}
+      ${r.carta_nueva?.nueva ? `<a class="tarjeta" href="/pages/album.html#lenguajes" style="display:block;margin-bottom:12px;text-decoration:none;color:inherit">🃏 <b>¡Nueva carta para tu álbum!</b> Ganaste la carta de este lenguaje.</a>` : ""}
       ${r.desafios_completados.map((d) => `<div class="tarjeta" style="margin-bottom:12px">🎁 <b>${esc(d.encabezado || "¡Desafío superado!")}</b> ${esc(d.titulo)}<br><small>Premio: ${esc(d.premio)}</small></div>`).join("")}
       <a class="bj" href="/pages/inicio.html${datos.curso.slug ? `?curso=${datos.curso.slug}` : ""}">Continuar</a></div>`;
-    // Como en Duolingo: los cofres de lo que acabas de cumplir se abren aquí mismo.
-    if (r.racha_hoy) { sonar("racha", 0.85); setTimeout(() => vibrar([20, 40, 60]), 850); }
+    // Los números de las tarjetas cuentan hasta su valor, cae confeti y, al continuar, la pantalla de la racha del día
+    import("/js/celebracion.js").then((cel) => {
+      cel.confeti(r.estrellas >= 3 ? 80 : 45);
+      document.querySelectorAll(".fin-tarjeta span[data-n]").forEach((s, i) => setTimeout(() => cel.contar(s, Number(s.dataset.n), { prefijo: s.dataset.p || "", sufijo: s.dataset.s || "" }), 250 + i * 120));
+      const seguir = document.querySelector(".fin .bj");
+      if (r.racha_hoy && seguir) {
+        seguir.addEventListener("click", async (e) => {
+          e.preventDefault();
+          await cel.celebrarRacha(r.perfil, { antes: r.racha_antes });
+          location.href = seguir.href;
+        });
+      }
+    }).catch(() => {});
     import("/js/cofres.js").then((m) => m.abrirPremiosNuevos(r.desafios_completados || [])).catch(() => {});
     try { navigator.serviceWorker?.controller?.postMessage("actualizar-widget"); } catch { /* sin service worker */ }
   } catch (e) { $("cuerpo").replaceChildren(el("p", e.message, "vacio")); }
@@ -420,10 +454,10 @@ function resumenLeccion(r) {
   const seg = Math.max(1, Math.round((Date.now() - inicioLeccion) / 1000));
   const tiempo = seg >= 60 ? `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}` : `0:${String(seg).padStart(2, "0")}`;
   const frase = precision === 100 ? "¡Lección perfecta!" : precision >= 80 ? "¡Muy buen trabajo!" : precision >= 50 ? "¡Bien! La práctica hace al maestro" : "¡Lo lograste! Repasa cuando quieras";
-  const tarjeta = (cls, titulo, valor) => `<div class="fin-tarjeta ${cls}"><b>${titulo}</b><span>${valor}</span></div>`;
+  const tarjeta = (cls, titulo, valor, n, p = "", s = "") => `<div class="fin-tarjeta ${cls}"><b>${titulo}</b><span${n != null ? ` data-n="${n}" data-p="${p}" data-s="${s}"` : ""}>${valor}</span></div>`;
   return `<p class="fin-frase">${frase}</p><div class="fin-tarjetas">
-    ${tarjeta("xp", "XP total", `✨ ${r.xp_ganado}`)}${tarjeta("prec", precision === 100 ? "Perfecto" : "Precisión", `🎯 ${precision}%`)}${tarjeta("tiempo", "Tiempo", `⏱️ ${tiempo}`)}
-    ${r.minerales_ganados?.diamante ? tarjeta("dia", "Diamantes", `💎 ${r.minerales_ganados.diamante}`) : ""}${mejorRacha >= 3 ? tarjeta("seguidas", "Mejor racha", `🔥 ${mejorRacha}`) : ""}</div>`;
+    ${tarjeta("xp", "XP total", `✨ ${r.xp_ganado}`, r.xp_ganado, "✨ ")}${tarjeta("prec", precision === 100 ? "Perfecto" : "Precisión", `🎯 ${precision}%`, precision, "🎯 ", "%")}${tarjeta("tiempo", "Tiempo", `⏱️ ${tiempo}`)}
+    ${r.minerales_ganados?.diamante ? tarjeta("dia", "Diamantes", `💎 ${r.minerales_ganados.diamante}`, r.minerales_ganados.diamante, "💎 ") : ""}${mejorRacha >= 3 ? tarjeta("seguidas", "Mejor racha", `🔥 ${mejorRacha}`, mejorRacha, "🔥 ") : ""}</div>`;
 }
 
 function perderVida() {

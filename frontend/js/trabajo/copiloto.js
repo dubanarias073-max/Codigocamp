@@ -1,11 +1,20 @@
-// Copiloto de Trabajo (como Copilot en VS Code): la IA ve tu proyecto y, si lo permites, propone cambios en tus
+// Copiloto de Trabajo (como en un editor profesional): la IA ve tu proyecto y, si lo permites, propone cambios en tus
 // archivos. Nada se aplica solo: ves las diferencias de cada archivo y aceptas o rechazas uno por uno (o todos).
 import * as FS from "./fs.js";
 import { esMarcador } from "./archivos.js";
 
 export const MAX_CAMBIOS = 40;
 const MAX_CONTENIDO = 1024 * 1024;
-const PRESUPUESTO = 150_000; // caracteres de proyecto que se mandan como contexto
+const PRESUPUESTO = 70_000; // caracteres de proyecto que se mandan completos (lo demás va como resumen: responde más rápido)
+const RESUMEN_MAX = 12_000;   // resumen (funciones, clases, rutas) de los archivos que no caben completos
+
+/** Las líneas importantes de un archivo (imports, funciones, clases, rutas, ids): para que la IA sepa qué hay sin leerlo todo. */
+function esqueleto(t) {
+  const lineas = t.split("\n");
+  const clave = /^\s*(import |from |export |def |class |async def |function |const \w+ = (async )?\(|@app\.|@bp\.|router\.|app\.(get|post|put|delete|use)|public |private |func |fn |interface |type |CREATE TABLE|<(form|section|main|nav|header|script|link)\b|#\w|\.[\w-]+\s*\{)/i;
+  const out = lineas.filter((l) => clave.test(l)).slice(0, 40).map((l) => l.trim().slice(0, 140));
+  return `${out.join("\n")}${lineas.length > 40 ? `\n… (${lineas.length} líneas)` : ""}`;
+}
 
 /** Separa la respuesta de la IA del bloque ```cc-cambios```. Devuelve { texto, cambios, resumen, error }. */
 export function extraerCambios(respuesta) {
@@ -122,10 +131,10 @@ export function aplicarCambio(py, c) {
  * Contexto del proyecto para la IA: el archivo abierto, la selección, la lista de archivos y (en modo copiloto) el
  * contenido de los archivos de texto más relevantes, hasta un presupuesto.
  */
-export function contextoProyecto(py, { abierto = null, abiertos = [], seleccion = "", problemas = [], terminal = "", copiloto = false } = {}) {
+export function contextoProyecto(py, { abierto = null, abiertos = [], seleccion = "", problemas = [], terminal = "", copiloto = false, pregunta = "" } = {}) {
   const textos = Object.entries(py.files).filter(([r, t]) => !esMarcador(t) && !/(^|\/)(node_modules|\.git|dist|build|__pycache__)\//.test(r) && !/package-lock\.json$|\.min\.(js|css)$|\.map$/.test(r));
   const ctx = {
-    pagina: "Trabajo (espacio de código tipo VS Code)",
+    pagina: "Trabajo (el editor de código de CódigoCamp)",
     archivos: Object.keys(py.files).filter((r) => !/(^|\/)(node_modules|\.git)\//.test(r)).sort().slice(0, 500),
     copiloto,
   };
@@ -136,12 +145,25 @@ export function contextoProyecto(py, { abierto = null, abiertos = [], seleccion 
   if (copiloto) {
     let usado = ctx.archivo?.contenido.length ?? 0;
     const carpeta = abierto ? FS.carpetaDe(abierto) : "";
-    const prioridad = (r) => (abiertos.includes(r) ? 0 : carpeta && FS.carpetaDe(r) === carpeta ? 1 : /(^|\/)(package\.json|vite\.config\.[jt]s|index\.html|requirements\.txt|README\.md)$/i.test(r) ? 2 : 3);
+    // Los archivos que nombra la pregunta van primero (por nombre o por palabras: «el login», «app.py», «estilos»)
+    const palabras = String(pregunta || "").toLowerCase().match(/[a-z0-9_.-]{3,}/g) || [];
+    const nombrado = (r) => { const n = r.toLowerCase(); const base = n.split("/").pop(); return palabras.some((p) => base === p || base.startsWith(p.replace(/\.\w+$/, "")) || n.includes(`/${p}`)); };
+    const prioridad = (r) => (nombrado(r) ? -1 : abiertos.includes(r) ? 0 : carpeta && FS.carpetaDe(r) === carpeta ? 1 : /(^|\/)(package\.json|vite\.config\.[jt]s|index\.html|requirements\.txt|README\.md|app\.py|main\.\w+|server\.\w+)$/i.test(r) ? 2 : 3);
     ctx.extra = [];
+    const fuera = [];
     for (const [r, t] of textos.filter(([r]) => r !== abierto).sort((a, b) => prioridad(a[0]) - prioridad(b[0]) || a[1].length - b[1].length)) {
-      if (usado + t.length > PRESUPUESTO || ctx.extra.length >= 30) continue;
+      if (usado + t.length > PRESUPUESTO || ctx.extra.length >= 20) { fuera.push([r, t]); continue; }
       ctx.extra.push({ ruta: r, contenido: t });
       usado += t.length;
+    }
+    // Lo que no cabe completo va como resumen (qué funciones, clases y rutas tiene): la IA sabe dónde está cada cosa
+    let resumen = 0;
+    for (const [r, t] of fuera) {
+      if (resumen > RESUMEN_MAX || ctx.extra.length >= 45) break;
+      const e = esqueleto(t);
+      if (!e.trim()) continue;
+      ctx.extra.push({ ruta: `${r} (resumen: solo sus líneas principales)`, contenido: e });
+      resumen += e.length;
     }
   }
   return ctx;

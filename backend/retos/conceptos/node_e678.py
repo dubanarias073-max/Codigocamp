@@ -453,11 +453,11 @@ console.log(JSON.parse(texto).tarea);""", h="convierte un objeto a JSON y de vue
   pr2=("Para convertir un objeto en texto JSON se usa JSON.___ (9 letras)", "stringify"),
   ec="usar JSON.parse sin try/catch con datos que vienen de afuera", out="estudiar"),
 K("Probar APIs con Thunder Client", d="herramientas para enviar peticiones a tu API sin un frontend", u="probar POST, PUT y DELETE mientras programas",
-  mas="Thunder Client (extensión de VS Code), Postman o Bruno permiten elegir el método, la URL, cabeceras y cuerpo JSON. También puedes usar curl o un archivo .http con REST Client.",
+  mas="Thunder Client, Postman, Bruno o las Peticiones de Trabajo en CódigoCamp permiten elegir el método, la URL, cabeceras y cuerpo JSON. También puedes usar curl o un archivo .http con REST Client.",
   k=["Postman y Thunder Client envían peticiones de prueba.", "Se pueden enviar cuerpos JSON y cabeceras.", "curl también prueba APIs desde la terminal."],
   sit="Tu ruta POST /usuarios aún no tiene formulario y quieres probarla ya. ¿Qué tipo de herramienta usas?",
   cod="""curl -X POST http://localhost:3000/usuarios -H "Content-Type: application/json" -d '{"nombre":"Ana"}'""", h="envía un usuario con curl",
-  pr=("La extensión de VS Code para probar APIs se llama Thunder ___ (6 letras)", "client"),
+  pr=("Una extensión del editor para probar APIs se llama Thunder ___ (6 letras)", "client"),
   pr2=("En curl, el método se indica con la opción -___ (1 letra)", "x"),
   ec="probar POST desde la barra del navegador, que solo hace GET", out='{"id":1,"nombre":"Ana"}'),
 ]
@@ -496,9 +496,9 @@ console.log(`${(probadas / lineas) * 100}%`);""", h="calcula el porcentaje de co
   pr=("El porcentaje de código que ejecutan las pruebas se llama ___ (9 letras)", "cobertura"),
   pr2=("En Vitest, el reporte se pide con la opción --___ (8 letras)", "coverage"),
   ec="perseguir el 100 % con pruebas que no revisan nada", out="85%"),
-K("Depurar con --inspect", d="conectar las herramientas de Chrome o VS Code a un programa de Node", u="pausar en una línea y ver los valores de las variables",
-  mas="node --inspect app.js abre un puerto de depuración; en Chrome vas a chrome://inspect o en VS Code usas «JavaScript Debug Terminal». debugger; en el código pausa ahí.",
-  k=["node --inspect permite depurar con Chrome o VS Code.", "La palabra debugger pausa la ejecución.", "Al pausar se ven los valores de las variables."],
+K("Depurar con --inspect", d="conectar las herramientas de Chrome o de tu editor a un programa de Node", u="pausar en una línea y ver los valores de las variables",
+  mas="node --inspect app.js abre un puerto de depuración; en Chrome vas a chrome://inspect o usas el depurador de tu editor. debugger; en el código pausa ahí.",
+  k=["node --inspect permite depurar con Chrome o con el editor.", "La palabra debugger pausa la ejecución.", "Al pausar se ven los valores de las variables."],
   sit="Tu API devuelve un total incorrecto y llenar el código de console.log ya no te ayuda. ¿Cómo arrancas Node para depurar?",
   cod="""// node --inspect app.js
 const total = [10, 20].reduce((a, b) => a + b, 0);

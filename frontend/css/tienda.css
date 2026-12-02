@@ -35,7 +35,7 @@
 .producto .ic{transition:transform .25s}
 .producto:hover .ic{transform:scale(1.18) rotate(-6deg)}
 .producto.rareza-legendario .ic{animation:flota 2.4s ease-in-out infinite}
-.producto.tuyo{opacity:.8}
+.producto.tuyo{opacity:1}   /* antes se veía apagado (80%): ahora lo indica la etiqueta «Tuyo» */
 .producto .bj:disabled{opacity:.6}
 @keyframes brillo{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 @keyframes flota{50%{transform:translateY(-6px)}}
@@ -166,3 +166,24 @@
 .tienda-ligera .producto.rareza-epico::after{display:none}
 .tienda-ligera .producto-icon,.tienda-ligera .vista-cursor img,.tienda-ligera .vista-avatar svg{filter:none}
 .tienda-ligera .cofre-fondo{backdrop-filter:none;background:rgba(5,8,20,.86)}
+/* Fondos ilustrados en las tarjetas: en modo ligero sin textura ni desenfoques animados */
+.tienda-ligera .vista .et-grano,.tienda-ligera .vista .et-vineta{display:none}
+.tienda-ligera .vista .es-nube,.tienda-ligera .vista .ef-cortina{animation:none!important}
+.vista img,.vista image{image-rendering:auto}
+
+/* Vistas de la tienda: sin cientos de animaciones sueltas (cada estrella o chispa animaba sola y trababa el celular).
+   El fondo se anima de verdad al ponerlo; en la tarjeta las estrellas quedan quietas y la escena entera respira. */
+.producto .vista :is(.et-est,.es-dest,.px,.chispa){animation:none!important}
+.producto .vista .et-est{opacity:.75}
+.producto .vista{contain:layout paint}
+/* 🔥 Ofertas del día */
+.ofertas{margin:4px 0 18px;padding:14px;border-radius:22px;border:2px solid color-mix(in srgb,#ff7a45 55%,var(--borde));background:linear-gradient(135deg,color-mix(in srgb,#ff7a45 12%,transparent),color-mix(in srgb,#ffcb68 8%,transparent))}
+.ofertas-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ofertas-cab h2{margin:0;font-size:19px}
+.ofertas-reloj{font-weight:800;font-variant-numeric:tabular-nums;font-size:14px;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,#ff7a45 18%,transparent)}
+.producto{position:relative}
+.producto-oferta{position:absolute;top:10px;right:10px;z-index:3;padding:3px 9px;border-radius:999px;background:#ff4d4f;color:#fff;font-weight:900;font-size:12.5px;box-shadow:0 3px 0 #b3261e;transform:rotate(6deg)}
+.precio-antes{opacity:.6;font-weight:600}
+.bj-oferta{background:linear-gradient(90deg,#ff7a45,#ff4d4f)!important}
+.regalar{align-self:center;margin-top:6px;padding:5px 14px;border:1px solid var(--borde);border-radius:999px;background:transparent;color:var(--txt);font-weight:700;font-size:13px;cursor:pointer}
+.regalar:hover{border-color:#ec4899;color:#ec4899}

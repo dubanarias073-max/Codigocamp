@@ -1,4 +1,4 @@
-// «Buscar en archivos» (Ctrl+Shift+F) y «Reemplazar en archivos», como en VS Code.
+// «Buscar en archivos» (Ctrl+Shift+F) y «Reemplazar en archivos», como en un editor profesional.
 // buscarEnProyecto / reemplazarEnProyecto son lógica pura (con pruebas); abrirBuscador es la interfaz.
 import { esMarcador } from "./archivos.js";
 import { dialogo } from "./dialogos.js";

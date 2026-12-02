@@ -67,7 +67,7 @@ function conectarFondo() {
     etiqueta.classList.add("cargando"); etiqueta.lastChild.textContent = "Subiendo…";
     const datos = new FormData();
     datos.set("imagen", a);
-    datos.set("oscurecer", String(fondo?.oscurecer ?? 35));
+    datos.set("oscurecer", String(fondo?.oscurecer ?? 10));
     try { fondo = (await api("/api/premium/fondo", datos)).fondo; await aplicarFondoAhora(); pintar(); avisar("🖼️ ¡Listo! Tu fondo ya está en toda la app."); }
     catch (x) { alert(x.message); pintar(); }
   };

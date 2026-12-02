@@ -53,7 +53,27 @@ EMPRESAS = {
     "practicante": (EMPRESA, "el programa de practicantes, donde formamos aprendices con proyectos reales"),
 }
 
-ENTREVISTADORES = [("Codi", "Líder técnico"), ("Codi", "Reclutador de tecnología"), ("Codi", "Gerente de ingeniería")]
+# (nombre, cargo, personaje): cada entrevista la hace uno de los personajes de CódigoCamp (js/corredores.js)
+ENTREVISTADORES = [("Codi", "Líder técnico", "codi"), ("Chip", "Líder técnico", "chip"), ("Llaves", "Reclutadora de tecnología", "llaves"),
+                   ("Compi", "Gerente de ingeniería", "compi"), ("Debug", "Líder de calidad (QA)", "debug"), ("Terminal", "Ingeniero de backend", "terminal"),
+                   ("Monitor", "Líder de frontend", "monitor"), ("Caché", "Arquitecto de datos", "cache"), ("Nube", "Ingeniera de la nube (DevOps)", "nube")]
+# Quién te entrevista según el cargo al que aspiras (si no hay uno especial, se sortea)
+POR_ROL = {"frontend": ("monitor", "chip", "llaves"), "backend": ("terminal", "compi", "chip"), "datos": ("cache", "chip", "llaves"),
+           "qa": ("debug", "llaves", "compi"), "devops": ("nube", "terminal", "compi"), "movil": ("monitor", "compi", "llaves"),
+           "fullstack": ("compi", "chip", "monitor"), "soporte": ("llaves", "terminal", "nube"), "redes": ("nube", "terminal", "chip"),
+           "practicante": ("codi", "llaves", "compi")}
+
+
+def entrevistador_de(e):
+    """El personaje que hace esta entrevista: fijo para cada entrevista y acorde al cargo."""
+    import random as _r
+    azar = _r.Random(e.id)
+    rol = str(getattr(e, "rol", "") or "")
+    clave = next((v for k, v in POR_ROL.items() if k in rol), None)
+    if clave:
+        p = azar.choice(clave)
+        return next(x for x in ENTREVISTADORES if x[2] == p)
+    return azar.choice(ENTREVISTADORES)
 
 
 def _q(id_, tipo, texto, claves, modelo, consejo, nivel=0, repregunta=None):
@@ -460,11 +480,34 @@ CIERRE = _q("cierre", "cierre", "Ya casi terminamos. ¿Tienes alguna pregunta pa
             "nuevos?», «¿Cuáles son los siguientes pasos del proceso?»",
             "Siempre ten 2 o 3 preguntas preparadas. Decir «no, ninguna» se ve como poco interés. No preguntes primero por el salario.")
 
+# Más preguntas y otras formas de decir las de siempre (servicios/entrevistas_banco.py)
+from servicios.entrevistas_banco import CONDUCTUALES_EXTRA, SITUACIONALES_EXTRA, TECNICAS_EXTRA, VARIANTES  # noqa: E402
+
+CONDUCTUALES = CONDUCTUALES + CONDUCTUALES_EXTRA
+SITUACIONALES = {**SITUACIONALES, "general": SITUACIONALES["general"] + SITUACIONALES_EXTRA}
+for _rol, _lista in TECNICAS_EXTRA.items():
+    TECNICAS[_rol] = TECNICAS.get(_rol, []) + _lista
+
 TRANSICIONES = ["Gracias.", "Entiendo, gracias.", "Muy bien.", "Perfecto, gracias por contarlo.", "Bien, sigamos.", "De acuerdo."]
 
 
 # ------------------------------------------------------------------------------------------------ plan ----
-def armar_plan(rol, nivel, tipo, duracion, semilla=None, codigo=None):
+def _variar(q, rnd, evitar):
+    """La misma pregunta dicha de otra forma (sin repetir la que la persona ya escuchó hace poco)."""
+    textos = VARIANTES.get(q["id"])
+    if not textos:
+        return dict(q)
+    opciones = [k for k in range(len(textos)) if f"{q['id']}#{k}" not in evitar] or list(range(len(textos)))
+    k = rnd.choice(opciones)
+    return {**q, "texto": textos[k], "variante": k}
+
+
+def _primero_nuevas(lista, evitar):
+    """Deja al final las preguntas que la persona ya respondió en sus últimas entrevistas (el orden al azar se mantiene)."""
+    return sorted(lista, key=lambda q: q["id"] in evitar)
+
+
+def armar_plan(rol, nivel, tipo, duracion, semilla=None, codigo=None, evitar=()):
     """Lista de preguntas de la entrevista (sin la IA). Determinista con la misma semilla.
 
     Como una entrevista real: rompehielo → «háblame de ti» → tu mejor proyecto → comportamiento → técnica → caso real →
@@ -478,23 +521,40 @@ def armar_plan(rol, nivel, tipo, duracion, semilla=None, codigo=None):
     validas = lambda lista: [q for q in lista if q["nivel"] <= nivel]
     tecnicas = validas(TECNICAS.get(rol, []))
     comunes = [] if rol in ("soporte", "redes") else validas(TECNICAS["comun"])
+    evitar = set(evitar or ())
     rnd.shuffle(tecnicas)
     rnd.shuffle(comunes)
-    tecnicas = tecnicas + comunes
+    # técnicas del cargo y comunes mezcladas (no siempre primero las mismas), las ya vistas al final
+    tecnicas = _primero_nuevas(tecnicas, evitar)
+    comunes = _primero_nuevas(comunes, evitar)
+    mezcla = []
+    while tecnicas or comunes:
+        if tecnicas:
+            mezcla.append(tecnicas.pop(0))
+        if tecnicas and rnd.random() < .6:
+            mezcla.append(tecnicas.pop(0))
+        if comunes:
+            mezcla.append(comunes.pop(0))
+    tecnicas = _primero_nuevas(mezcla, evitar)
     conductuales = CONDUCTUALES[:]
     rnd.shuffle(conductuales)
+    conductuales = _primero_nuevas(conductuales, evitar)
     propias = SITUACIONALES.get(rol, [])[:]
     rnd.shuffle(propias)
-    situ = propias + SITUACIONALES["general"]
+    generales = SITUACIONALES["general"][:]
+    rnd.shuffle(generales)
+    situ = _primero_nuevas(propias, evitar) + _primero_nuevas(generales, evitar)
     # como en un proceso real: si el cargo es de desarrollo, por defecto hay prueba técnica (salvo en recursos humanos)
     hay_codigo = rol in ROLES_CON_CODIGO and (codigo if codigo is not None else tipo != "rrhh")
     if tipo == "codigo" and rol in ROLES_CON_CODIGO:
         hay_codigo = True
     katas = [k for k in CODIGO_POR_NIVEL.get(nivel, CODIGO_POR_NIVEL[1]) if k in kt.POR_CLAVE]
     rnd.shuffle(katas)
+    katas.sort(key=lambda k: f"codigo_{k}" in evitar)
 
     malos = [k for k in DP.POR_NIVEL.get(nivel, DP.POR_NIVEL[1]) if k in kt.POR_CLAVE]
     rnd.shuffle(malos)
+    malos.sort(key=lambda k: f"depurar_{k}" in evitar)
 
     def depurar(i):
         """Prueba de software: código de un «compañero» que falla; hay que encontrar los errores y corregirlo."""
@@ -537,8 +597,20 @@ def armar_plan(rol, nivel, tipo, duracion, semilla=None, codigo=None):
     for q in plan:
         if q["id"] not in vistos:
             vistos.add(q["id"])
-            salida.append(dict(q))
+            salida.append(_variar(q, rnd, evitar))
     return salida
+
+
+def vistas_de(planes):
+    """Ids (y variantes) de las preguntas de entrevistas anteriores, para no repetirlas en la siguiente."""
+    out = set()
+    for plan in planes:
+        for q in plan or []:
+            if isinstance(q, dict) and q.get("id"):
+                out.add(q["id"])
+                if "variante" in q:
+                    out.add(f"{q['id']}#{q['variante']}")
+    return out
 
 
 # -------------------------------------------------------------------------------------- evaluación local ----
@@ -597,9 +669,35 @@ def legible(clave, modelo):
     return clave if re.search(r"\w", clave) else None
 
 
+# El dictado por voz escribe mal los nombres técnicos: se corrigen antes de buscar las palabras clave
+DICTADO = [(r"\bjava\s+script\b|\byaba\s*script\b", "javascript"), (r"\bpit[oó]n\b|\bpaiton\b|\bpaito\b", "python"),
+           (r"\bge\s*it\b|\bguit\b|\bgit\s+hub\b", lambda m: "github" if "hub" in m.group(0) else "git"),
+           (r"\bese\s*cu\s*ele\b|\besequel\b|\bsequel\b", "sql"), (r"\bmy\s*sequel\b|\bmai\s*sql\b", "mysql"),
+           (r"\bno\s+de\s+js\b|\bnode\s+yei\s*es\b|\bnodejs\b", "node"), (r"\briact\b|\brea?ct\s+js\b", "react"),
+           (r"\bjei\s*son\b|\byeison\b", "json"), (r"\bapi\s+res\b|\bapi\s+rest\b", "api rest"), (r"\bdoker\b|\bdocker\b", "docker"),
+           (r"\bcommits?\b|\bcomit\b|\bcomits\b", "commit"), (r"\bfront\s+end\b", "frontend"), (r"\bback\s+end\b", "backend"),
+           (r"\bbase\s+de\s+datos\b", "base de datos bd"), (r"\bpull\s+request\b|\bpul\s+request\b", "pull request"),
+           (r"\bbranch\b", "rama branch"), (r"\bjoin\b|\byoin\b", "join")]
+
+
+def _dictado(t):
+    for patron, cambio in DICTADO:
+        t = re.sub(patron, cambio, t)
+    return t
+
+
+PIDE_REPETIR = re.compile(r"\b(repet|repit|otra vez|de nuevo|no (te |le )?(entend|escuch|oi)|mas despacio|no capte|como (asi|dijiste)|perd[oó]n\?)")
+
+
+def pide_repetir(texto):
+    """¿La persona pidió que le repitan la pregunta (en vez de responderla)?"""
+    t = _plano(texto)
+    return bool(PIDE_REPETIR.search(t)) and len(re.findall(r"\w+", t)) <= 14
+
+
 def evaluar_respuesta(q, texto):
     """Puntaje 0-100 sin IA, con lo que le faltó. Para preguntas de código se usa evaluar_codigo."""
-    t = _plano(texto).strip()
+    t = _dictado(_plano(texto).strip())
     palabras = len(re.findall(r"\w+", t))
     claves = q.get("claves") or []
     tocadas = [c for c in claves if _plano(c) in t]
@@ -736,7 +834,7 @@ def informe_local(entrevista):
             mejoras.append(r["notas"][0])
     if not mejoras:
         mejoras = ["Sigue practicando con otros cargos y niveles para ganar seguridad."]
-    por_pregunta = [{"pregunta": r["pregunta"], "tipo": r["tipo"], "respuesta": r.get("respuesta", ""), "puntaje": r.get("puntaje", 0),
+    por_pregunta = [{"pregunta": r["pregunta"], "tipo": r["tipo"], "respuesta": r.get("respuesta", ""), "respuesta_empresa": r.get("respuesta_empresa"), "puntaje": r.get("puntaje", 0),
                      "comentario": " ".join(r.get("notas") or []) or ("Bien respondida." if r.get("puntaje", 0) >= 70 else "Puedes desarrollarla mejor."),
                      "faltan": r.get("faltan", []), "modelo": r.get("modelo", ""), "consejo": r.get("consejo", ""), "depurar": bool(r.get("depurar"))} for r in respuestas]
     com = comunicacion(respuestas)
@@ -746,3 +844,89 @@ def informe_local(entrevista):
         mejoras.append("Usa más ejemplos reales con el método STAR: situación, tarea, lo que hiciste tú y el resultado.")
     return {"puntaje": total, "veredicto": clave, "titulo": titulo, "resumen": resumen, "competencias": comp, "comunicacion": com,
             "fortalezas": fortalezas, "mejoras": mejoras, "preguntas": por_pregunta, "ia": False}
+
+
+# ================================================================ cuando TÚ le preguntas a la empresa ====
+# Respuestas del entrevistador (sin IA) a las preguntas típicas del candidato al final de la entrevista
+TEMAS_CANDIDATO = [
+    (r"dia normal|dia a dia|dia tipico|un dia|rutina|que har[ií]a|funciones|responsabilidad",
+     "Un día normal empieza con una reunión corta del equipo (unos 15 minutos) para contar en qué estamos. Luego trabajas en tus tareas "
+     "del tablero, haces revisiones de código con un compañero y, si algo te bloquea, lo hablamos en el momento. {extra_dia}"),
+    (r"tecnolog|herramient|lenguaje|stack|framework|usan|trabajan con",
+     "En el equipo usamos {tecnologias}, Git con ramas y revisión de código, y un tablero de tareas. No esperamos que lo domines todo: "
+     "lo importante es que tengas buenas bases y ganas de aprender."),
+    (r"equipo|compa[nñ]er|cuantas personas|quien(es)? trabaj",
+     "El equipo es de unas seis a ocho personas: desarrolladores, una persona de pruebas y un líder técnico. Trabajamos muy de la mano "
+     "y nos ayudamos bastante; nadie se queda solo con un problema."),
+    (r"acompa|mentor|capacita|induc|aprend|form(acion|aran)|ense[nñ]",
+     "Las primeras semanas tienes una inducción y un compañero que te acompaña como mentor. Revisamos tu código con calma y te damos tareas "
+     "que van subiendo de dificultad. También damos tiempo para estudiar y cursos internos."),
+    (r"crec|ascen|plan de carrera|futuro|desarroll(o|ar) profesional|mejorar",
+     "Hay un plan de crecimiento: cada seis meses revisamos tus avances con tu líder y acordamos metas. Muchas personas que entraron "
+     "como practicantes o junior hoy lideran proyectos."),
+    (r"siguient|proximo paso|proceso|cuando (me )?(avis|respond|contest)|resultado|respuesta",
+     "Los siguientes pasos: revisamos todas las entrevistas esta semana y, si sigues en el proceso, te escribimos para una última "
+     "conversación con el equipo. En cualquier caso te avisamos por correo en unos días."),
+    (r"remot|casa|presencial|hibrid|oficina|horario|jornada|hora",
+     "Trabajamos de forma híbrida: algunos días en la oficina y otros desde casa, con un horario de oficina flexible. Lo importante es "
+     "cumplir con las reuniones del equipo y entregar a tiempo."),
+    (r"salar|sueldo|pago|pagan|beneficio|prestacion|contrato",
+     "Sobre el salario y los beneficios, el equipo de recursos humanos te comparte la propuesta concreta si avanzas en el proceso: "
+     "depende del nivel y del tipo de contrato. Además tenemos días de estudio, capacitaciones y equipo de trabajo."),
+    (r"cultura|ambiente|valores|como es trabajar|clima",
+     "El ambiente es tranquilo y colaborativo: celebramos los logros, aprendemos de los errores sin buscar culpables y nos gusta que "
+     "la gente pregunte. Valoramos mucho la comunicación y la responsabilidad."),
+    (r"evalu|desempe[nñ]o|metas|esperan de mi|que esperan|exito|primeros (meses|90|tres)",
+     "En los primeros tres meses esperamos que conozcas el proyecto, entregues tus primeras tareas con acompañamiento y te integres al "
+     "equipo. No esperamos perfección: esperamos constancia y que pidas ayuda cuando la necesites."),
+    (r"proyecto|producto|cliente|que hacen|a que se dedica|empresa",
+     "Trabajamos en {producto}. Entrarías a apoyar el desarrollo y el mantenimiento del producto, con tareas reales desde el principio."),
+]
+
+
+def es_pregunta_candidato(texto):
+    t = _plano(texto)
+    if "?" in str(texto) or "¿" in str(texto):
+        return True
+    if re.search(r"\b(me gustaria saber|quisiera saber|queria preguntar|quiero preguntar|tengo una pregunta|tengo (unas|dos|tres) preguntas)\b", t):
+        return True
+    return bool(re.match(r"\s*(si[, ]+)?(como|que|cual|cuales|cuando|donde|quien|quienes|cuanto|cuantos|hay|tienen|manejan|usan)\b", t))
+
+
+def no_mas_preguntas(texto):
+    t = _plano(texto)
+    return len(t.split()) < 12 and bool(re.search(r"\b(no|ninguna|nada|todo claro|eso es todo|ya no|estoy bien|gracias)\b", t)) and "?" not in str(texto)
+
+
+def responder_candidato_local(texto, rol="", tecnologias=None, empresa=""):
+    """Responde (sin IA) a lo que preguntó el candidato: hasta 3 temas, en el orden en que los mencionó."""
+    t = _plano(texto)
+    tecs = ", ".join(tecnologias or []) or {"frontend": "HTML, CSS, JavaScript y React", "backend": "Python, APIs con Flask o Node y bases de datos SQL",
+                                            "datos": "SQL, Python y herramientas de tableros", "movil": "React Native y Kotlin",
+                                            "qa": "herramientas de pruebas automáticas y Postman", "devops": "Docker, Linux y la nube"}.get(rol, "Python, JavaScript y SQL")
+    producto = {"frontend": "aplicaciones web para clientes", "backend": "servicios y APIs que usan varias aplicaciones", "datos": "reportes y tableros para tomar decisiones",
+                "movil": "aplicaciones móviles", "qa": "productos de software que probamos antes de cada entrega", "devops": "la infraestructura y los despliegues de varios productos"}.get(rol, "productos de software para clientes de la región")
+    extra_dia = {"qa": "Parte del día se va en diseñar y correr casos de prueba.", "datos": "Buena parte del día se va en consultas SQL y tableros.",
+                 "devops": "Parte del día se va en revisar despliegues y monitoreo."}.get(rol, "")
+    hallados = []
+    for patron, respuesta in TEMAS_CANDIDATO:
+        m = re.search(patron, t)
+        if m:
+            hallados.append((m.start(), respuesta.format(tecnologias=tecs, producto=producto, extra_dia=extra_dia).strip()))
+    hallados.sort()
+    if not hallados:
+        return ("¡Buena pregunta! Te respondo con sinceridad: depende mucho del proyecto en el que entres, pero en general buscamos que "
+                "aprendas rápido, trabajes en equipo y tengas a alguien que te acompañe. Si avanzas, en la siguiente etapa lo vemos con más detalle.")
+    return " ".join(r for _p, r in hallados[:3])
+
+
+def lo_mejor_de(respuestas):
+    """Lo mejor de la entrevista, para mencionarlo en la despedida."""
+    nombres = {"presentacion": "Me gustó mucho tu presentación.", "conductual": "Me gustaron los ejemplos que diste de tu experiencia.",
+               "tecnica": "Me gustaron tus respuestas técnicas.", "situacional": "Me gustó cómo pensaste los casos prácticos.",
+               "codigo": "Me gustó cómo resolviste el reto de código.", "cierre": "Me gustaron mucho tus preguntas al final.",
+               "condiciones": "Me gustó lo claro que fuiste con tus expectativas."}
+    buenas = [r for r in respuestas if r.get("tipo") in nombres and (r.get("puntaje") or 0) >= 60]
+    if not buenas:
+        return None
+    return nombres[max(buenas, key=lambda r: r.get("puntaje") or 0)["tipo"]]

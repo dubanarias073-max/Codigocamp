@@ -1,4 +1,4 @@
-// Código inicial al crear un archivo vacío (como las plantillas de VS Code): compila y se ejecuta con ▶ desde el primer
+// Código inicial al crear un archivo vacío (como en un editor profesional): compila y se ejecuta con ▶ desde el primer
 // momento. En Java la clase se llama igual que el archivo (Persona.java → class Persona).
 const clase = (nombre) => {
   const base = nombre.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_]/g, "_");

@@ -2,10 +2,17 @@
   "id": "/",
   "name": "CódigoCamp",
   "short_name": "CódigoCamp",
-  "description": "Aprende a programar en español: retos, lecciones, tutor de IA y un espacio de trabajo como VS Code.",
+  "description": "Aprende a programar en español: retos, lecciones, tutor de IA y un espacio de trabajo profesional para programar.",
   "lang": "es",
   "dir": "ltr",
   "start_url": "/pages/inicio.html?app=1",
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.codigocamp.app"
+    }
+  ],
+  "prefer_related_applications": false,
   "scope": "/",
   "display": "standalone",
   "display_override": [
@@ -63,7 +70,7 @@
     {
       "name": "Trabajo",
       "short_name": "Trabajo",
-      "description": "Tu espacio de código (como VS Code)",
+      "description": "Tu espacio de código profesional",
       "url": "/pages/trabajo.html",
       "icons": [
         {
@@ -242,7 +249,7 @@
       "sizes": "1400x850",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Trabajo: editor como VS Code"
+      "label": "Trabajo: editor de código profesional"
     },
     {
       "src": "/img/app/pantalla-cel.png",

@@ -1,6 +1,6 @@
-// Autocompletado de Trabajo, como en VS Code: mientras escribes aparece una lista de sugerencias y con Enter (o Tab)
+// Autocompletado de Trabajo, como en un editor profesional: mientras escribes aparece una lista de sugerencias y con Enter (o Tab)
 // se inserta la elegida. Sirve para los dos editores:
-//   · Monaco (el de VS Code): ya trae IntelliSense de JavaScript/TypeScript, HTML, CSS y JSON. Aquí se le suma lo que le
+//   · Monaco: ya trae IntelliSense de JavaScript/TypeScript, HTML, CSS y JSON. Aquí se le suma lo que le
 //     falta: Python, Java, C/C++, C#, PHP, SQL, Go, Rust, Ruby, Kotlin, Swift y Bash (palabras clave, funciones,
 //     módulos, métodos después del punto, nombres de tu proyecto), fragmentos (def, for, main, sout, log…) y Emmet en
 //     HTML (`!`, `ul>li*3`, `div.caja#id`…).
@@ -20,7 +20,7 @@ export const familiaDe = (ext) => FAMILIA[(ext || "").toLowerCase()] ?? null;
 export const FAMILIA_MONACO = { python: "py", java: "java", c: "c", cpp: "c", csharp: "cs", php: "php", sql: "sql", go: "go", rust: "rs",
   ruby: "rb", kotlin: "kt", swift: "swift", shell: "sh", javascript: "js", typescript: "js", html: "html", css: "css", scss: "css", less: "css" };
 
-// Fragmentos: [atajo, descripción, cuerpo]. El cuerpo usa la sintaxis de VS Code: ${1:texto}, $0, \t = una sangría.
+// Fragmentos: [atajo, descripción, cuerpo]. El cuerpo usa la sintaxis de un editor profesional: ${1:texto}, $0, \t = una sangría.
 const S = (atajo, desc, cuerpo) => ({ atajo, desc, cuerpo });
 
 const PY = {
@@ -530,7 +530,7 @@ export function sugerir({ ext, linea, documento = "", ruta = "", archivos = [], 
     for (const t of D.tipos ?? []) add({ etiqueta: t, tipo: "tipo", insertar: t, orden: "2" });
     if (D.miembros) for (const k of Object.keys(D.miembros)) if (!k.includes(".")) add({ etiqueta: k, tipo: "mod", insertar: k, orden: "2" });
     if (fam === "sql") for (const [t, cols] of esquemaSql([[ruta, documento], ...archivos])) { add({ etiqueta: t, tipo: "tabla", insertar: t, detalle: "tabla", orden: "0" }); for (const c of cols) add({ etiqueta: c, tipo: "columna", insertar: c, detalle: `columna de ${t}`, orden: "1" }); }
-    // Palabras del documento y de los demás archivos del mismo lenguaje (como VS Code).
+    // Palabras del documento y de los demás archivos del mismo lenguaje (como en un editor profesional).
     const deDoc = palabrasDe(documento);
     deDoc.delete(p);
     for (const w of deDoc) add({ etiqueta: w, tipo: "palabra", insertar: w, orden: "3" });
@@ -559,7 +559,7 @@ function aliasPython(doc) {
   return r;
 }
 
-/** ¿`etiqueta` sirve para lo que se escribió? Prefijo, o letras en orden (como VS Code: "pt" -> "print"). */
+/** ¿`etiqueta` sirve para lo que se escribió? Prefijo, o letras en orden (como en un editor profesional: "pt" -> "print"). */
 export function coincide(etiqueta, p, sensible = true, igual = false) {
   if (!p) return true;
   const a = sensible ? etiqueta : etiqueta.toLowerCase();
@@ -667,7 +667,7 @@ export function registrarEnMonaco(monaco, obtenerArchivos) {
   }
 }
 
-/** Opciones del editor Monaco para que sugiera mientras escribes y Enter acepte (como VS Code). */
+/** Opciones del editor Monaco para que sugiera mientras escribes y Enter acepte (como en un editor profesional). */
 export const OPCIONES_MONACO = {
   quickSuggestions: { other: "on", comments: "off", strings: "on" },
   quickSuggestionsDelay: 10,

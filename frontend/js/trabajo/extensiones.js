@@ -1,4 +1,4 @@
-// Panel «Extensiones» (Ctrl+Shift+X), como el de VS Code pero para librerías y frameworks: busca en npm y PyPI,
+// Panel «Extensiones» (Ctrl+Shift+X), como en un editor profesional pero para librerías y frameworks: busca en npm y PyPI,
 // muestra lo instalado y lo recomendado, e instala/desinstala con un clic (ejecuta npm/pip en la terminal).
 import * as FS from "./fs.js";
 import { revisarPip } from "./disponibilidad.js";
@@ -9,7 +9,7 @@ const NOMBRE_PIP = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export const PLANTILLAS = [
   { id: "react", nombre: "React + Vite", desc: "Componentes con JSX, useState, Vite. Lo más usado para páginas web modernas.", cmd: "npm create vite@latest mi-app -- --template react" },
-  { id: "react-ts", nombre: "React + TypeScript", desc: "React con tipos (TSX). Errores de tipos en el editor como en VS Code.", cmd: "npm create vite@latest mi-app -- --template react-ts" },
+  { id: "react-ts", nombre: "React + TypeScript", desc: "React con tipos (TSX). Errores de tipos marcados en el editor mientras escribes.", cmd: "npm create vite@latest mi-app -- --template react-ts" },
   { id: "preact", nombre: "Preact + Vite", desc: "Como React pero de 3 KB.", cmd: "npm create vite@latest mi-app -- --template preact" },
   { id: "vanilla", nombre: "JavaScript + Vite", desc: "HTML, CSS y JS con módulos, sin framework.", cmd: "npm create vite@latest mi-app -- --template vanilla" },
   { id: "vanilla-ts", nombre: "TypeScript + Vite", desc: "TypeScript puro con módulos.", cmd: "npm create vite@latest mi-app -- --template vanilla-ts" },
@@ -52,7 +52,7 @@ const nombrePip = (e) => e.replace(/\[.*$/, "").split(/[=<>~!;\s]/)[0].toLowerCa
 
 /**
  * Paquetes de Python que tu proyecto necesita y no están instalados: los de requirements.txt y los que importa tu código.
- * Devuelve [{ nombre, motivo }] (como la recomendación de extensiones de VS Code al abrir un proyecto).
+ * Devuelve [{ nombre, motivo }] (como la recomendación de extensiones de un editor profesional al abrir un proyecto).
  */
 export function faltantesPython(py, instalados = []) {
   const ya = new Set([...instalados.map(nombrePip), ...INCLUIDOS_PIP]);

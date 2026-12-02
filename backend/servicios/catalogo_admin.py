@@ -86,6 +86,8 @@ def _emojis(v, maximo=8):
 def limpiar_medalla(d):
     """Diseño de una medalla especial (todo de listas cerradas, colores #hex e imágenes del panel)."""
     d = d if isinstance(d, dict) else {}
+    if d.get("estilo") == "codi":
+        return limpiar_medalla_codi(d)
     texto = re.sub(r"[<>&\"'`\\]", "", str(d.get("texto") or ""))[:16]
     return {"forma": d.get("forma") if d.get("forma") in FORMAS_MEDALLA else "circulo",
             "metal": d.get("metal") if d.get("metal") in METALES else "oro",
@@ -96,6 +98,25 @@ def limpiar_medalla(d):
             "cinta1": _color(d.get("cinta1"), "#ef4444"), "cinta2": _color(d.get("cinta2"), "#2563eb"),
             "texto": texto, "anim": d.get("anim") if d.get("anim") in ANIM_MEDALLA else "brillo", "aura": bool(d.get("aura", True)),
             "estrellas": _num(d.get("estrellas"), 0, 0, 5)}
+
+
+CARAS_CODI = ("feliz", "fuego", "preocupado", "alarma", "dormido", "saludo", "pensando", "triste", "celebra", "guino", "asombro", "ama", "baila", "tapa", "espia")
+FORMAS_CODI = ("escudo", "hexagono", "octagono", "gota")
+
+
+def limpiar_medalla_codi(d):
+    """«Estilo Codi»: como las medallas del mes de fábrica (escudo de color, Codi disfrazado o un logo, adornos y cinta)."""
+    sin = lambda v, n: re.sub(r"[<>&\"'`\\]", "", str(v or ""))[:n]  # noqa: E731
+    acc = str(d.get("acc") or "")
+    logo = str(d.get("logo") or "")
+    c1 = _color(d.get("c1"), "#fde047")
+    return {"estilo": "codi", "forma": d.get("forma") if d.get("forma") in FORMAS_CODI else "escudo",
+            "c1": c1, "c2": _color(d.get("c2"), "#7c3aed"), "borde": _color(d.get("borde"), "#4c1d95"), "cinta": _color(d.get("cinta"), "#7c3aed"),
+            "cara": d.get("cara") if d.get("cara") in CARAS_CODI else "feliz",
+            "acc": acc if re.fullmatch(r"(codi|temp)_[a-z_]{1,30}", acc) else "",
+            "logo": logo if re.fullmatch(r"[a-z]{1,20}", logo) else "",
+            "adorno": sin(d.get("adorno"), 4), "etiqueta": sin(d.get("etiqueta"), 10),
+            "emoji": _emoji(d.get("emoji"), "🏅")}
 
 
 def _insignia(v):
@@ -138,7 +159,7 @@ def _limpiar_tipo(tipo, d):
                                  "opacidad": _num(st.get("opacidad"), 100, 10, 100), "girar": _num(st.get("girar"), 0, -180, 180)})
         return {"estilo": d.get("estilo") if d.get("estilo") in ESTILOS_FONDO else "lineal",
                 "modo": d.get("modo") if d.get("modo") in MODOS_IMAGEN else "cubrir", "mosaico": _num(d.get("mosaico"), 160, 24, 800),
-                "movil": "recortar" if d.get("movil") == "recortar" else "completa",
+                "movil": "ver_completa" if d.get("movil") == "ver_completa" else "recortar",   # por defecto llena la pantalla del celular
                 "movimiento": d.get("movimiento") if d.get("movimiento") in MOVIMIENTOS else "ninguno",
                 "desenfoque": _num(d.get("desenfoque"), 0, 0, 20), "stickers": stickers,
                 "lluvia": d.get("lluvia") if d.get("lluvia") in LLUVIAS else "ninguna", "lluvia_emojis": _emojis(d.get("lluvia_emojis")) or "⭐ ✨",
@@ -247,5 +268,5 @@ def aplicar_ajustes():
 def disenos_publicos():
     """Lo que el navegador necesita para dibujar los cosméticos del panel (cualquier página los puede mostrar)."""
     from models import CosmeticoAdmin
-    return [{"clave": c.clave, "tipo": c.tipo, "nombre": c.nombre, "rareza": c.rareza, "diseno": c.diseno or {}}
+    return [{"clave": c.clave, "tipo": c.tipo, "nombre": c.nombre, "rareza": c.rareza, "activo": bool(c.activo), "diseno": c.diseno or {}}
             for c in CosmeticoAdmin.query.order_by(CosmeticoAdmin.id).all()]

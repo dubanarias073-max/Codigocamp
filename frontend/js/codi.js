@@ -134,6 +134,15 @@ export const ACCESORIOS_CODI = {
   temp_bruja: { capa: "cabeza", sinAntena: true, svg: `<ellipse cx="100" cy="50" rx="68" ry="12" fill="#1e1b4b" stroke="#0f0a2e" stroke-width="3"/><path d="M62 48Q84 34 96-14Q112 6 108 20Q124 30 138 48Z" fill="#312e81" stroke="#0f0a2e" stroke-width="3" stroke-linejoin="round"/><path d="M66 44q34 8 68 0" stroke="#f97316" stroke-width="7" fill="none"/><rect x="92" y="38" width="14" height="12" rx="2" fill="#facc15" stroke="#a16207" stroke-width="2"/>` },
   temp_calabaza: { capa: "cabeza", svg: `<g transform="translate(150 40)"><ellipse rx="16" ry="13" fill="#f97316" stroke="#9a3412" stroke-width="2.5"/><path d="M-6-12q6 10 0 24M6-12q-6 10 0 24" stroke="#9a3412" stroke-width="2" fill="none"/><path d="M0-12q2-8 8-9" stroke="#15803d" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M-8-2l4 3-4 2zM8-2l-4 3 4 2zM-7 6q7 5 14 0" fill="#451a03" stroke="#451a03" stroke-width="1.5"/></g>` },
   codi_alas: { capa: "atras", svg: `<g class="cdx-alas" shape-rendering="crispEdges"><path d="M64 140H46V130H32V120H20V106H10V90H2V66H14V80H24V94H36V108H50V120H64Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="3" stroke-linejoin="miter"/><path d="M136 140 H154 V130 H168 V120 H180 V106 H190 V90 H198 V66 H186 V80 H176 V94 H164 V108 H150 V120 H136 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="3" stroke-linejoin="miter"/><path d="M14 80v18M24 94v16M36 108v14M50 120v12" stroke="#7dd3fc" stroke-width="3"/><path d="M186 80 v18 M176 94 v16 M164 108 v14 M150 120 v12" stroke="#7dd3fc" stroke-width="3"/><path d="M2 66h12v4H2zM186 66h12v4h-12z" fill="#fde047"/></g>` },
+  // ---- nuevos (diciembre 2026)
+  codi_chef: { capa: "cabeza", sinAntena: true, svg: `<path d="M62 52h76v-8H62z" fill="#f8fafc" stroke="#94a3b8" stroke-width="3" stroke-linejoin="round"/><path d="M64 46c-14-4-16-26 2-30c4-14 22-16 30-6c8-12 28-10 32 4c18 2 18 26 4 32z" fill="#fff" stroke="#94a3b8" stroke-width="3" stroke-linejoin="round"/><path d="M80 24q4 10 2 20M100 18q2 12 0 26M120 24q-4 10-2 20" stroke="#e2e8f0" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="62" y="44" width="76" height="8" fill="#ef4444" opacity=".85"/>` },
+  codi_sol_corazon: { capa: "cara", svg: `<path d="M50 84h100" stroke="#111827" stroke-width="4"/><path d="M78 108c-12-8-20-14-20-22a9 9 0 0 1 20-3a9 9 0 0 1 20 3c0 8-8 14-20 22z" fill="#ec4899" stroke="#831843" stroke-width="3" stroke-linejoin="round"/><path d="M122 108c-12-8-20-14-20-22a9 9 0 0 1 20-3a9 9 0 0 1 20 3c0 8-8 14-20 22z" fill="#ec4899" stroke="#831843" stroke-width="3" stroke-linejoin="round"/><path d="M66 86q4-4 8-1M110 86q4-4 8-1" stroke="#fce7f3" stroke-width="3" stroke-linecap="round" fill="none"/>` },
+  codi_detective: { capa: "cabeza", sinAntena: true, svg: `<path d="M40 54q60-12 120 0q-6 8-60 8t-60-8z" fill="#78350f" stroke="#451a03" stroke-width="3" stroke-linejoin="round"/><path d="M56 52c0-30 18-42 44-42s44 12 44 42z" fill="#a16207" stroke="#451a03" stroke-width="3"/><path d="M58 44h84v8H58z" fill="#1f2937"/><path d="M70 20l60 30M70 50l60-30" stroke="#854d0e" stroke-width="2" opacity=".6"/><g transform="translate(150 150) rotate(-35)"><circle r="13" fill="#bae6fd" fill-opacity=".45" stroke="#a16207" stroke-width="4"/><path d="M0 13v22" stroke="#451a03" stroke-width="6" stroke-linecap="round"/><path d="M-6 -5q3-4 8-4" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/></g>` },
+  codi_dj: { capa: "cabeza", svg: `<path d="M46 98c-6-54 114-54 108 0" stroke="#111827" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M46 98c-6-54 114-54 108 0" stroke="#a855f7" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="34" y="84" width="22" height="34" rx="9" fill="#1e1b4b" stroke="#a855f7" stroke-width="3"/><rect x="144" y="84" width="22" height="34" rx="9" fill="#1e1b4b" stroke="#a855f7" stroke-width="3"/><g class="cdx-ondas" stroke="#22d3ee" stroke-width="3" fill="none" stroke-linecap="round"><path d="M26 92q-6 9 0 18"/><path d="M18 86q-10 15 0 30"/><path d="M174 92q6 9 0 18"/><path d="M182 86q10 15 0 30"/></g><circle cx="45" cy="101" r="4" fill="#22d3ee"/><circle cx="155" cy="101" r="4" fill="#22d3ee"/>` },
+  codi_dino: { capa: "cabeza", sinAntena: true, svg: `<path d="M42 70c-6-40 26-62 58-62s64 22 58 62c-10-10-24-16-58-16s-48 6-58 16z" fill="#22c55e" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/><path d="M70 14l8-12 8 12M92 8l8-12 8 12M114 14l8-12 8 12" fill="#facc15" stroke="#a16207" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 58q50-16 100 0" stroke="#fff" stroke-width="5" fill="none" stroke-dasharray="1 10" stroke-linecap="round"/><circle cx="66" cy="34" r="6" fill="#fff" stroke="#14532d" stroke-width="2"/><circle cx="134" cy="34" r="6" fill="#fff" stroke="#14532d" stroke-width="2"/><circle cx="67" cy="35" r="3" fill="#111827"/><circle cx="133" cy="35" r="3" fill="#111827"/><circle cx="84" cy="26" r="4" fill="#16a34a"/><circle cx="118" cy="24" r="3" fill="#16a34a"/>` },
+  codi_hacker: { capa: "cabeza", sinAntena: true, svg: `<path d="M34 120c-8-70 24-112 66-112s74 42 66 112l-16 4c4-44-10-72-50-72s-54 28-50 72z" fill="#0b0f19" stroke="#22c55e" stroke-width="3" stroke-linejoin="round"/><path d="M100 10v40" stroke="#14532d" stroke-width="3"/><g class="cdx-binario" font-family="ui-monospace,monospace" font-size="9" font-weight="900" fill="#22c55e"><text x="58" y="34">01</text><text x="128" y="40">10</text><text x="44" y="70">1</text><text x="150" y="76">0</text></g><path d="M58 88h84" stroke="#22c55e" stroke-width="2" opacity=".55"/>` },
+  codi_samurai: { capa: "cabeza", sinAntena: true, svg: `<path d="M100 26c-22-10-42-26-46-24c8 6 20 22 40 30zM100 26c22-10 42-26 46-24c-8 6-20 22-40 30z" fill="#facc15" stroke="#a16207" stroke-width="2.5" stroke-linejoin="round"/><path d="M44 66c0-26 26-40 56-40s56 14 56 40z" fill="#991b1b" stroke="#450a0a" stroke-width="3"/><path d="M36 66h128l-10 14H46z" fill="#7f1d1d" stroke="#450a0a" stroke-width="3" stroke-linejoin="round"/><path d="M52 50h96M48 58h104" stroke="#fca5a5" stroke-width="2" opacity=".4"/><circle cx="100" cy="44" r="9" fill="#facc15" stroke="#a16207" stroke-width="2.5"/><path d="M95 44h10M100 39v10" stroke="#a16207" stroke-width="2"/><path class="cdx-brillo" d="M60 40l70 20" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0"/>` },
+  codi_portal: { capa: "atras", svg: `<g class="cdx-portal"><circle cx="100" cy="104" r="96" fill="none" stroke="#a855f7" stroke-width="7" stroke-dasharray="40 14" opacity=".9"/><circle cx="100" cy="104" r="86" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="10 18" opacity=".8"/></g><circle cx="100" cy="104" r="80" fill="#7c3aed" opacity=".14"/><g fill="#e9d5ff"><circle cx="30" cy="60" r="2"/><circle cx="172" cy="74" r="2.5"/><circle cx="160" cy="176" r="2"/><circle cx="36" cy="160" r="2.5"/></g>` },
   codi_kart: { capa: "frente", svg: `<g class="cdx-llama"><path d="M18 178q-14-4-16 6q10-2 16 2z" fill="#f97316"/><path d="M18 184q-12 2-12 10q8-6 14-6z" fill="#fde047"/></g><path d="M20 172q4-18 30-20h100q26 2 32 20l4 14H16z" fill="#ef4444" stroke="#7f1d1d" stroke-width="3" stroke-linejoin="round"/><path d="M40 160h120" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/><path d="M26 182h148v16H26z" fill="#991b1b" stroke="#7f1d1d" stroke-width="2"/><rect x="84" y="164" width="32" height="14" rx="4" fill="#fde047" stroke="#a16207" stroke-width="2"/><text x="100" y="175" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="900" fill="#7f1d1d">01</text><g fill="#111827" stroke="#475569" stroke-width="3"><circle cx="46" cy="188" r="12"/><circle cx="154" cy="188" r="12"/></g><g fill="#94a3b8"><circle cx="46" cy="188" r="4"/><circle cx="154" cy="188" r="4"/></g><path d="M172 150v18" stroke="#334155" stroke-width="4"/><rect x="164" y="144" width="22" height="8" rx="3" fill="#1f2937"/>` },
   codi_explorador: { capa: "cabeza", sinAntena: true, svg: `<ellipse cx="100" cy="52" rx="72" ry="13" fill="#d6b77a" stroke="#78501f" stroke-width="3"/><path d="M52 50C52 6 148 6 148 50Z" fill="#e9cf96" stroke="#78501f" stroke-width="3"/><path d="M54 42q46 10 92 0" stroke="#3f6212" stroke-width="7" fill="none"/><path d="M84 16q16-8 32 0" stroke="#fff" stroke-opacity=".4" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M128 40q12-16 26-10q-12 2-18 14z" fill="#22c55e" stroke="#166534" stroke-width="2"/>` },
   codi_banda_ninja: { capa: "cabeza", svg: `<rect x="38" y="54" width="124" height="14" rx="5" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5"/><rect x="92" y="55" width="16" height="12" rx="2" fill="#cbd5e1" stroke="#475569" stroke-width="2"/><path d="M160 60q20 4 30 18q-14-4-26-6zM160 64q14 12 18 30q-10-12-20-20z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2" stroke-linejoin="round"/>` },
@@ -179,6 +188,39 @@ export function ponerAccesorioTemporada(clave) {
 }
 let accesorioPuesto = (() => { try { return JSON.parse(localStorage.getItem("cc_cosm") || "{}").codi || null; } catch { return null; } })();
 /** Cambia el accesorio de Codi y redibuja los Codi que ya están en la página. */
+// 🥚→🏆 Codi evoluciona con tu nivel: cada etapa le suma detalles (insignia, colores, armadura, aura de leyenda).
+export const ETAPAS_CODI = [
+  { n: 0, desde: 1, nombre: "Chispa", desc: "Codi recién encendido." },
+  { n: 1, desde: 5, nombre: "Aprendiz", desc: "Gana su primera insignia en el pecho." },
+  { n: 2, desde: 15, nombre: "Programador", desc: "Bordes violeta, propulsores en los pies y más luces." },
+  { n: 3, desde: 30, nombre: "Experto", desc: "Armadura dorada y una estrella en el pecho." },
+  { n: 4, desde: 50, nombre: "Leyenda", desc: "Halo holográfico y chispas que lo rodean." },
+];
+export const etapaDeNivel = (nivel) => [...ETAPAS_CODI].reverse().find((e) => (nivel || 1) >= e.desde).n;
+let etapaPuesta = (() => { try { const v = Number(localStorage.getItem("cc_codi_etapa")); return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 0; } catch { return 0; } })();
+/** Cambia la etapa de Codi en toda la página (la decide tu nivel). Devuelve true si subió. */
+export function ponerEtapaCodi(etapa) {
+  etapa = Math.max(0, Math.min(4, Number(etapa) || 0));
+  try { localStorage.setItem("cc_codi_etapa", String(etapa)); } catch { /* nada */ }
+  if (etapa === etapaPuesta) return false;
+  const subio = etapa > etapaPuesta;
+  etapaPuesta = etapa;
+  redibujarCodis();
+  return subio;
+}
+const BORDES_ETAPA = [["#5ef2ff", "#b8ff3c"], ["#5ef2ff", "#b8ff3c"], ["#5ef2ff", "#a78bfa"], ["#ffd166", "#ff8a3d"], ["#5ef2ff", "#ff5ec4"]];
+function detallesEtapa(e, id) {
+  let atras = "", pecho = "", pies = "", cabeza = "";
+  if (e >= 1) pecho += `<g transform="translate(100 150)"><circle r="7" fill="${e >= 3 ? "#ffd166" : "#b8ff3c"}" stroke="#0d1530" stroke-width="2"/><path d="M0 -4l1.2 2.6 2.8.3-2.1 1.9.6 2.8L0 2.2l-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z" fill="#0d1530"/></g>`;
+  if (e >= 2) pies += `<g class="cdx-propulsor"><path d="M80 191q5 12 10 0z" fill="#a78bfa"/><path d="M110 191q5 12 10 0z" fill="#a78bfa"/><path d="M82 191q3 7 6 0z" fill="#fde68a"/><path d="M112 191q3 7 6 0z" fill="#fde68a"/></g>`;
+  if (e >= 3) cabeza += `<path d="M38 82q-6-30 22-40M162 82q6-30-22-40" stroke="#ffd166" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M62 140q38 14 76 0" stroke="#ffd166" stroke-width="3" fill="none"/>`;
+  if (e >= 4) {
+    atras += `<g class="cdx-halo"><ellipse cx="100" cy="24" rx="34" ry="8" fill="none" stroke="url(#${id}holo)" stroke-width="5"/></g>`;
+    atras += `<g class="cdx-orbita" fill="#fff"><circle cx="18" cy="96" r="3"/><circle cx="182" cy="110" r="2.5"/><circle cx="40" cy="30" r="2"/><circle cx="164" cy="36" r="2.4"/></g>`;
+  }
+  return { atras, pecho, pies, cabeza };
+}
+
 export function ponerAccesorioCodi(clave) {
   const nuevo = ACCESORIOS_CODI[clave] ? clave : null;
   if (nuevo === accesorioPuesto) return;
@@ -195,12 +237,15 @@ export function redibujarCodis() {
 }
 const capaAcc = (acc, capa, a, clave = "") => (acc && acc.capa === capa ? `<g class="cdx-acc cdx-acc-${capa}" data-acc="${clave}"><g class="cdx-acc-mueve">${typeof acc.svg === "function" ? acc.svg(a) : acc.svg}</g></g>` : "");
 // Los accesorios épicos y legendarios se mueven; los legendarios además sueltan destellos alrededor de Codi.
-const ACC_LEGENDARIOS = new Set(["codi_birrete", "codi_astronauta", "codi_alas", "codi_kart", "codi_jefe_final", "codi_jetpack"]);
+const ACC_LEGENDARIOS = new Set(["codi_birrete", "codi_astronauta", "codi_alas", "codi_samurai", "codi_portal", "codi_jefe_final", "codi_jetpack"]);
 const destellos = () => `<g class="cdx-destellos" aria-hidden="true">${[[24, 40, 0], [176, 52, .5], [14, 128, 1], [186, 140, 1.4], [100, 6, .8], [44, 186, 1.8]]
   .map(([x, y, d]) => `<path d="M${x} ${y - 7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fde68a" style="animation-delay:${d}s"/>`).join("")}</g>`;
 
 /** El SVG de Codi. tam en px (o null para que llene su contenedor). accesorio: clave de ACCESORIOS_CODI (por defecto el que tiene puesto). */
-export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "Codi, la mascota de CódigoCamp", accesorio } = {}) {
+export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "Codi, la mascota de CódigoCamp", accesorio, etapa } = {}) {
+  const et = etapa === undefined ? etapaPuesta : Math.max(0, Math.min(4, Number(etapa) || 0));
+  const det = detallesEtapa(et, `cdx${n + 1}`);
+  const borde = BORDES_ETAPA[et];
   const a = FRASES[animo] ? animo : "feliz";
   const claveAcc = accesorio === undefined ? (accesorioPuesto || accesorioTemporada) : accesorio;
   const acc = ACCESORIOS_CODI[claveAcc] || null;
@@ -229,7 +274,8 @@ export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "C
   <defs>
     <linearGradient id="${id}cab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f4677"/><stop offset=".55" stop-color="#1b2b52"/><stop offset="1" stop-color="#111b36"/></linearGradient>
     <linearGradient id="${id}cuerpo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25395f"/><stop offset="1" stop-color="#121d3a"/></linearGradient>
-    <linearGradient id="${id}borde" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2ff"/><stop offset="1" stop-color="#b8ff3c"/></linearGradient>
+    <linearGradient id="${id}borde" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${borde[0]}"/><stop offset="1" stop-color="${borde[1]}"/></linearGradient>
+    <linearGradient id="${id}holo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5ef2ff"/><stop offset=".5" stop-color="#ff5ec4"/><stop offset="1" stop-color="#ffd166"/></linearGradient>
     <linearGradient id="${id}visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${visor[0]}"/><stop offset="1" stop-color="${visor[1]}"/></linearGradient>
     <linearGradient id="${id}llama" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff4d2e"/><stop offset=".55" stop-color="#ff9d1c"/><stop offset="1" stop-color="#ffe25a"/></linearGradient>
     <radialGradient id="${id}aura" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
@@ -273,6 +319,15 @@ export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "C
     .codi-animado [data-acc=codi_capa] .cdx-acc-mueve{transform-origin:100px 136px;animation:cdxCapa 2.2s ease-in-out infinite}
     .codi-animado [data-acc=codi_astronauta] .cdx-acc-mueve{animation:cdxCasco 3.2s ease-in-out infinite}
     .codi-animado [data-acc=codi_kart] .cdx-acc-mueve{animation:cdxKart .32s steps(2) infinite}
+    .codi-animado .cdx-ondas{animation:cdxOndas 1s ease-in-out infinite}
+    .codi-animado .cdx-binario{animation:cdxBin 1.6s steps(2) infinite}
+    .codi-animado .cdx-portal{transform-box:view-box;transform-origin:100px 104px;animation:cdxGira 6s linear infinite}
+    .codi-animado .cdx-brillo{animation:cdxBrilla 3s ease-in-out infinite}
+    .codi-animado [data-acc=codi_dino] .cdx-acc-mueve,.codi-animado [data-acc=codi_chef] .cdx-acc-mueve{transform-origin:100px 54px;animation:cdxBalanceo 3s ease-in-out infinite}
+    @keyframes cdxOndas{0%,100%{opacity:.25}50%{opacity:1}}
+    @keyframes cdxBin{50%{opacity:.35}}
+    @keyframes cdxGira{to{transform:rotate(360deg)}}
+    @keyframes cdxBrilla{0%,70%,100%{opacity:0}80%{opacity:.9}}
     .codi-animado [data-acc=codi_jetpack] .cdx-acc-mueve{animation:cdxJet .5s ease-in-out infinite alternate}
     .codi-animado [data-acc=codi_escudo] .cdx-acc-mueve{animation:cdxCorona 2.8s ease-in-out infinite}
     .codi-animado .cdx-destellos path{transform-box:fill-box;transform-origin:center;animation:cdxDestello 2.2s ease-in-out infinite}
@@ -323,13 +378,21 @@ export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "C
     @keyframes cdxConfeti{0%{transform:translateY(-10px) rotate(0);opacity:0}15%{opacity:1}100%{transform:translateY(70px) rotate(300deg);opacity:0}}
     @media (prefers-reduced-motion:reduce){.codi-animado,.codi-animado *{animation:none!important}}
     .cdx-habla{opacity:0;transform-box:fill-box;transform-origin:center}
+    .codi-animado .cdx-halo{transform-box:fill-box;transform-origin:center;animation:cdxHalo 2.6s ease-in-out infinite}
+    .codi-animado .cdx-orbita{transform-box:view-box;transform-origin:100px 100px;animation:cdxGiraO 9s linear infinite}
+    .codi-animado .cdx-propulsor{animation:cdxPropulsa .35s steps(2) infinite}
+    @keyframes cdxHalo{50%{transform:translateY(-4px)}}
+    @keyframes cdxGiraO{to{transform:rotate(360deg)}}
+    @keyframes cdxPropulsa{50%{opacity:.55}}
   </style>
   <ellipse cx="100" cy="190" rx="50" ry="7" fill="#000" opacity=".28"/>
   <circle cx="100" cy="100" r="96" fill="url(#${id}aura)"/>
   ${extras(a, id)}
   ${ACC_LEGENDARIOS.has(claveAcc) ? destellos() : ""}
-  <g class="cdx-todo">
+  <g class="cdx-todo" data-etapa="${et}">
+    ${det.atras}
     ${capaAcc(acc, "atras", a, claveAcc)}
+    ${det.pies}
     <!-- cuerpo con sudadera -->
     <rect x="76" y="180" width="18" height="11" rx="5.5" fill="#0d1530" stroke="#5ef2ff" stroke-opacity=".5" stroke-width="2"/>
     <rect x="106" y="180" width="18" height="11" rx="5.5" fill="#0d1530" stroke="#5ef2ff" stroke-opacity=".5" stroke-width="2"/>
@@ -342,6 +405,7 @@ export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "C
     <g class="cdx-leds"><circle cx="72" cy="161" r="2.4" fill="#b8ff3c"/><circle cx="128" cy="161" r="2.4" fill="#5ef2ff"/>
       <circle cx="72" cy="174" r="2.4" fill="#5ef2ff"/><circle cx="128" cy="174" r="2.4" fill="#b8ff3c"/></g>
     <text x="100" y="179" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11" font-weight="900" fill="#b8ff3c">&lt;/&gt;</text>
+    ${det.pecho}
 
     ${capaAcc(acc, "cuello", a, claveAcc)}
     <!-- antena -->
@@ -362,6 +426,7 @@ export function codiSVG(animo = "feliz", { tam = 96, animado = true, titulo = "C
     <ellipse cx="66" cy="112" rx="7" ry="3.5" fill="#ff7aa8" opacity="${a === "alarma" || a === "dormido" ? 0 : .35}"/>
     <ellipse cx="134" cy="112" rx="7" ry="3.5" fill="#ff7aa8" opacity="${a === "alarma" || a === "dormido" ? 0 : .35}"/>
     <path d="M64 70q12-6 26-6" stroke="#fff" stroke-opacity=".22" stroke-width="4" stroke-linecap="round" fill="none"/>
+    ${acc?.sinAntena ? "" : det.cabeza}
     ${capaAcc(acc, "cara", a, claveAcc)}
     ${capaAcc(acc, "cabeza", a, claveAcc)}
     ${arriba ? (brazoIzqEsp ? brazoIzqEsp + brazoDerEsp : brazoIzq + brazoDer) : ""}

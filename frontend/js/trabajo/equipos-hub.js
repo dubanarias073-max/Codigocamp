@@ -1,7 +1,7 @@
 // Trabajo → 👥 Equipo: programar en grupo como en GitHub, con repositorios alojados en CódigoCamp.
 // Equipos e invitaciones, repositorios (código, commits, ramas, .zip), tareas en tablero, solicitudes de cambio
 // con revisión y fusión, actividad, miembros, la sesión en vivo (pareja) y cómo usarlo con Git en tu computador
-// (Conector, VS Code, GitHub Desktop). trabajo.js le pasa un «puente» con lo que necesita de Trabajo.
+// (Conector, tu editor, GitHub Desktop). trabajo.js le pasa un «puente» con lo que necesita de Trabajo.
 import { api, esc } from "/js/app.js";
 
 const E = (s) => esc(s ?? "");
@@ -116,7 +116,7 @@ export async function abrirEquipos(puente, inicio = {}) {
       <hr>
       <nav class="eq-otros">
         <button type="button" class="eq-item ${st.vista === "vivo" ? "on" : ""}" data-ir="vivo"><span class="eq-emoji-s">🔴</span><span class="eq-item-t"><b>Sesión en vivo</b><small>Editar a la vez con un enlace</small></span></button>
-        <button type="button" class="eq-item ${st.vista === "git" ? "on" : ""}" data-ir="git"><span class="eq-emoji-s">🔑</span><span class="eq-item-t"><b>Git en tu computador</b><small>Conector, VS Code, claves</small></span></button>
+        <button type="button" class="eq-item ${st.vista === "git" ? "on" : ""}" data-ir="git"><span class="eq-emoji-s">🔑</span><span class="eq-item-t"><b>Git en tu computador</b><small>Conector, editor y claves</small></span></button>
       </nav>`;
   }
   lado.addEventListener("click", async (e) => {
@@ -142,7 +142,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     main.innerHTML = `<div class="eq-bienvenida">
       <p class="eq-grande">👥</p><h2>Programa en equipo, como en GitHub</h2>
       <p class="eq-sub">Crea un equipo con tus compañeros: tendrán <b>repositorios Git</b> para el código, <b>tareas</b> para repartirse el trabajo y
-        <b>solicitudes de cambio</b> para revisar antes de unir. Funciona desde Trabajo y desde tu computador (Conector, VS Code, GitHub Desktop).</p>
+        <b>solicitudes de cambio</b> para revisar antes de unir. Funciona desde Trabajo y desde tu computador (Conector, tu editor o GitHub Desktop).</p>
       <div class="eq-pasos"><div><b>1</b><span>Crea el equipo e invita por @alias, código o correo</span></div><div><b>2</b><span>Crea un repositorio o sube tu proyecto</span></div>
         <div><b>3</b><span>Cada uno trabaja en su rama, hace push y abre una solicitud</span></div><div><b>4</b><span>El equipo revisa, aprueba y fusiona 🎉</span></div></div>
       <div class="eq-botones">${hay ? "" : `<button type="button" class="eq-b pri" data-crear>＋ Crear mi primer equipo</button>`}<button type="button" class="eq-b" data-vivo>🔴 Sesión en vivo rápida</button></div></div>`;
@@ -749,7 +749,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     const ejemplo = st.lista?.equipos?.length ? `${st.lista.base}/git/${st.lista.equipos[0].id}/mi-repo.git` : `${location.origin}/git/1/mi-repo.git`;
     main.innerHTML = `<div class="eq-pagina eq-estrecha"><button type="button" class="eq-volver solo-movil" data-volver-lado>‹ Equipo</button>
       <h2>🔑 Git en tu computador</h2>
-      <p class="eq-sub">Los repositorios del equipo funcionan con <b>cualquier Git</b>: el de tu PC con el <b>Conector</b>, VS Code, GitHub Desktop, la terminal… Igual que con GitHub.</p>
+      <p class="eq-sub">Los repositorios del equipo funcionan con <b>cualquier Git</b>: el de tu PC con el <b>Conector</b>, tu editor, GitHub Desktop, la terminal… Igual que con GitHub.</p>
       <div class="eq-tarjetas3">
         <div class="eq-paso"><b>1. Clona</b><pre class="eq-cmd">git clone ${E(ejemplo)}</pre><small>Copia la dirección exacta en Código → 📋 Dirección.</small></div>
         <div class="eq-paso"><b>2. Cuando Git pida usuario y contraseña</b><p>Usuario: <code>${E(correo)}</code></p><p>Contraseña: una <b>clave de Git</b> (abajo). Tu contraseña de CódigoCamp no sirve aquí.</p></div>

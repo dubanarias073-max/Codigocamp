@@ -38,8 +38,9 @@ function boton(i) {
   if (i.tuyo) return `<button class="bj" type="button" disabled>${iconoSVG("check", "btn-ic")} En tu colección</button>`;
   if (i.exclusivo) return `<button class="bj" type="button" disabled>${iconoSVG("cofre", "btn-ic")} Solo en cofres</button>`;
   const falta = i.precio - saldo;
-  if (falta > 0) return `<button class="bj" type="button" disabled>${iconoMoneda} ${i.precio} · te faltan ${falta}</button>`;
-  return `<button class="bj" type="button" data-c="${esc(i.clave)}">${iconoMoneda} ${i.precio} diamantes</button>`;
+  const antes = i.precio_antes ? `<s class="precio-antes">${i.precio_antes}</s> ` : "";
+  if (falta > 0) return `<button class="bj" type="button" disabled>${iconoMoneda} ${antes}${i.precio} · te faltan ${falta}</button>`;
+  return `<button class="bj${i.descuento ? " bj-oferta" : ""}" type="button" data-c="${esc(i.clave)}">${iconoMoneda} ${antes}${i.precio} diamantes</button>`;
 }
 
 /** Clases y estilo de la «vitrina» que el administrador eligió en el panel (3D, aura, brillo, destellos). */
@@ -56,17 +57,18 @@ function tarjeta(i) {
   const cos = COSMETICO.has(i.tipo);
   const vit = vitrina(Object.keys(i.vitrina || {}).length ? i.vitrina : VITRINA[i.clave]);
   return `<div class="tarjeta producto rareza-${esc(i.rareza)}${i.tuyo ? " tuyo" : ""}${cos ? " cosmetico" : ""}${vit.clases}"${vit.estilo} data-clave="${esc(i.clave)}" data-tipo="${esc(i.tipo)}">
-    <span class="producto-rango">${esc(RAREZA[i.rareza] || "Común")}</span>
+    <span class="producto-rango">${esc(RAREZA[i.rareza] || "Común")}</span>${i.descuento && !i.tuyo ? `<span class="producto-oferta">-${i.descuento}%</span>` : ""}
     ${cos ? `<div class="vista vista-${i.tipo}" data-prev="${esc(i.clave)}"></div>` : i.imagen && /^\/api\/admin-img\/[a-f0-9]+\.(png|jpe?g|webp|gif)$/.test(i.imagen) ? `<div class="vista vista-img"><img class="producto-img" src="${esc(i.imagen)}" alt="" loading="lazy" decoding="async"></div>` : (i.especial ? `<span class="ic ic-${esc(i.rareza)}" style="font-size:44px;line-height:1">${esc(i.icono)}</span>` : escenaArticulo(i.clave, "potenciador") ? `<div class="vista vista-potenciador cc-prev-escena">${escenaArticulo(i.clave, "potenciador")}</div>` : `<span class="ic ic-${esc(i.rareza)}">${iconoSVG(i.clave, "producto-icon")}</span>`)}
     <h3>${esc(i.nombre)}</h3><small>${esc(i.descripcion)}</small>
     ${cos && !["cursor", "efecto", "dedo", "teclado"].includes(i.tipo) ? `<button type="button" class="probar" data-probar="${esc(i.clave)}" data-tipo="${i.tipo}">${probando?.clave === i.clave ? "Dejar de probar" : "Probar"}</button>` : ""}
-    ${boton(i)}</div>`;
+    ${boton(i)}${cos && !i.exclusivo && i.precio ? `<button type="button" class="regalar" data-regalar="${esc(i.clave)}" title="Regalárselo a un amigo">🎁 Regalar</button>` : ""}</div>`;
 }
 
 document.querySelectorAll("#tabs [data-ic]").forEach((el) => { el.innerHTML = iconoSVG(el.dataset.ic, "tab-svg"); });
 // Lo más caro (y bacano) primero dentro de cada pestaña.
 const ORDEN_RAREZA = { legendario: 0, epico: 1, raro: 2, comun: 3 };
 const porValor = (a, b) => (ORDEN_RAREZA[a.rareza] ?? 4) - (ORDEN_RAREZA[b.rareza] ?? 4) || (b.precio || 0) - (a.precio || 0);
+let ofertasHasta = null, relojOfertas = null;
 function pintar() {
   document.querySelectorAll("#tabs [data-t]").forEach((b) => { b.classList.toggle("on", b.dataset.t === tab); b.setAttribute("aria-selected", b.dataset.t === tab); });
   $("ayudaTab").textContent = AYUDA[tab];
@@ -82,6 +84,7 @@ function pintar() {
   $("items").innerHTML = lista.length ? lista.map(tarjeta).join("") : '<p class="nota">Aún no tienes cosméticos. ¡Compra el primero o abre un cofre en Recompensas!</p>';
   observar();
   adornarLegendarios();
+  if (ofertasHasta) pintarOfertas();
 }
 
 /* Solo trabaja lo que se ve: la vista previa se arma cuando la tarjeta se acerca a la pantalla y las animaciones de las
@@ -97,10 +100,24 @@ function observar() {
   vigia = new IntersectionObserver((entradas) => {
     for (const e of entradas) {
       e.target.classList.toggle("fuera", !e.isIntersecting);
-      if (e.isIntersecting) e.target.querySelectorAll("[data-prev]:not([data-lista])").forEach(armarVista);
+      if (e.isIntersecting) e.target.querySelectorAll("[data-prev]:not([data-lista])").forEach(encolar);
     }
   }, { rootMargin: "300px 0px" });
   tarjetas.forEach((t) => { t.classList.add("fuera"); vigia.observe(t); });
+}
+/* Las vistas se arman de a una por cuadro (antes se armaban varias de golpe al bajar y el celular se trababa) */
+const cola = [];
+let armando = false;
+function encolar(el) {
+  if (el.dataset.enCola) return;
+  el.dataset.enCola = "1";
+  cola.push(el);
+  if (!armando) { armando = true; requestAnimationFrame(siguiente); }
+}
+function siguiente() {
+  const t0 = performance.now();
+  while (cola.length && performance.now() - t0 < 8) { const el = cola.shift(); if (el.isConnected && !el.dataset.lista) armarVista(el); }
+  if (cola.length) requestAnimationFrame(siguiente); else armando = false;
 }
 function armarVista(el) {
   el.dataset.lista = "1";
@@ -155,7 +172,28 @@ async function cargar() {
   items = t.items.map((i) => ({ ...i, tuyo: i.tuyo || tuyos.has(i.clave) }));
   $("iconoSaldo").innerHTML = iconoSVG("diamante", "icono-moneda");
   $("saldo-diamante").textContent = saldo;
+  ofertasHasta = t.ofertas_hasta ? new Date(t.ofertas_hasta) : null;
   pintar();
+  pintarOfertas();
+}
+
+// 🔥 Ofertas del día: 4 artículos rebajados que cambian a medianoche (con cuenta regresiva)
+function pintarOfertas() {
+  const caja = $("ofertas");
+  const lista = items.filter((i) => i.descuento);
+  caja.hidden = !lista.length;
+  if (!lista.length) return;
+  caja.innerHTML = `<div class="ofertas-cab"><h2>🔥 Ofertas del día</h2><span class="ofertas-reloj" id="ofertasReloj"></span></div>
+    <div class="rejilla ofertas-rejilla">${lista.map(tarjeta).join("")}</div>`;
+  caja.querySelectorAll("[data-prev]").forEach(armarVista);
+  const tic = () => {
+    const ms = (ofertasHasta || 0) - Date.now();
+    if (ms <= 0) { clearInterval(relojOfertas); cargar().catch(() => {}); return; }
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000);
+    const el = document.getElementById("ofertasReloj");
+    if (el) el.textContent = `⏳ Terminan en ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+  clearInterval(relojOfertas); tic(); relojOfertas = setInterval(tic, 1000);
 }
 
 function confeti() {
@@ -193,7 +231,10 @@ async function equipar(clave, tipo, poner) {
   } catch (x) { aviso(x.message, true); }
 }
 
+$("ofertas").onclick = (e) => $("items").onclick(e);
 $("items").onclick = async (e) => {
+  const rg = e.target.closest("[data-regalar]");
+  if (rg) { const it = items.find((x) => x.clave === rg.dataset.regalar); if (it) import("/js/regalos.js").then((m) => m.regalarArticulo(it)).catch((x) => aviso(x.message, true)); return; }
   const pr = e.target.closest("[data-probar]");
   if (pr) {
     const { probar: clave, tipo } = pr.dataset;

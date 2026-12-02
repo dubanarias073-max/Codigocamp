@@ -1,4 +1,4 @@
-// Cliente HTTP de Trabajo (como Postman / Thunder Client / REST Client de VS Code).
+// Cliente HTTP de Trabajo (como Postman o Thunder Client).
 // Cada colección es un archivo .http del proyecto (el mismo formato de la extensión REST Client), así se guarda con tu
 // proyecto, va en git y funciona igual con la cuenta y con la carpeta de tu equipo (Conector):
 //
@@ -104,6 +104,43 @@ export function comoCurl({ metodo, url, cabeceras, cuerpo }) {
   return [`curl -X ${metodo} ${s(url)}`, ...cabeceras.map(([k, v]) => `  -H ${s(`${k}: ${v}`)}`), ...(cuerpo ? [`  --data-raw ${s(cuerpo)}`] : [])].join(" \\\n");
 }
 
+/** Lo mismo con fetch de JavaScript. */
+export function comoFetch({ metodo, url, cabeceras, cuerpo }) {
+  const h = cabeceras.length ? `,\n  headers: {\n${cabeceras.map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n  }` : "";
+  const b = cuerpo ? `,\n  body: ${/^\s*[[{]/.test(cuerpo) ? `JSON.stringify(${cuerpo.trim()})` : JSON.stringify(cuerpo)}` : "";
+  return `const respuesta = await fetch(${JSON.stringify(url)}, {\n  method: ${JSON.stringify(metodo)}${h}${b}\n});\nconst datos = await respuesta.json();\nconsole.log(respuesta.status, datos);`;
+}
+
+/** Lo mismo con requests de Python. */
+export function comoPython({ metodo, url, cabeceras, cuerpo }) {
+  let json = null;
+  try { json = cuerpo ? JSON.parse(cuerpo) : null; } catch { json = null; }
+  const py = (v) => JSON.stringify(v, null, 4).replace(/\btrue\b/g, "True").replace(/\bfalse\b/g, "False").replace(/\bnull\b/g, "None");
+  const lineas = ["import requests", "", `respuesta = requests.request(`, `    ${JSON.stringify(metodo)},`, `    ${JSON.stringify(url)},`];
+  if (cabeceras.length) lineas.push(`    headers=${py(Object.fromEntries(cabeceras.filter(([k]) => !(json && /^content-type$/i.test(k)))))},`);
+  if (json !== null) lineas.push(`    json=${py(json)},`); else if (cuerpo) lineas.push(`    data=${JSON.stringify(cuerpo)},`);
+  lineas.push(")", "print(respuesta.status_code)", "print(respuesta.text)");
+  return lineas.join("\n");
+}
+
+const CLAVE_HIST = "cc-http-historial";
+function leerHistorial() { try { return JSON.parse(localStorage.getItem(CLAVE_HIST) || "[]"); } catch { return []; } }
+function anotarHistorial(entrada) {
+  const h = [entrada, ...leerHistorial().filter((x) => !(x.metodo === entrada.metodo && x.url === entrada.url && x.cuerpo === entrada.cuerpo))].slice(0, 40);
+  try { localStorage.setItem(CLAVE_HIST, JSON.stringify(h)); } catch { /* lleno */ }
+  return h;
+}
+const hace = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "ahora" : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
+
+/** Tipo de cuerpo según el Content-Type (como Postman: ninguno, JSON, formulario o texto). */
+function tipoCuerpo(p) {
+  const ct = (p.cabeceras.find((c) => c.k.toLowerCase() === "content-type" && c.on !== false)?.v || "").toLowerCase();
+  if (!p.cuerpo.trim() && !ct) return "ninguno";
+  if (/x-www-form-urlencoded/.test(ct)) return "form";
+  if (/json/.test(ct) || (!ct && /^\s*[[{]/.test(p.cuerpo))) return "json";
+  return "texto";
+}
+
 /** JSON con colores (sin librerías). */
 export function jsonBonito(texto) {
   let obj;
@@ -140,8 +177,8 @@ export class VisorHTTP {
    * @param {{ ruta?: string, titulo?: string, texto: string, guardar: (texto:string) => void, enviar: (peticion) => Promise<object>,
    *           botones?: {texto:string, titulo:string, fn:() => void}[], aviso?: (t:string, tipo?:string) => void }} o
    */
-  constructor({ ruta = "", titulo = "", texto, guardar, enviar, botones = [], aviso = () => {} }) {
-    Object.assign(this, { ruta, titulo, texto, guardarTexto: guardar, enviarFn: enviar, botones, aviso });
+  constructor({ ruta = "", titulo = "", texto, guardar, enviar, botones = [], aviso = () => {}, via = null }) {
+    Object.assign(this, { ruta, titulo, texto, guardarTexto: guardar, enviarFn: enviar, botones, aviso, viaCtl: via });
     this.esImagen = true;
     this.especial = true;
     this.raiz = document.createElement("div");
@@ -161,6 +198,7 @@ export class VisorHTTP {
     this.raiz.addEventListener("submit", (e) => { e.preventDefault(); this.#enviar(); });
     this.raiz.addEventListener("input", (e) => this.#entrada(e));
     this.raiz.addEventListener("change", (e) => this.#entrada(e));
+    this.raiz.addEventListener("toggle", (e) => { if (e.target.matches?.("[data-hist-det]")) this.histAbierto = e.target.open; }, true);
     this.raiz.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); this.#enviar(); }
       if (e.target.matches("textarea, input")) e.stopPropagation();
@@ -198,21 +236,24 @@ export class VisorHTTP {
         <div class="vh-lista" data-lista></div>
         <button type="button" class="btn sm" data-accion="nueva">＋ Nueva petición</button>
         <details class="vh-vars" ${this.col.variables.length ? "open" : ""}><summary>Variables <small>{{nombre}}</small></summary><div data-vars></div></details>
+        <details class="vh-vars vh-hist" ${this.histAbierto ? "open" : ""} data-hist-det><summary>Historial <small data-hist-n></small></summary><div data-hist></div></details>
       </aside>
       <section class="vh-main">
         <form class="vh-linea" data-form>
           <select data-campo="metodo" class="vh-metodo m-${esc(this.actual.metodo)}" aria-label="Método">${METODOS.map((m) => `<option ${m === this.actual.metodo ? "selected" : ""}>${m}</option>`).join("")}</select>
           <input data-campo="url" class="vh-url" value="${esc(this.actual.url)}" placeholder="https://api.ejemplo.com/recurso o {{base}}/ruta" spellcheck="false" aria-label="Dirección">
+          ${this.viaCtl ? `<select data-via class="vh-via-sel" title="Desde dónde sale la petición" aria-label="Enviar desde">${[["auto", "🔀 Automático"], ["servidor", "☁️ Nube"], ["equipo", "💻 Mi equipo"]].map(([v, t]) => `<option value="${v}" ${this.viaCtl.valor() === v ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
           <button type="submit" class="btn pri vh-enviar">Enviar ▶</button>
         </form>
         <div class="vh-nombre"><input data-campo="nombre" value="${esc(this.actual.nombre)}" aria-label="Nombre de la petición" placeholder="Nombre de la petición">
-          <button type="button" class="btn sm ghost" data-accion="curl" title="Copiar como comando curl">curl</button><button type="button" class="btn sm ghost" data-accion="duplicar" title="Duplicar">⧉</button><button type="button" class="btn sm ghost" data-accion="borrar" title="Borrar petición">🗑</button></div>
+          <select class="btn sm ghost vh-codigo" data-codigo title="Copiar como código" aria-label="Copiar como código"><option value="">&lt;/&gt; Código</option><option value="curl">Copiar como curl</option><option value="fetch">Copiar como fetch (JS)</option><option value="python">Copiar como Python</option></select><button type="button" class="btn sm ghost" data-accion="duplicar" title="Duplicar">⧉</button><button type="button" class="btn sm ghost" data-accion="borrar" title="Borrar petición">🗑</button></div>
         <div class="vh-tabs" role="tablist">${[["parametros", "Parámetros"], ["cabeceras", "Encabezados"], ["cuerpo", "Cuerpo"], ["auth", "Autorización"], ["opciones", "Opciones"]].map(([k, t]) => `<button type="button" role="tab" data-pestana="${k}" class="${this.pestana === k ? "on" : ""}">${t}${k === "cabeceras" && this.actual.cabeceras.length ? ` <small>${this.actual.cabeceras.length}</small>` : ""}</button>`).join("")}</div>
         <div class="vh-panel" data-panel></div>
         <div class="vh-respuesta" data-respuesta></div>
       </section>`;
     this.#pintarLista();
     this.#pintarVars();
+    this.#pintarHistorial();
     this.#pintarPanel();
     this.#pintarRespuesta();
   }
@@ -221,6 +262,14 @@ export class VisorHTTP {
     if (!l) return;
     l.innerHTML = this.col.peticiones.map((p, i) => { const r = this.respuestas.get(i); return `<button type="button" class="vh-item ${i === this.sel ? "on" : ""}" data-sel="${i}"><span class="vh-m m-${esc(p.metodo)}">${esc(p.metodo)}</span><b>${esc(p.nombre || p.url)}</b>${r ? `<small class="vh-st s${String(r.status || 0)[0]}">${r.status || "✕"}</small>` : ""}</button>`; }).join("");
   }
+  #pintarHistorial() {
+    const c = this.raiz.querySelector("[data-hist]");
+    if (!c) return;
+    const h = leerHistorial();
+    this.raiz.querySelector("[data-hist-n]").textContent = h.length ? `(${h.length})` : "";
+    c.innerHTML = h.length ? `${h.map((x, i) => `<button type="button" class="vh-item vh-hist-item" data-hist-i="${i}" title="${esc(x.url)}"><span class="vh-m m-${esc(x.metodo)}">${esc(x.metodo)}</span><b>${esc(x.url.replace(/^https?:\/\//, ""))}</b><small class="vh-st s${String(x.status || 0)[0]}">${x.status || "✕"}</small><i>${hace(x.t)}</i></button>`).join("")}
+      <button type="button" class="btn sm ghost" data-accion="hist-borrar">Borrar historial</button>` : '<p class="vh-ayuda">Aquí quedan las últimas peticiones que envías.</p>';
+  }
   #pintarVars() {
     const c = this.raiz.querySelector("[data-vars]");
     if (!c) return;
@@ -228,13 +277,20 @@ export class VisorHTTP {
       <button type="button" class="btn sm ghost" data-accion="var-nueva">＋ Variable</button>`;
   }
   #kv(lista, tipo) {
-    return `<div class="vh-tabla">${lista.map((x, i) => `<div class="vh-kv"><input type="checkbox" data-${tipo}="${i}" data-parte="on" ${x.on !== false ? "checked" : ""} aria-label="Usar"><input data-${tipo}="${i}" data-parte="k" value="${esc(x.k)}" placeholder="${tipo === "par" ? "parámetro" : "Encabezado"}"><input data-${tipo}="${i}" data-parte="v" value="${esc(x.v)}" placeholder="valor"><button type="button" class="vh-x" data-quitar-${tipo}="${i}" aria-label="Quitar">✕</button></div>`).join("")}
-      <button type="button" class="btn sm ghost" data-accion="${tipo}-nuevo">＋ ${tipo === "par" ? "Parámetro" : "Encabezado"}</button></div>`;
+    return `<div class="vh-tabla">${lista.map((x, i) => `<div class="vh-kv"><input type="checkbox" data-${tipo}="${i}" data-parte="on" ${x.on !== false ? "checked" : ""} aria-label="Usar"><input data-${tipo}="${i}" data-parte="k" value="${esc(x.k)}" placeholder="${tipo === "cab" ? "Encabezado" : "clave"}"><input data-${tipo}="${i}" data-parte="v" value="${esc(x.v)}" placeholder="valor"><button type="button" class="vh-x" data-quitar-${tipo}="${i}" aria-label="Quitar">✕</button></div>`).join("")}
+      <button type="button" class="btn sm ghost" data-accion="${tipo}-nuevo">＋ ${tipo === "par" ? "Parámetro" : tipo === "form" ? "Campo" : "Encabezado"}</button></div>`;
   }
   #parametros() {
     const url = this.actual.url, i = url.indexOf("?");
     if (i < 0) return [];
     return url.slice(i + 1).split("&").filter(Boolean).map((par) => { const [k, ...v] = par.split("="); return { k: decodeURIComponent(k.replace(/\+/g, " ")), v: decodeURIComponent(v.join("=").replace(/\+/g, " ")), on: true }; });
+  }
+  #formulario() {
+    return this.actual.cuerpo.split("&").filter(Boolean).map((par) => { const [k, ...v] = par.split("="); const d = (t) => { try { return decodeURIComponent(t.replace(/\+/g, " ")); } catch { return t; } }; return { k: d(k), v: d(v.join("=")), on: true }; });
+  }
+  #ponerFormulario(lista) {
+    const enc = (t) => (/\{\{.*\}\}/.test(t) ? t : encodeURIComponent(t));
+    this.actual.cuerpo = lista.filter((x) => x.on !== false && (x.k || x.v)).map((x) => `${enc(x.k)}=${enc(x.v)}`).join("&");
   }
   #ponerParametros(lista) {
     const base = this.actual.url.split("?")[0];
@@ -264,9 +320,13 @@ export class VisorHTTP {
     else if (this.pestana === "cabeceras") c.innerHTML = this.#kv(p.cabeceras, "cab") + '<p class="vh-ayuda">Ejemplos: Content-Type: application/json · Accept: application/json. Desmarca uno para dejarlo guardado sin enviarlo.</p>';
     else if (this.pestana === "cuerpo") {
       const sinCuerpo = ["GET", "HEAD"].includes(p.metodo);
+      const tc = tipoCuerpo(p);
+      const tipos = [["ninguno", "Ninguno"], ["json", "JSON"], ["form", "x-www-form-urlencoded"], ["texto", "Texto"]];
+      const form = tc === "form" ? p.cuerpo.split("&").filter(Boolean).map((par) => { const [k, ...v] = par.split("="); const d = (t) => { try { return decodeURIComponent(t.replace(/\+/g, " ")); } catch { return t; } }; return { k: d(k), v: d(v.join("=")), on: true }; }) : [];
       c.innerHTML = `${sinCuerpo ? `<p class="vh-ayuda">Las peticiones ${p.metodo} no llevan cuerpo. Cambia a POST, PUT o PATCH para enviar datos.</p>` : ""}
-        <div class="vh-cuerpo-barra"><button type="button" class="btn sm ghost" data-accion="formatear">Dar formato al JSON</button><span class="vh-ayuda" data-json-estado></span></div>
-        <textarea class="vh-cuerpo" data-campo="cuerpo" spellcheck="false" placeholder='{"nombre": "Ana"}' ${sinCuerpo ? "disabled" : ""}>${esc(p.cuerpo)}</textarea>`;
+        <div class="vh-tipos-cuerpo" role="radiogroup">${tipos.map(([v, t]) => `<label><input type="radio" name="vh-tc" value="${v}" data-tipo-cuerpo ${tc === v ? "checked" : ""} ${sinCuerpo ? "disabled" : ""}> ${t}</label>`).join("")}</div>
+        ${tc === "form" ? this.#kv(form, "form") : tc === "ninguno" ? '<p class="vh-ayuda">Esta petición no envía cuerpo.</p>' : `<div class="vh-cuerpo-barra">${tc === "json" ? '<button type="button" class="btn sm ghost" data-accion="formatear">Dar formato al JSON</button>' : ""}<span class="vh-ayuda" data-json-estado></span></div>
+        <textarea class="vh-cuerpo" data-campo="cuerpo" spellcheck="false" placeholder='${tc === "json" ? '{"nombre": "Ana"}' : "texto"}' ${sinCuerpo ? "disabled" : ""}>${esc(p.cuerpo)}</textarea>`}`;
       this.#estadoJson();
     } else if (this.pestana === "auth") {
       const a = this.#auth();
@@ -275,7 +335,10 @@ export class VisorHTTP {
         ${a.tipo === "basic" ? `<label>Usuario <input data-auth="usuario" value="${esc(a.usuario)}"></label><label>Contraseña <input data-auth="clave" type="password" value="${esc(a.clave)}"></label>` : ""}
         <p class="vh-ayuda">💡 Guarda el token en una variable (@token = …) para usarlo en todas las peticiones como {{token}}.</p></div>`;
     } else c.innerHTML = `<label class="vh-op"><input type="checkbox" data-verificar ${this.verificar ? "checked" : ""}> Verificar el certificado HTTPS (desactívalo solo para tu servidor de pruebas con certificado propio)</label>
-      <p class="vh-ayuda">Quién hace la petición: a <b>localhost</b> → tu servidor encendido en Trabajo o, con la carpeta de tu equipo abierta, tu equipo (Conector). A <b>internet</b> → el servidor de CódigoCamp (como Postman, sin bloqueos CORS). Por seguridad, desde el servidor no se puede llegar a redes internas.</p>`;
+      <p class="vh-ayuda"><b>Enviar desde</b> (junto al botón Enviar):</p>
+      <ul class="vh-ayuda vh-lista-ayuda"><li><b>🔀 Automático</b>: a <b>localhost</b> va a tu servidor encendido en Trabajo (o a los archivos de la vista previa en localhost:5173); con tu equipo conectado, a tu computador. A <b>internet</b> sale por la nube de CódigoCamp (sin bloqueos CORS) o, si trabajas conectado a tu equipo, desde tu equipo.</li>
+      <li><b>☁️ Nube</b>: siempre desde el servidor de CódigoCamp (no llega a redes internas, por seguridad).</li>
+      <li><b>💻 Mi equipo</b>: siempre desde tu computador con el Conector, como curl en tu terminal (llega a tu localhost y a tu red).</li></ul>`;
   }
   #estadoJson() {
     const e = this.raiz.querySelector("[data-json-estado]");
@@ -289,7 +352,7 @@ export class VisorHTTP {
     if (!c) return;
     const r = this.respuestas.get(this.sel);
     if (this.enviando === this.sel) { c.innerHTML = '<div class="vh-esperando"><span class="vh-spin"></span>Enviando…</div>'; return; }
-    if (!r) { c.innerHTML = '<div class="vh-vacio-caja"><span class="vh-vacio-ico" aria-hidden="true">⚡</span><b>Aquí verás la respuesta</b><p class="vh-ayuda">Escribe la dirección y pulsa <b>Enviar</b> (o Ctrl+Enter). Funciona con tu servidor de Trabajo (localhost), con APIs de internet y, con el Conector, con tu computador.</p></div>'; return; }
+    if (!r) { c.innerHTML = '<div class="vh-vacio-caja"><span class="vh-vacio-ico" aria-hidden="true">⚡</span><b>Aquí verás la respuesta</b><p class="vh-ayuda">Escribe la dirección y pulsa <b>Enviar</b> (o Ctrl+Enter). Funciona en la nube (tu servidor de Trabajo en localhost y APIs de internet) y conectado a tu equipo (tu localhost y tu red).</p></div>'; return; }
     if (r.error) { c.innerHTML = `<div class="vh-error"><b>No hubo respuesta</b><p>${esc(r.error)}</p></div>`; return; }
     const tipo = (r.cabeceras.find(([k]) => k.toLowerCase() === "content-type")?.[1] || "").toLowerCase();
     const texto = r.texto;
@@ -320,15 +383,27 @@ export class VisorHTTP {
       this.respuestas.set(i, { ...r, bytes: bytes.length, texto: new TextDecoder().decode(bytes), ms: r.ms ?? Math.round(performance.now() - inicio),
         urlImg: /^image\//i.test(tipo) ? URL.createObjectURL(new Blob([bytes], { type: tipo })) : null });
       if (this.vistaResp === "vista" && !/^image\/|html/i.test(tipo)) this.vistaResp = "bonito";
-    } catch (e) { this.respuestas.set(i, { error: e.message || String(e) }); }
+      anotarHistorial({ metodo: this.actual.metodo, url: this.actual.url, cabeceras: this.actual.cabeceras, cuerpo: this.actual.cuerpo, status: r.status, ms: r.ms, t: Date.now() });
+    } catch (e) {
+      this.respuestas.set(i, { error: e.message || String(e) });
+      anotarHistorial({ metodo: this.actual.metodo, url: this.actual.url, cabeceras: this.actual.cabeceras, cuerpo: this.actual.cuerpo, status: 0, t: Date.now() });
+    }
+    this.#pintarHistorial();
     this.enviando = null;
     if (this.sel === i) this.#pintarRespuesta();
     this.#pintarLista();
   }
   #clic(e) {
-    const t = e.target.closest("[data-boton],[data-sel],[data-pestana],[data-accion],[data-vresp],[data-quitar-par],[data-quitar-cab],[data-quitar-var]");
+    const t = e.target.closest("[data-boton],[data-sel],[data-pestana],[data-accion],[data-vresp],[data-quitar-par],[data-quitar-cab],[data-quitar-var],[data-quitar-form],[data-hist-i]");
     if (!t) return;
     if (t.dataset.sel !== undefined) { this.sel = Number(t.dataset.sel); this.#pintar(); return; }
+    if (t.dataset.histI !== undefined) {
+      const x = leerHistorial()[Number(t.dataset.histI)];
+      if (!x) return;
+      this.col.peticiones.push({ nombre: `${x.metodo} ${x.url.replace(/^https?:\/\/[^/]+/, "") || "/"}`.slice(0, 60), metodo: x.metodo, url: x.url, cabeceras: structuredClone(x.cabeceras || []), cuerpo: x.cuerpo || "" });
+      this.sel = this.col.peticiones.length - 1; this.histAbierto = true; this.#guardar(); this.#pintar(); return;
+    }
+    if (t.dataset.quitarForm !== undefined) { const l = this.#formulario(); l.splice(Number(t.dataset.quitarForm), 1); this.#ponerFormulario(l); this.#guardar(); this.#pintarPanel(); return; }
     if (t.dataset.boton !== undefined) { this.botones[Number(t.dataset.boton)]?.fn(); return; }
     if (t.dataset.pestana) { this.pestana = t.dataset.pestana; this.#pintar(); return; }
     if (t.dataset.vresp) { this.vistaResp = t.dataset.vresp; this.#pintarRespuesta(); return; }
@@ -344,6 +419,8 @@ export class VisorHTTP {
     else if (a === "var-nueva") { this.col.variables.push({ nombre: this.col.variables.length ? "" : "base", valor: this.col.variables.length ? "" : "http://localhost:8000" }); this.#guardar(); this.#pintarVars(); }
     else if (a === "formatear") { try { this.actual.cuerpo = JSON.stringify(JSON.parse(this.actual.cuerpo), null, 2); this.#guardar(); this.#pintarPanel(); } catch (x) { this.aviso(`El cuerpo no es JSON válido: ${x.message}`, "error"); } }
     else if (a === "curl") navigator.clipboard?.writeText(comoCurl(prepararPeticion(this.actual, this.col.variables))).then(() => this.aviso("Comando curl copiado."));
+    else if (a === "hist-borrar") { try { localStorage.removeItem(CLAVE_HIST); } catch { /* nada */ } this.histAbierto = true; this.#pintarHistorial(); }
+    else if (a === "form-nuevo") { const l = this.#formulario(); l.push({ k: `campo${l.length + 1}`, v: "", on: true }); this.#ponerFormulario(l); this.#guardar(); this.#pintarPanel(); }
     else if (a === "copiar-resp") { const r = this.respuestas.get(this.sel); if (r?.texto !== undefined) navigator.clipboard?.writeText(r.texto).then(() => this.aviso("Respuesta copiada.")); }
   }
   #entrada(e) {
@@ -368,6 +445,24 @@ export class VisorHTTP {
       return;
     }
     if (el.matches("[data-verificar]")) this.verificar = el.checked;
+    if (el.matches("[data-hist-det]")) this.histAbierto = el.open;
+    if (el.matches("[data-codigo]") && el.value) {
+      const pet = prepararPeticion(this.actual, this.col.variables);
+      const txt = el.value === "fetch" ? comoFetch(pet) : el.value === "python" ? comoPython(pet) : comoCurl(pet);
+      navigator.clipboard?.writeText(txt).then(() => this.aviso(`Copiado como ${el.options[el.selectedIndex].text.replace("Copiar como ", "")}.`));
+      el.value = ""; return;
+    }
+    if (el.matches("[data-tipo-cuerpo]") && e.type === "change") {
+      const v = el.value, p = this.actual;
+      p.cabeceras = p.cabeceras.filter((c) => c.k.toLowerCase() !== "content-type");
+      if (v === "ninguno") p.cuerpo = "";
+      else if (v === "json") { p.cabeceras.push({ k: "Content-Type", v: "application/json", on: true }); if (!/^\s*[[{]/.test(p.cuerpo)) p.cuerpo = "{\n  \n}"; }
+      else if (v === "form") { p.cabeceras.push({ k: "Content-Type", v: "application/x-www-form-urlencoded", on: true }); if (/^\s*[[{]/.test(p.cuerpo)) { try { p.cuerpo = new URLSearchParams(Object.entries(JSON.parse(p.cuerpo)).map(([k, x]) => [k, typeof x === "object" ? JSON.stringify(x) : String(x)])).toString(); } catch { p.cuerpo = ""; } } }
+      else p.cabeceras.push({ k: "Content-Type", v: "text/plain; charset=utf-8", on: true });
+      this.#guardar(); this.#pintar(); return;
+    }
+    if (el.dataset.form !== undefined) { const l = this.#formulario(); const x = l[Number(el.dataset.form)]; if (!x) return; if (el.dataset.parte === "on") x.on = el.checked; else x[el.dataset.parte] = el.value; this.#ponerFormulario(el.dataset.parte === "on" && !el.checked ? l.filter((y) => y !== x) : l); this.#guardar(); if (el.dataset.parte === "on") this.#pintarPanel(); return; }
+    if (el.matches("[data-via]") && this.viaCtl) { this.viaCtl.cambiar(el.value); this.aviso(el.value === "equipo" ? "Las peticiones saldrán desde tu equipo (Conector)." : el.value === "servidor" ? "Las peticiones saldrán desde la nube de CódigoCamp." : "Automático: se elige el mejor camino para cada dirección."); }
   }
 }
 

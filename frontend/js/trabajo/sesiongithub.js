@@ -1,4 +1,4 @@
-// «Iniciar sesión con GitHub» en Trabajo, como en VS Code: cuando git push / pull / clone necesita permiso,
+// «Iniciar sesión con GitHub» en Trabajo, como en un editor profesional: cuando git push / pull / clone necesita permiso,
 // se abre un cuadro con el botón de GitHub. Dos formas (las decide el servidor, ver backend/rutas/github.py):
 //   · web          → ventana emergente de GitHub; al volver, la página /auth/github/callback/ entrega el token.
 //   · dispositivo  → código de 8 letras que se escribe en github.com/login/device (como `gh auth login`).
@@ -33,7 +33,7 @@ export class SesionGitHub {
     this.enCurso = null;
   }
 
-  // Varias cuentas de GitHub (como en VS Code: «Cuentas»). Se guardan las que marcaste «Recordar» en localStorage y las
+  // Varias cuentas de GitHub (como en un editor profesional: «Cuentas»). Se guardan las que marcaste «Recordar» en localStorage y las
   // demás solo en esta pestaña (sessionStorage). Una está activa: es la que usan git push / pull / clone.
   leer() {
     const cuentas = new Map();

@@ -100,7 +100,7 @@ html:has(.trabajo-pagina) { height: 100%; }
 .arbol:focus-within .fila.sel:not(.edicion) { border-color: color-mix(in srgb, var(--cy) 60%, transparent); }
 .fila.activo .nom { font-weight: 800; color: var(--cy); }
 .fila .nom { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-/* Colores de Git (como VS Code) */
+/* Colores de Git (como en un editor profesional) */
 .fila.g-M .nom, .pestana.g-M .nom { color: #e2c08d; }
 .fila.g-U .nom, .fila.g-A .nom, .pestana.g-U .nom, .pestana.g-A .nom { color: #73c991; }
 .fila.g-C .nom, .pestana.g-C .nom { color: #f48771; }
@@ -381,7 +381,7 @@ button.estado-item:hover { background: var(--hover); color: var(--cy); }
 
 .visor-imagen .visor-texto { align-self: stretch; flex: 1; min-height: 200px; margin: 0; padding: 14px 16px; overflow: auto; border-radius: 10px; background: var(--campo-bg); color: var(--txt); font: 12.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
 
-/* ---- Como VS Code: editor Monaco, paleta (Ctrl+P), buscar en archivos, Git y problemas ---- */
+/* ---- Como un editor profesional: editor Monaco, paleta (Ctrl+P), buscar en archivos, Git y problemas ---- */
 .ed.ed-monaco { position: absolute; inset: 0; display: block; padding: 0; }
 .ed.ed-monaco[hidden] { display: none; }
 .paleta-fondo { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding-top: 8vh; background: rgba(4, 6, 16, .35); }
@@ -778,7 +778,7 @@ body.zen .editor-tarjeta { border-radius: 0; }
 .ed-tactil[data-aviso]::after{content:attr(data-aviso);position:fixed;left:50%;bottom:120px;transform:translateX(-50%);padding:8px 14px;border-radius:999px;
   background:#111827;color:#fff;font:700 13px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.4);pointer-events:none}
 
-/* Panel PUERTOS (como VS Code) */
+/* Panel PUERTOS (como en un editor profesional) */
 .puertos{overflow:auto;height:100%;padding:6px 10px;font-size:12.5px}
 .cuenta-puertos{display:inline-grid;place-items:center;min-width:16px;height:16px;margin-left:6px;padding:0 4px;border-radius:8px;background:var(--acento,#0e7cff);color:#fff;font-size:10px;font-weight:700}
 .puertos-tabla{width:100%;border-collapse:collapse}
@@ -1012,7 +1012,7 @@ html[data-tema="oscuro"] .ed-error-movil, .tema-oscuro .ed-error-movil { backgro
 .docs-vacio { color: var(--sub); text-align: center; padding: 18px; }
 @media (max-width: 560px) { .docs-fila { grid-template-columns: 38px minmax(0, 1fr) auto; } .docs-fila [data-a="bajar"], .docs-fila [data-a="borrar"] { display: none; } }
 
-/* ===== Terminal REAL del equipo (xterm.js + pseudo-terminal, como VS Code) ===== */
+/* ===== Terminal REAL del equipo (xterm.js + pseudo-terminal, como en un editor profesional) ===== */
 #terminalPanel { --term-fondo: #0b1220; }
 .term.term-real { padding: 0; background: var(--term-fondo); overflow: hidden; cursor: auto; }
 .term-real .xterm { height: 100%; padding: 6px 0 2px 10px; box-sizing: border-box; }
@@ -1030,7 +1030,7 @@ html[data-tema="oscuro"] .ed-error-movil, .tema-oscuro .ed-error-movil { backgro
 .ide-aviso span { min-width: 0; }
 .ide-avisos { max-width: calc(100vw - 16px); }
 
-/* ===== Terminales (como VS Code): con 2 o más, la lista va en una columna a la derecha ===== */
+/* ===== Terminales (como en un editor profesional): con 2 o más, la lista va en una columna a la derecha ===== */
 .term-zona { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .term-zona[hidden] { display: none; }
 .term-equipo { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 220px; height: 26px; padding: 0 10px; margin-right: 4px;
@@ -1080,7 +1080,7 @@ html[data-tema="oscuro"] .ed-error-movil, .tema-oscuro .ed-error-movil { backgro
 .exp-ruta-migas .actual { color: #a78bfa; font-weight: 800; }
 @media (max-width: 760px) { .exp-ruta button { padding: 6px 8px; font-size: 13px; } .exp-ruta-subir { width: 34px; height: 32px; } }
 
-/* ===== Migas navegables (como los breadcrumbs de VS Code) ===== */
+/* ===== Migas navegables (como en un editor profesional) ===== */
 .migas .miga { padding: 1px 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .migas .miga:hover, .migas .miga:focus-visible { background: var(--hover); color: var(--txt); outline: none; }
 .migas-menu { position: fixed; z-index: 60; width: min(300px, calc(100vw - 16px)); max-height: min(420px, 60vh); display: flex; flex-direction: column;
@@ -1099,7 +1099,7 @@ html[data-tema="oscuro"] .ed-error-movil, .tema-oscuro .ed-error-movil { backgro
 .migas-menu .mm-item i { opacity: .6; font-style: normal; }
 .migas-menu .mm-cargando { padding: 10px; opacity: .7; }
 @media (pointer: coarse) { .migas-menu .mm-item { padding: 11px 10px; } }
-/* Explorador del equipo (Abrir): lista vertical de carpetas y archivos, como VS Code */
+/* Explorador del equipo (Abrir): lista vertical de carpetas y archivos, como en un editor profesional */
 .dialogo-carpetas .cf-lista { display: flex; flex-direction: column; gap: 2px; grid-template-columns: none; }
 .dialogo-carpetas .cf-lista .cf-item { border-color: transparent; background: none; padding: 7px 10px; flex: none; }
 .dialogo-carpetas .cf-lista .cf-item:hover { background: var(--hover); border-color: transparent; }
@@ -1358,3 +1358,15 @@ tr:hover .vbd-borrar, .vbd-borrar:focus { opacity: .8; }
 .tx-lista { display: grid; justify-items: center; gap: 8px; text-align: center; } .tx-lista input { width: 100%; }
 .tx-botones { display: flex; gap: 8px; }
 @media (max-width: 760px) { .tx-hist { grid-template-columns: 1fr; } .tx-hist aside { border-right: 0; max-height: 30vh; } }
+/* Enviar desde: automático, nube o mi equipo */
+.vh-via-sel { flex: none; max-width: 150px; font-size: 12.5px; font-weight: 700; }
+.vh-lista-ayuda { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+@media (max-width: 700px) { .vh-via-sel { max-width: none; flex: 1; } }
+/* Cliente HTTP estilo Postman: historial, tipos de cuerpo y copiar como código */
+.vh-hist [data-hist] { display: grid; gap: 2px; max-height: 260px; overflow: auto; }
+.vhttp .vh-hist-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 7px; }
+.vh-hist-item b { font: 12px ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vh-hist-item i { grid-column: 2 / 4; font-style: normal; font-size: 11px; color: var(--sub); }
+.vh-tipos-cuerpo { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 8px; font-size: 13px; }
+.vh-tipos-cuerpo label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.vhttp .vh-codigo { flex: none; width: 132px; padding: 4px 8px; font-size: 12.5px; cursor: pointer; }

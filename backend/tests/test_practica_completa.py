@@ -152,8 +152,9 @@ class PracticaCompletaTest(Base):
         self.assertEqual(self.post(self.ana, "/api/certificados/", {"curso_id": etapa["curso_id"], "etapa_id": etapa["etapa_id"]}).status_code, 400)
 
 
-class SinProyectosGuiadosTest(Base):
-    def test_ya_no_existen(self):
-        self.assertEqual(self.get(self.ana, "/api/proyectos-guiados/").status_code, 404)
+class ProyectosGuiadosVuelvenTest(Base):
+    def test_existen_con_su_logro(self):
+        # Volvieron como proyectos paso a paso (Práctica → Proyectos) y terminar uno vuelve a dar el logro «Constructor»
+        self.assertEqual(self.get(self.ana, "/api/proyectos-guiados/").status_code, 200)
         from servicios.enganche import lista_logros
-        self.assertNotIn("primer_proyecto", [l["clave"] for l in lista_logros(self.uid)])
+        self.assertIn("primer_proyecto", [l["clave"] for l in lista_logros(self.uid)])

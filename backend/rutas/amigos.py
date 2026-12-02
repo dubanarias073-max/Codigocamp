@@ -207,7 +207,8 @@ def amigo_perfil(friendship_id):
     propios = OwnedCosmetic.query.filter_by(usuario_id=otro.id).count()
 
     return jsonify(
-        nombre=otro.nombre, alias=p.alias, codigo=p.codigo, foto=foto_url(otro.id), avatar=p.avatar or "",
+        nombre=otro.nombre, alias=p.alias, codigo=p.codigo, foto=foto_url(otro.id), avatar=p.avatar or "", amigo_id=otro.id,
+        estilo=_estilo(otro.id, p),
         nivel=p.nivel, xp_total=p.xp_total, xp_nivel=p.xp_total % 100,
         racha_actual=p.racha_actual, racha_maxima=p.racha_maxima,
         activo_hoy=p.ultima_actividad == hoy,
@@ -237,3 +238,12 @@ def _logros_de(usuario_id):
     return {"medallas": medallas_de(usuario_id), "medallas_desde": {"anio": desde.year, "mes": desde.month}, "logros_abiertos": len(abiertos), "logros_total": len(COFRES),
             "logros": [{"nombre": c["nombre"], "cofre": c["cofre"], "texto": c["texto"]} for c in mejores],
             "encargos_total": DailyChallenge.query.filter_by(usuario_id=usuario_id).count()}
+
+
+def _estilo(usuario_id, profile):
+    """Banner, frase, lenguaje favorito, logro destacado, título y forma de Codi del amigo."""
+    try:
+        from rutas.juegos import personalizacion_publica
+        return personalizacion_publica(usuario_id, profile)
+    except Exception:  # noqa: BLE001
+        return None

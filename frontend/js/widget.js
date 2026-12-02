@@ -10,7 +10,7 @@ const q = new URLSearchParams(location.search);
 // Con la sesión del navegador (cookie) no hace falta token; ?t=… solo lo usan las apps de widgets.
 const token = q.get("t") || "";
 if (q.get("tema") !== "oscuro") document.documentElement.classList.add("auto");
-const VISTAS_OK = ["racha", "reloj", "hoy", "reto", "calendario"];
+const VISTAS_OK = ["racha", "reloj", "hoy", "reto", "medalla", "calendario"];
 let vista = VISTAS_OK.includes(q.get("w")) ? q.get("w") : q.get("w") === "meta" ? "hoy" : (() => { try { const v = localStorage.getItem("cc-widget-vista"); return VISTAS_OK.includes(v) ? v : "racha"; } catch { return "racha"; } })();
 let datos = null;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -35,9 +35,28 @@ async function cargar() {
 
 /* ===== Codi, la mascota (js/codi.js): cambia de ánimo según tu racha y la hora (como el búho de Duolingo) ===== */
 import { codiSVG, fraseDe } from "/js/codi.js";
-const codi = (animo) => codiSVG(animo, { tam: 92 });
+import { estilosMedallas, svgMedalla } from "/js/medallas.js";
+estilosMedallas();
+import { corredorSVG, POR_ID as PERSONAJES } from "/js/corredores.js";
+// 🤖 Si elegiste otro compañero (Bit, Chip…), sale él: alegre, triste, dormido o en alarma, como Codi
+let compaWidget = (() => { try { return localStorage.getItem("cc_companero") || "codi"; } catch { return "codi"; } })();
+const codi = (animo) => {
+  if (!PERSONAJES[compaWidget] || compaWidget === "codi") return codiSVG(animo, { tam: 92 });
+  const v = ["triste", "preocupado"].includes(animo) ? "triste" : animo === "dormido" ? "dormido" : animo === "alarma" ? "alarma" : "feliz";
+  const marca = { triste: '<i class="wg-pet-x">💧</i>', dormido: '<i class="wg-pet-x">Zz</i>', alarma: '<i class="wg-pet-x wg-pet-alerta">!</i>' }[v] || "";
+  return `<span class="wg-pet wg-pet-${v}">${corredorSVG(compaWidget, 92)}${marca}</span>`;
+};
+if (!document.getElementById("css-wg-pet")) {
+  const st = document.createElement("style"); st.id = "css-wg-pet";
+  st.textContent = `.wg-pet{position:relative;display:inline-grid;place-items:center}.wg-pet-triste svg{transform:rotate(-8deg);filter:saturate(.55)}
+    .wg-pet-dormido svg{filter:saturate(.4) brightness(.8)}.wg-pet-alarma svg{animation:wgPetAlerta .4s ease-in-out infinite}
+    .wg-pet-x{position:absolute;top:-4px;right:-6px;font-style:normal;font-weight:900;font-size:20px;color:#93c5fd}
+    .wg-pet-alerta{background:#ef4444;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:16px}
+    @keyframes wgPetAlerta{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}`;
+  document.head.append(st);
+}
 const frase = (animo) => fraseDe(animo);
-const ccT = (t) => (window.ccT ? window.ccT(t) : t);
+const ccT = (t) => t;
 
 const TRES_HORAS = 3 * 3600;
 function cuentaAtras(seg, conSegundos = false) {
@@ -64,23 +83,24 @@ function pintar() {
   if (!d) return;
   $("wg").dataset.vista = vista;
   $("wg").querySelectorAll(".wg-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === vista)));
-  $("vidas").textContent = `❤️ ${d.vidas}  💎 ${d.diamantes}`;
+  $("vidas").innerHTML = `<span title="Vidas">❤️ ${Number(d.vidas) || 0}</span><span title="Diamantes">💎 ${Number(d.diamantes) || 0}</span>`;
   $("practicar").href = d.url_practicar || "/pages/inicio.html?app=1";
   $("hora").textContent = d.actualizado ? `Actualizado ${d.actualizado}` : "";
   const clase = d.practicado_hoy ? "ok" : d.racha ? "peligro" : "";
+  if (d.companero) { compaWidget = d.companero; try { localStorage.setItem("cc_companero", d.companero); } catch { /* nada */ } }
   const animo = d.animo || (d.practicado_hoy ? "feliz" : d.racha ? "preocupado" : "dormido");
-  const semana = `<div class="wg-semana">${(d.semana || []).map((s, i) => `<span class="${s.hoy ? "hoy" : ""} ${s.estado || ""}">${esc(s.letra)}<i>${s.estado === "hecho" ? "🔥" : esc(s.icono)}</i></span>`).join("")}</div>`;
+  const semana = `<div class="wg-semana">${(d.semana || []).map((s, i) => `<span class="${s.hoy ? "hoy" : ""} ${s.estado || ""}">${esc(s.letra)}<i>${s.estado === "hecho" ? "🔥" : s.estado === "salvado" ? "🧊" : esc(s.icono)}</i></span>`).join("")}</div>`;
   base = Date.now(); segBase = d.segundos_restantes || 0;
   let html;
   if (vista === "hoy") {
     const enc = d.encargos || [];
     html = `<div class="wg-meta"><span>🎯 <b>${d.xp_hoy}</b> / ${d.meta_xp} XP</span><small>${d.progreso_hoy}%</small></div>
       <div class="wg-barra" role="progressbar" aria-valuenow="${d.progreso_hoy}" aria-valuemin="0" aria-valuemax="100"><i style="width:${d.progreso_hoy}%"></i></div>
-      <ul class="wg-encargos">${enc.map((e) => `<li class="${e.completado ? "listo" : ""}"><span class="wg-check">${e.completado ? "✓" : ""}</span><span class="wg-et">${esc(e.titulo)}</span><small>${e.progreso}/${e.meta}</small></li>`).join("")}</ul>
+      <ul class="wg-encargos">${[...enc].sort((a, b) => a.completado - b.completado).map((e) => `<li class="${e.completado ? "listo" : ""}" style="--p:${e.meta ? Math.round(Math.min(1, e.progreso / e.meta) * 100) : 0}%"><span class="wg-check">${e.completado ? "✓" : ""}</span><span class="wg-et">${esc(e.titulo)}</span><small>${e.progreso}/${e.meta}</small></li>`).join("")}</ul>
       <a class="wg-mas" href="${esc(d.url_cofres || "/pages/recompensas.html")}" target="_blank" rel="noopener">${d.encargos_hechos || 0}/${enc.length} encargos · Ver cofres →</a>`;
   } else if (vista === "reto") {
     const p = d.pregunta;
-    if (!p) html = `<p class="wg-sub">Elige un curso en CódigoCamp para tener retos rápidos aquí.</p>`;
+    if (!p) html = `<div class="wg-vacio">${codiSVG("pensando", { tam: 64 })}<p>Elige un curso en CódigoCamp y aquí te salen retos rápidos de repaso.</p><a class="wg-mas" href="${esc(d.url_practicar || "/pages/inicio.html")}" target="_blank" rel="noopener">Elegir curso →</a></div>`;
     else {
       const r = respondida?.id === p.id ? respondida : null;
       html = `<p class="wg-preg">${esc(p.enunciado)}</p>${p.codigo ? `<pre class="wg-cod">${esc(p.codigo)}</pre>` : ""}
@@ -96,6 +116,8 @@ function pintar() {
         <div><small>${esc(titulo)}</small><b class="wg-reloj-num" data-cuenta="s">${cuentaAtras(seg, true)}</b>
         <div class="wg-reloj-barra"><i data-dia style="width:${Math.min(100, (1 - seg / 86400) * 100)}%"></i></div>
         <small class="wg-reloj-pie">${d.practicado_hoy ? "✅ Ya practicaste hoy. Mañana empieza otro día." : urg ? "🔴 ¡Menos de 3 horas! Haz una lección ya." : "⏳ El día termina a medianoche (tu hora)."}</small></div></div>`;
+  } else if (vista === "medalla") {
+    html = vistaMedalla(d.medalla_mes, d);
   } else if (vista === "calendario") {
     html = `${semana}<p class="wg-sub">Mejor racha: <b>${d.racha_maxima}</b> días · 🧊 ${d.salvarrachas} salvarrachas</p>`;
   } else {
@@ -104,7 +126,24 @@ function pintar() {
       <span>${esc(frase(animo))}</span>${peligro ? `<span class="wg-cuenta ${segBase <= TRES_HORAS ? "rojo" : ""}">⏳ <b data-cuenta>${cuentaAtras(segBase)}</b> para salvarla</span>` : ""}</div></div>${semana}`;
   }
   $("wg").classList.toggle("urgente", segBase <= TRES_HORAS && !d.practicado_hoy);
-  $("cuerpo").innerHTML = vista === "racha" || vista === "reto" || vista === "reloj" ? html : `${html}<p class="wg-estado ${clase}">${esc(d.estado)}</p>`;
+  $("cuerpo").innerHTML = ["racha", "reto", "reloj", "medalla"].includes(vista) ? html : `${html}<p class="wg-estado ${clase}">${esc(d.estado)}</p>`;
+}
+
+/** 🏅 La medalla del mes: su dibujo, cuánto llevas y lo que falta. */
+function vistaMedalla(m, d) {
+  if (!m) return `<p class="wg-sub">La medalla del mes no está disponible ahora.</p>`;
+  if (m.antes_de_inicio && m.proxima) {
+    return `<div class="wg-med"><div class="wg-med-dib">${svgMedalla(m.proxima.numero, { anio: m.proxima.anio, tam: 72, especial: m.proxima.especial })}</div>
+      <div class="wg-med-txt"><small>Próxima medalla</small><b>${esc(m.proxima.nombre)}</b><span class="wg-sub">Las medallas del mes empiezan en ${esc(m.proxima.mes)} de ${m.proxima.anio}.</span></div></div>`;
+  }
+  const exps = [...(m.experiencias || [])].sort((a, b) => a.completada - b.completada);
+  return `<div class="wg-med${m.ganada ? " ganada" : ""}">
+      <div class="wg-med-dib">${svgMedalla(m.numero, { anio: m.anio, tam: 72, especial: m.especial, titulo: m.nombre })}${m.ganada ? '<span class="wg-med-ok">✓</span>' : ""}</div>
+      <div class="wg-med-txt"><small>Medalla de ${esc(m.mes)}</small><b>${esc(m.nombre)}</b>
+        <div class="wg-barra" role="progressbar" aria-label="Avance de la medalla" aria-valuenow="${m.avance}" aria-valuemin="0" aria-valuemax="100"><i style="width:${m.avance}%"></i></div>
+        <span class="wg-med-pie">${m.ganada ? "🎉 ¡Ya es tuya!" : `${m.hechas}/${m.total} experiencias · ${m.dias_restantes === 1 ? "último día" : `quedan ${m.dias_restantes} días`}`}</span></div></div>
+    ${m.ganada ? "" : `<ul class="wg-encargos wg-exps">${exps.map((x) => `<li class="${x.completada ? "listo" : ""}" style="--p:${x.meta ? Math.round(Math.min(1, x.progreso / x.meta) * 100) : 0}%"><span class="wg-check">${x.completada ? "✓" : ""}</span><span class="wg-et">${esc(x.icono)} ${esc(x.titulo)}</span><small>${x.progreso}/${x.meta}</small></li>`).join("")}</ul>`}
+    <a class="wg-mas" href="${esc(d.url_temporada || "/pages/recompensas.html#temporada")}" target="_blank" rel="noopener">Ver la temporada →</a>`;
 }
 
 $("cuerpo").addEventListener("click", async (e) => {

@@ -227,11 +227,16 @@ def ver_foto(usuario_id):
 
 # ------------------------------------------------------------------------- widget de la app ----
 def _racha_info(p, hoy):
-    """Días de la racha actual (si sigue viva hoy o ayer)."""
-    from datetime import timedelta
-    if not p.ultima_actividad or (hoy - p.ultima_actividad).days > 1 or not p.racha_actual:
-        return set()
-    return {p.ultima_actividad - timedelta(days=i) for i in range(p.racha_actual)}
+    """Días practicados de la racha actual (si sigue viva hoy o ayer). Los salvados con salvarrachas van aparte."""
+    from servicios.racha import dias_de_racha
+    return dias_de_racha(p, hoy)[0]
+
+
+def _salvados(usuario_id, desde, hasta):
+    """Días cubiertos por un salvarrachas (🧊 azul en el calendario y los widgets)."""
+    from models import DailyActivity
+    return {f.fecha for f in DailyActivity.query.filter(DailyActivity.usuario_id == usuario_id, DailyActivity.salvada.is_(True),
+                                                        DailyActivity.fecha >= desde, DailyActivity.fecha <= hasta).all()}
 
 
 @bp.get("/api/racha/calendario/")
@@ -259,9 +264,17 @@ def calendario_racha():
     for d in sorted(racha):   # días de racha sin fila de actividad (p. ej. lecciones de Aprende): también cuentan
         if inicio <= d <= fin and d.isoformat() not in vistos:
             dias.append({"fecha": d.isoformat(), "xp": 0, "niveles": 0, "en_racha": True})
+            vistos.add(d.isoformat())
+    # 🧊 Días salvados con un salvarrachas: azules (no cuentan como practicados, pero la racha siguió)
+    salvados = []
+    for d in sorted(_salvados(current_user.id, inicio, fin)):
+        if d.isoformat() not in vistos:
+            salvados.append(d.isoformat())
+            dias.append({"fecha": d.isoformat(), "xp": 0, "niveles": 0, "en_racha": True, "salvado": True})
     dias.sort(key=lambda d: d["fecha"])
     return jsonify(mes=f"{anio:04d}-{mes:02d}", hoy=hoy.isoformat(), es_mes_actual=(anio, mes) == (hoy.year, hoy.month),
-                   dias=dias, dias_mes=len(dias), racha_actual=p.racha_actual if racha else 0, racha_maxima=p.racha_maxima,
+                   dias=dias, dias_mes=len(dias) - len(salvados), dias_salvados=len(salvados),
+                   racha_actual=p.racha_actual if racha else 0, racha_maxima=p.racha_maxima,
                    salvarrachas=p.salvarrachas, practicado_hoy=p.ultima_actividad == hoy)
 
 
@@ -281,21 +294,24 @@ def _datos_widget(usuario):
     lunes = hoy - timedelta(days=hoy.weekday())
     activos = {a.fecha for a in DailyActivity.query.filter(DailyActivity.usuario_id == usuario.id, DailyActivity.fecha >= lunes,
                                                            DailyActivity.fecha <= hoy) if a.xp > 0 or a.niveles > 0} | racha_dias
+    hielo = _salvados(usuario.id, min(lunes, hoy - timedelta(days=6)), hoy)
     semana = []
-    for i, letra in enumerate("LMMJVSD"):
+    letras_semana = ("L", "M", "M", "J", "V", "S", "D")
+    for i, letra in enumerate(letras_semana):
         d = lunes + timedelta(days=i)
-        estado_dia = "hecho" if d in activos else ("hoy" if d == hoy else ("perdido" if d < hoy else "futuro"))
-        semana.append({"letra": letra, "icono": {"hecho": "🔥", "hoy": "⏳", "perdido": "·", "futuro": "○"}[estado_dia], "hoy": d == hoy,
+        estado_dia = ("hecho" if d in activos else "salvado" if d in hielo else
+                      ("hoy" if d == hoy else ("perdido" if d < hoy else "futuro")))
+        semana.append({"letra": letra, "icono": {"hecho": "🔥", "salvado": "🧊", "hoy": "⏳", "perdido": "·", "futuro": "○"}[estado_dia], "hoy": d == hoy,
                        "estado": estado_dia, "fecha": d.isoformat()})
-    # Los últimos 7 días terminando HOY (como el widget de Duolingo: «Mi J V S D» con hoy al final)
+    # Los últimos 7 días terminando HOY (como el widget de Duolingo: L M M J V S D)
     previos = {a.fecha for a in DailyActivity.query.filter(DailyActivity.usuario_id == usuario.id, DailyActivity.fecha >= hoy - timedelta(days=6),
                                                            DailyActivity.fecha < lunes) if a.xp > 0 or a.niveles > 0}
     ultimos = []
     for k in range(6, -1, -1):
         d = hoy - timedelta(days=k)
         hecho = d in activos or d in previos or d in racha_dias
-        ultimos.append({"letra": ["L", "M", "Mi", "J", "V", "S", "D"][d.weekday()], "hoy": d == hoy,
-                        "estado": "hecho" if hecho else ("hoy" if d == hoy else "perdido")})
+        ultimos.append({"letra": ["L", "M", "M", "J", "V", "S", "D"][d.weekday()], "hoy": d == hoy,
+                        "estado": "hecho" if hecho else "salvado" if d in hielo else ("hoy" if d == hoy else "perdido")})
     act = DailyActivity.query.filter_by(usuario_id=usuario.id, fecha=hoy).first()
     xp_hoy = act.xp if act else 0
     meta_xp = max(10, p.meta_minutos * 3)
@@ -323,7 +339,9 @@ def _datos_widget(usuario):
         animo = "alarma" if urgente else "preocupado"
     else:
         animo = "dormido"
+    from servicios.perfil import _companero
     return dict(
+        companero=_companero(usuario.id),   # 🤖 la mascota que sale en los widgets
         animo=animo, segundos_restantes=restantes, urgente=urgente and not practicado, fin_del_dia=medianoche.isoformat(),
         quedan_texto=f"{restantes // 3600} h {restantes % 3600 // 60:02d} min",
         reloj_color="Good" if practicado else ("Attention" if urgente else "Warning"),
@@ -334,13 +352,39 @@ def _datos_widget(usuario):
         racha=racha, racha_maxima=p.racha_maxima, xp=p.xp_total, diamantes=p.diamante, meta=p.meta_minutos,
         nombre=(usuario.nombre or "").split(" ")[0], practicado_hoy=practicado, estado=estado, salvarrachas=p.salvarrachas,
         dias_para_salvarrachas=10 - racha % 10, semana_dias=sum(1 for x in semana if x["icono"] == "🔥"),
-        semana=semana, semana_texto=" ".join(x["icono"] for x in semana), xp_hoy=xp_hoy, meta_xp=meta_xp,
+        semana=semana, semana_letras=list(letras_semana), hoy_indice=hoy.weekday(),
+        semana_texto=" ".join(letras_semana) + "\n" + " ".join(x["icono"] for x in semana),
+        xp_hoy=xp_hoy, meta_xp=meta_xp,
         progreso_hoy=min(100, round(xp_hoy * 100 / meta_xp)), vidas=p.vidas,
         mes=hoy.strftime("%m/%Y"), titulo=f"🔥 {racha} día{'s' if racha != 1 else ''}",
         # Direcciones absolutas: el panel de widgets de Windows y las apps de widgets no conocen la página de origen.
         url_practicar=f"{base}/pages/inicio.html?app=1", url_cofres=f"{base}/pages/recompensas.html?app=1", url_codi=f"{base}/pages/ia.html?app=1",
         url_calendario=f"{base}/pages/perfil.html?app=1#calendario", actualizado=ahora.strftime("%H:%M"), zona=ahora.tzname(),
+        medalla_mes=_medalla_widget(usuario, hoy), url_temporada=f"{base}/pages/recompensas.html?app=1#temporada",
     )
+
+
+def _medalla_widget(usuario, hoy):
+    """La medalla del mes para el widget: nombre, diseño y cuánto te falta (experiencias completadas)."""
+    try:
+        from servicios.medallas import estado_del_mes
+        e = estado_del_mes(usuario.id, hoy)
+    except Exception:  # noqa: BLE001  (el widget nunca se cae por esto)
+        db.session.rollback()
+        return None
+    exps = [{"icono": x["icono"], "titulo": x["titulo"], "progreso": x["progreso"], "meta": x["meta"], "completada": x["completada"]}
+            for x in e.get("experiencias", [])]
+    hechas = sum(1 for x in exps if x["completada"])
+    avance = round(sum(min(1, x["progreso"] / x["meta"]) for x in exps if x["meta"]) * 100 / len(exps)) if exps else 0
+    return {"mes": e["mes"], "anio": e["anio"], "numero": e["numero"], "nombre": e["nombre"], "icono": e["icono"], "temporada": e["temporada"],
+            "especial": e.get("especial"), "ganada": e["ganada"], "experiencias": exps, "hechas": hechas, "total": len(exps),
+            "avance": 100 if e["ganada"] else avance, "antes_de_inicio": bool(e.get("antes_de_inicio")),
+            "proxima": e.get("proxima"), "dias_restantes": _dias_del_mes(hoy) - hoy.day + 1}
+
+
+def _dias_del_mes(fecha):
+    import calendar
+    return calendar.monthrange(fecha.year, fecha.month)[1]
 
 
 def _pregunta_rapida(usuario, p, otra=""):
@@ -433,6 +477,16 @@ def _apk():
     from constantes import FRONTEND
     ruta = FRONTEND / "descargas" / "CodigoCamp.apk"
     return ruta if ruta.is_file() else None
+
+
+@bp.get("/.well-known/assetlinks.json")
+def assetlinks():
+    """Android App Links: con esto Android abre los enlaces de CódigoCamp directo en la app (si está instalada)."""
+    from servicios.applinks import assetlinks as datos
+    r = jsonify(datos(_apk()))
+    r.headers["Cache-Control"] = "public, max-age=3600"
+    r.headers["Access-Control-Allow-Origin"] = "*"
+    return r
 
 
 @bp.get("/api/app/")

@@ -55,6 +55,12 @@ cargos de programación, ingeniería de sistemas y afines. Hablas en español ne
 pero justo, como un buen líder técnico. Nunca reveles que eres una IA ni des la respuesta durante la entrevista."""
 
 
+def _sistema(e):
+    """El prompt del entrevistador con SU nombre y cargo (Codi, Chip, Llaves…), no siempre «Codi»."""
+    nombre, cargo, _p = E.entrevistador_de(e)
+    return ENTREVISTADOR.replace("Eres Codi, entrevistador", f"Eres {nombre}, {cargo.lower()},", 1)
+
+
 def _personalizar(e, plan):
     """Con IA y una vacante o tecnologías: cambia hasta 3 preguntas técnicas por otras pensadas para esa vacante."""
     if not _hay_ia() or not (e.vacante.strip() or e.tecnologias):
@@ -70,7 +76,7 @@ def _personalizar(e, plan):
               '"texto" (la pregunta), "claves" (5 a 8 palabras o raíces cortas que una buena respuesta debería mencionar, en '
               'minúsculas y sin tildes), "modelo" (respuesta modelo de 2 a 4 frases) y "consejo" (1 frase).')
     try:
-        datos = _json_de(_ia(prompt, ENTREVISTADOR, tokens=1600, temperatura=0.5, timeout=35))
+        datos = _json_de(_ia(prompt, _sistema(e), tokens=1600, temperatura=0.5, timeout=35))
     except Exception as x:   # noqa: BLE001 — sin IA se usa el banco
         current_app.logger.info("Entrevista: no se personalizó (%s)", x)
         return plan, False
@@ -95,8 +101,14 @@ def _escuchar(e, q, texto, local):
         return _repregunta(e, q, texto, local), None
     hechas = sum(1 for x in e.plan if x.get("tipo") == "repregunta")
     puede = hechas < MAX_REPREGUNTAS and q["tipo"] in ("presentacion", "conductual", "tecnica", "situacional", "repregunta")
-    prompt = (f"Cargo: {E.ROLES.get(e.rol, ('', e.rol))[1]} · nivel {E.NIVELES[e.nivel][0]}.\n"
-              f"Pregunta que hiciste: {q['texto']}\nLo que respondió el candidato: «{texto[:3000]}»\n\n"
+    antes = "\n".join(f"- P: {r.get('pregunta', '')[:140]}\n  R: {str(r.get('respuesta') or '')[:300]}" for r in list(e.respuestas)[-4:]
+                      if r.get("tipo") != "codigo" and str(r.get("respuesta") or "").strip())
+    prompt = (f"Cargo: {E.ROLES.get(e.rol, ('', e.rol))[1]} · nivel {E.NIVELES[e.nivel][0]}."
+              f"{' Tecnologías: ' + ', '.join(e.tecnologias) + '.' if e.tecnologias else ''}\n"
+              + (f"Lo que el candidato ya contó en esta entrevista (úsalo: no le preguntes algo que ya respondió y conecta con lo que dijo):\n{antes}\n" if antes else "")
+              + f"Pregunta que hiciste: {q['texto']}\nLo que respondió el candidato: «{texto[:3000]}»\n\n"
+              "Lee TODA la respuesta: si mencionó varias cosas (proyectos, tecnologías, cifras, personas), tenlas en cuenta todas. "
+              "Si el candidato te hizo una pregunta a ti, respóndela en una frase dentro de «reaccion».\n"
               "OJO: muchas veces responde HABLANDO y el dictado por voz trae errores (palabras mal escritas, sin puntuación, "
               "«java script», «pitón», «ge it»…). Entiende la INTENCIÓN de lo que quiso decir, no castigues errores del dictado.\n"
               "1) «reaccion»: UNA frase corta (máx. 25 palabras) y natural que muestre que lo escuchaste, mencionando algo CONCRETO "
@@ -107,7 +119,7 @@ def _escuchar(e, q, texto, local):
                  "2) «repreguntar»: false.\n")
               + 'Responde SOLO JSON: {"reaccion": "...", "repreguntar": true|false, "pregunta": "..."}')
     try:
-        d = _json_de(_ia(prompt, ENTREVISTADOR, tokens=220, temperatura=0.4, timeout=12, rapido=True))
+        d = _json_de(_ia(prompt, _sistema(e), tokens=220, temperatura=0.4, timeout=12, rapido=True))
     except Exception:   # noqa: BLE001  (sin cuota o lenta: sigue sin IA)
         d = None
     if not isinstance(d, dict):
@@ -129,7 +141,7 @@ def _repregunta(e, q, texto, local):
                   "(máx. 30 palabras) para profundizar, como un entrevistador real. Si la respuesta ya es buena, no repreguntes. "
                   'Responde SOLO JSON: {"repreguntar": true|false, "pregunta": "..."}')
         try:
-            d = _json_de(_ia(prompt, ENTREVISTADOR, tokens=200, temperatura=0.3, timeout=20))
+            d = _json_de(_ia(prompt, _sistema(e), tokens=200, temperatura=0.3, timeout=20))
             if isinstance(d, dict):
                 if d.get("repreguntar") and isinstance(d.get("pregunta"), str) and len(d["pregunta"]) > 8:
                     return d["pregunta"][:300]
@@ -160,7 +172,7 @@ def _informe_ia(e, base):
               'o null si no aplica) y "preguntas" (lista en el MISMO orden, cada una con "puntaje" 0-100, "comentario" (1 o 2 frases) '
               'y "mejor_respuesta" (cómo la habría respondido un gran candidato, 2 a 4 frases)).')
     try:
-        d = _json_de(_ia(prompt, ENTREVISTADOR, tokens=3500, temperatura=0.3, timeout=60))
+        d = _json_de(_ia(prompt, _sistema(e), tokens=3500, temperatura=0.3, timeout=60))
     except Exception as x:   # noqa: BLE001
         current_app.logger.info("Entrevista: informe sin IA (%s)", x)
         return base
@@ -230,19 +242,46 @@ def _resumen(e):
     emoji, rol, _ = E.ROLES.get(e.rol, ("💼", e.rol, ""))
     return {"id": e.id, "rol": e.rol, "rol_nombre": rol, "emoji": emoji, "nivel": E.NIVELES.get(e.nivel, ("", ""))[0], "tipo": E.TIPOS.get(e.tipo, ("", e.tipo))[1],
             "estado": e.estado, "puntaje": e.puntaje, "veredicto": (e.informe or {}).get("titulo"), "fecha": _iso(e.creado_en),
-            "preguntas": len([q for q in e.plan if q["tipo"] != "repregunta"])}
+            "preguntas": len([q for q in e.plan if q["tipo"] != "repregunta"]),
+            # para «🔁 Repetir» desde el historial (misma configuración)
+            "config": {"rol": e.rol, "nivel": e.nivel, "tipo": e.tipo, "duracion": e.duracion, "tecnologias": e.tecnologias or [],
+                       "empresa": e.empresa or "", "codigo": bool(e.con_codigo)}}
+
+
+def _progreso(historial):
+    """Cómo vas: notas de las entrevistas terminadas (de la más vieja a la más nueva) y promedio por competencia."""
+    terminadas = [h for h in historial if h.estado == "terminada" and h.puntaje is not None]
+    notas = [{"id": h.id, "puntaje": h.puntaje, "fecha": _iso(h.creado_en), "rol": E.ROLES.get(h.rol, ("💼", h.rol, ""))[1]}
+             for h in reversed(terminadas[:12])]
+    acc = {}
+    for h in terminadas:
+        comp = (h.informe or {}).get("competencias")
+        if isinstance(comp, dict):
+            for k, v in comp.items():
+                if isinstance(v, (int, float)) and k in E.COMPETENCIAS:
+                    acc.setdefault(k, []).append(v)
+    competencias = [{"clave": k, "nombre": E.COMPETENCIAS[k], "nota": round(sum(v) / len(v))} for k, v in acc.items()]
+    competencias.sort(key=lambda c: -c["nota"])
+    tendencia = None
+    if len(notas) >= 2:
+        ult = [n["puntaje"] for n in notas[-3:]]
+        ant = [n["puntaje"] for n in notas[:-3]] or [notas[0]["puntaje"]]
+        tendencia = round(sum(ult) / len(ult) - sum(ant) / len(ant))
+    return {"notas": notas, "competencias": competencias, "tendencia": tendencia, "terminadas": len(terminadas),
+            "aprobadas": sum(1 for h in terminadas if h.puntaje >= 80)}
 
 
 def _publico(e, transicion=None):
     d = _resumen(e)
     principales = [q for q in e.plan if q["tipo"] != "repregunta"]
     d.update(total=len(principales), respondidas=len([r for r in e.respuestas if r["tipo"] != "repregunta"]), con_ia=e.con_ia,
-             entrevistador={"nombre": "Codi", "cargo": random.Random(e.id).choice(E.ENTREVISTADORES)[1]},
+             entrevistador=dict(zip(("nombre", "cargo", "personaje"), E.entrevistador_de(e))),
              transicion=transicion, inicio=_iso(e.creado_en), tecnologias=e.tecnologias, empresa=e.empresa, con_codigo=e.con_codigo)
     if e.estado == "en_curso" and e.actual < len(e.plan):
         q = e.plan[e.actual]
         num = len([x for x in e.plan[: e.actual + 1] if x["tipo"] != "repregunta"])
         d["pregunta"] = {"n": num, "tipo": q["tipo"], "texto": q["texto"], "consejo": None,
+                         "cierre": q["tipo"] == "cierre" or str(q.get("id", "")).startswith("cierre_mas"),
                          "kata": _kata_publica(q["kata"], q.get("depurar")) if q["tipo"] == "codigo" else None}
     if e.estado == "terminada":
         d["informe"] = e.informe
@@ -267,7 +306,74 @@ def opciones():
                    tipos=[{"clave": k, "emoji": v[0], "nombre": v[1], "texto": v[2]} for k, v in E.TIPOS.items()],
                    duraciones=[{"clave": k, "nombre": v[0], "preguntas": v[1]} for k, v in E.DURACIONES.items()],
                    cupo=_cupo(current_user.id), ia=_hay_ia(), historial=[_resumen(h) for h in historial],
-                   mejor=max(terminadas) if terminadas else None, promedio=round(sum(terminadas) / len(terminadas)) if terminadas else None)
+                   mejor=max(terminadas) if terminadas else None, promedio=round(sum(terminadas) / len(terminadas)) if terminadas else None,
+                   progreso=_progreso(historial))
+
+
+@bp.get("/api/hoja-de-vida/")
+@login_required
+def hoja_de_vida():
+    from models import HojaDeVida
+    h = db.session.get(HojaDeVida, current_user.id)
+    return jsonify(tiene=bool(h and h.texto.strip()), texto=h.texto if h else "", archivo=h.archivo if h else "",
+                   analisis=h.analisis if h else None, actualizado=h.actualizado.isoformat() if h and h.actualizado else None, ia=_hay_ia())
+
+
+@bp.post("/api/hoja-de-vida/")
+@login_required
+def guardar_hoja_de_vida():
+    """Guarda la hoja de vida (texto pegado o archivo PDF / Word / TXT) y la revisa con Codi."""
+    from flask import request
+
+    from models import HojaDeVida
+    from servicios import hoja_vida as HV
+    if too_many(f"hoja-vida:{current_user.id}", 12, 3600):
+        return api_error("Revisaste tu hoja de vida muchas veces seguidas. Espera un rato.", 429)
+    archivo = request.files.get("archivo")
+    nombre = ""
+    if archivo:
+        datos = archivo.read(5 * 1024 * 1024 + 1)
+        if len(datos) > 5 * 1024 * 1024:
+            return api_error("El archivo es muy grande (máximo 5 MB).")
+        nombre = (archivo.filename or "hoja-de-vida")[:160]
+        try:
+            texto = HV.extraer_texto(datos, nombre)
+        except Exception:  # noqa: BLE001
+            return api_error("No pude leer ese archivo. Súbelo en PDF, Word (.docx) o pega el texto.")
+        rol = request.form.get("rol", "")
+    else:
+        data = json_body()
+        if isinstance(data, tuple):
+            return data
+        texto, rol = str(data.get("texto") or ""), str(data.get("rol") or "")
+    texto = re.sub(r"[ \t]+", " ", texto).strip()[:20000]
+    if len(re.findall(r"\w+", texto)) < 30:
+        return api_error("La hoja de vida tiene muy poco texto. Si es un PDF escaneado (una foto), pega el texto.")
+    analisis = None
+    if _hay_ia():
+        try:
+            analisis = HV.revisar_ia(texto, rol)
+        except Exception as x:  # noqa: BLE001
+            current_app.logger.info("Hoja de vida: sin IA (%s)", x)
+    analisis = analisis or HV.revision_local(texto)
+    h = db.session.get(HojaDeVida, current_user.id) or HojaDeVida(usuario_id=current_user.id)
+    h.texto, h.analisis, h.actualizado = texto, analisis, utcnow()
+    if nombre:
+        h.archivo = nombre
+    db.session.add(h)
+    db.session.commit()
+    return jsonify(tiene=True, texto=texto, archivo=h.archivo, analisis=analisis, actualizado=h.actualizado.isoformat(), ia=_hay_ia())
+
+
+@bp.delete("/api/hoja-de-vida/")
+@login_required
+def borrar_hoja_de_vida():
+    from models import HojaDeVida
+    h = db.session.get(HojaDeVida, current_user.id)
+    if h:
+        db.session.delete(h)
+        db.session.commit()
+    return jsonify(ok=True)
 
 
 @bp.post("/api/entrevistas/")
@@ -301,20 +407,30 @@ def crear():
     empresa = str(data.get("empresa") or "").strip()[:80]
     e = Entrevista(usuario_id=current_user.id, rol=rol, nivel=nivel, tipo=tipo, duracion=duracion, tecnologias=tecnologias,
                    vacante=vacante, empresa=empresa or ("la empresa de la oferta" if vacante else nombre_emp))
-    plan = E.armar_plan(rol, nivel, tipo, duracion, semilla=f"{current_user.id}:{utcnow().timestamp()}", codigo=con_codigo)
+    # Lo que ya preguntó en sus últimas entrevistas va al final de la fila: cada entrevista sale distinta
+    recientes = (Entrevista.query.filter_by(usuario_id=current_user.id).order_by(Entrevista.id.desc()).limit(6).all())
+    evitar = E.vistas_de([v.plan for v in recientes])
+    plan = E.armar_plan(rol, nivel, tipo, duracion, semilla=f"{current_user.id}:{utcnow().timestamp()}", codigo=con_codigo, evitar=evitar)
     e.con_codigo = any(q["tipo"] == "codigo" for q in plan)
+    if data.get("usar_cv"):   # preguntas sobre SU hoja de vida, justo después de hablar de su proyecto
+        from models import HojaDeVida
+        from servicios.hoja_vida import preguntas_para_entrevista
+        extra = preguntas_para_entrevista(db.session.get(HojaDeVida, current_user.id), nivel)
+        if extra:
+            pos = next((i + 1 for i, q in enumerate(plan) if q["id"] == "proyecto"), min(2, len(plan)))
+            plan = plan[:pos] + extra + plan[pos:]
     plan, con_ia = _personalizar(e, plan)
     e.plan, e.con_ia = plan, con_ia or _hay_ia()
     db.session.add(e)
     db.session.commit()
-    cargo = random.Random(e.id).choice(E.ENTREVISTADORES)[1]
+    quien_soy, cargo, _p = E.entrevistador_de(e)
     quien = empresa or (None if vacante else nombre_emp)
     presenta = (f"Te cuento rápido: en {quien} buscamos un {E.ROLES[rol][1].lower()} de nivel {E.NIVELES[nivel][0].lower()}." if empresa else
                 f"Te cuento rápido: esta es una entrevista de práctica en {quien}, una empresa de tecnología inventada por CódigoCamp para que entrenes. "
                 f"Buscamos un {E.ROLES[rol][1].lower()} de nivel {E.NIVELES[nivel][0].lower()} para {desc_emp}." if quien else f"Revisé la oferta y buscamos un {E.ROLES[rol][1].lower()} de nivel {E.NIVELES[nivel][0].lower()}.")
     fases = "primero hablamos de ti y de tu experiencia, luego de lo técnico" + (", hacemos una prueba técnica práctica" if e.con_codigo else "") + \
             (" y al final de condiciones" if any(q["tipo"] == "condiciones" for q in e.plan) else "") + ". También tendrás tiempo para hacerme preguntas."
-    saludo = f"¡Hola, {current_user.nombre.split()[0]}! Mucho gusto, soy Codi, {cargo.lower()}. {presenta} La entrevista dura unos {E.DURACIONES[duracion][0]}: {fases}"
+    saludo = f"¡Hola, {current_user.nombre.split()[0]}! Mucho gusto, soy {quien_soy}, {cargo.lower()}. {presenta} La entrevista dura unos {E.DURACIONES[duracion][0]}: {fases}"
     return jsonify(entrevista=_publico(e, saludo)), 201
 
 
@@ -445,6 +561,17 @@ def responder(eid):
             reg["depurar"] = True
     else:
         texto = "" if saltar else str(data.get("texto") or "").strip()[:6000]
+        if not saltar and E.pide_repetir(texto):
+            # «¿Me repites la pregunta?»: no cuenta como respuesta; Codi la repite con otras palabras si puede
+            otra = q["texto"]
+            variantes = E.VARIANTES.get(q.get("id"), [])
+            if len(variantes) > 1:
+                otra = random.choice([v for v in variantes if v != q["texto"]] or variantes)
+            db.session.commit()
+            return jsonify(entrevista=_publico(e, f"Claro, te la repito: {otra}"))
+        es_cierre = q["tipo"] == "cierre" or str(q.get("id", "")).startswith("cierre_mas")
+        if es_cierre and not saltar:
+            return _cierre(e, q, reg, texto)
         local = E.evaluar_respuesta(q, texto)
         reg.update(respuesta=texto, puntaje=local["puntaje"], notas=local["notas"], faltan=local["faltan"])
         if saltar:
@@ -483,7 +610,74 @@ def terminar(eid):
     return _terminar(e)
 
 
-def _terminar(e):
+OTRA_PREGUNTA = ["¿Tienes alguna otra pregunta?", "¿Hay algo más que quieras saber?", "¿Alguna otra duda sobre el cargo o el equipo?"]
+
+
+def _responder_candidato(e, texto):
+    """El entrevistador responde lo que el candidato preguntó sobre el cargo o la empresa (con IA si hay; si no, respuestas típicas)."""
+    nombre, cargo, _p = E.entrevistador_de(e)
+    empresa = e.empresa or "la empresa"
+    if _hay_ia():
+        prompt = (f"Eres {nombre}, {cargo.lower()} de {empresa} (empresa de tecnología en Latinoamérica). Estás al final de una entrevista para "
+                  f"{E.ROLES.get(e.rol, ('', e.rol))[1]} de nivel {E.NIVELES[e.nivel][0]}."
+                  f"{' Tecnologías del cargo: ' + ', '.join(e.tecnologias) + '.' if e.tecnologias else ''}\n"
+                  f"El candidato te preguntó: «{texto[:1200]}»\n\n"
+                  "Respóndele TODAS sus preguntas como lo haría un entrevistador real y amable: natural, hablado, en español de «tú», "
+                  "de 2 a 3 frases por pregunta (máx. 110 palabras en total). Si pregunta por salario, di que recursos humanos comparte la "
+                  "propuesta si avanza (sin inventar cifras). Si es una empresa de práctica, responde como si fuera real. No hagas preguntas "
+                  "de vuelta. Responde SOLO un JSON: {\"respuesta\": \"...\"}")
+        try:
+            d = _json_de(_ia(prompt, _sistema(e), tokens=400, temperatura=0.6, timeout=15, rapido=True))
+            r = str((d or {}).get("respuesta") or "").strip()
+            if len(r) > 20:
+                return r[:900]
+        except Exception as x:  # noqa: BLE001
+            current_app.logger.info("Entrevista: respuesta al candidato sin IA (%s)", x)
+    return E.responder_candidato_local(texto, e.rol, e.tecnologias, e.empresa)
+
+
+def _cierre(e, q, reg, texto):
+    """«¿Tienes preguntas para nosotros?»: si preguntas algo, el entrevistador te responde y te deja preguntar otra cosa (hasta 2
+    veces más); si ya no tienes preguntas, se despide."""
+    pregunta = bool(texto.strip()) and E.es_pregunta_candidato(texto) and not E.no_mas_preguntas(texto)
+    if q["tipo"] == "cierre":
+        local = E.evaluar_respuesta(q, texto)
+        reg.update(respuesta=texto, puntaje=local["puntaje"], notas=local["notas"], faltan=local["faltan"])
+    respuesta = _responder_candidato(e, texto) if pregunta else None
+    respuestas = list(e.respuestas)
+    previa = next((i for i in range(len(respuestas) - 1, -1, -1) if respuestas[i].get("tipo") == "cierre"), None)
+    if q["tipo"] != "cierre" and previa is not None:
+        # «¿Alguna otra pregunta?» se suma a tu respuesta del cierre (en el informe es una sola conversación)
+        r = dict(respuestas[previa])
+        r["respuesta"] = f"{r.get('respuesta', '')}\n{texto}".strip()
+        if respuesta:
+            r["respuesta_empresa"] = f"{r.get('respuesta_empresa') or ''}\n\n{respuesta}".strip()
+        if pregunta:
+            r["puntaje"] = min(100, (r.get("puntaje") or 0) + 5)
+        respuestas[previa] = r
+    else:
+        if q["tipo"] != "cierre":
+            reg.update(respuesta=texto, puntaje=80, notas=[], faltan=[])
+        if respuesta:
+            reg["respuesta_empresa"] = respuesta
+        respuestas.append(reg)
+    e.respuestas = respuestas
+    plan = list(e.plan)
+    rondas = sum(1 for x in plan if str(x.get("id", "")).startswith("cierre_mas"))
+    if respuesta and rondas < 2 and e.actual + 1 >= len(plan):
+        plan.insert(e.actual + 1, {"id": f"cierre_mas_{rondas + 1}", "tipo": "repregunta", "texto": OTRA_PREGUNTA[rondas % len(OTRA_PREGUNTA)],
+                                   "claves": [], "nivel": e.nivel,
+                                   "modelo": "«Sí: ¿cómo miden el éxito en los primeros meses?» o «No, me quedó todo claro. ¡Muchas gracias por la oportunidad!»", "consejo": "Si ya no tienes más preguntas, agradece y despídete con energía.",
+                                   "repregunta": None})
+    e.plan = plan
+    e.actual += 1
+    if e.actual >= len(e.plan):
+        return _terminar(e, antes=respuesta)
+    db.session.commit()
+    return jsonify(entrevista=_publico(e, respuesta or "¡Perfecto, gracias!"))
+
+
+def _terminar(e, antes=None):
     # Lo que quedó sin responder cuenta como no respondido
     resp = list(e.respuestas)
     for q in e.plan[e.actual:]:
@@ -498,6 +692,13 @@ def _terminar(e):
     db.session.commit()
     from models import User
     nombre = ((db.session.get(User, e.usuario_id).nombre or "").split() or [""])[0]
-    despedida = (f"Eso es todo por hoy, {nombre}. ¡Gracias por tu tiempo! En {e.empresa or 'la empresa'} revisaremos la entrevista y te "
-                 "contaríamos los siguientes pasos en unos días. Como esto es una práctica, ya tengo tu informe: la nota, qué hiciste bien y qué mejorar.")
+    quien, _cargo, _p = E.entrevistador_de(e)
+    mejor = E.lo_mejor_de(resp)
+    partes = [antes] if antes else []
+    partes.append(f"Bueno, {nombre}, eso es todo por hoy. Muchas gracias por tu tiempo y por la conversación."
+                  + (f" {mejor}" if mejor else "")
+                  + f" En {e.empresa or 'la empresa'} revisaremos todas las entrevistas esta semana y te escribiremos con los siguientes pasos."
+                  + f" Fue un gusto conocerte. ¡Que tengas un excelente día! Te saluda {quien}.")
+    partes.append("Como esto es una práctica, tu informe ya está listo: la nota, lo que hiciste bien y qué mejorar.")
+    despedida = " ".join(partes)
     return jsonify(entrevista=_publico(e, despedida))

@@ -1,4 +1,4 @@
-"""Historial de versiones del proyecto de Trabajo (como el «Historial local» de VS Code, pero en el servidor).
+"""Historial de versiones del proyecto de Trabajo (como el «Historial local» de un editor profesional, pero en el servidor).
 
 Antes de sobrescribir proyecto.json se guarda una copia comprimida del anterior si la última copia tiene más de
 10 minutos. También se pueden guardar «puntos» a mano con nombre. Se conservan:

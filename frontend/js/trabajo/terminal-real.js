@@ -1,5 +1,5 @@
-// Terminal REAL de tu computador o celular dentro de Trabajo (como la terminal integrada de VS Code).
-// Usa xterm.js (el mismo motor de terminal que VS Code) y una pseudo-terminal en tu equipo (el Conector):
+// Terminal REAL de tu computador o celular dentro de Trabajo (como en un editor profesional).
+// Usa xterm.js (un motor de terminal profesional) y una pseudo-terminal en tu equipo (el Conector):
 // la shell es la tuya (PowerShell, bash, zsh…), con colores, Tab para completar, historial con ↑, Ctrl+C,
 // editores como nano o vim, htop, Python o Node interactivos, git, npm, mkdir, rm… todo de verdad.
 import { api } from "/js/app.js";
@@ -69,7 +69,7 @@ export class TerminalReal {
     this.term.loadAddon(this.ajuste);
     this.term.open(this.raiz);
     this.#deslizar();
-    // Ctrl+C con texto seleccionado copia (como VS Code); sin selección, interrumpe el programa
+    // Ctrl+C con texto seleccionado copia (como en un editor profesional); sin selección, interrumpe el programa
     this.term.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && this.term.hasSelection()) {
         navigator.clipboard?.writeText(this.term.getSelection()).catch(() => {});

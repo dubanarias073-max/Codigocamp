@@ -31,9 +31,24 @@ def K(t, d, u, mas, k, sit, cod, h, pr, ec, err=None, r=None, pr2=None, out=None
     pr2  segunda pregunta para completar (opcional; úsala en conceptos con código)
     out  salida esperada del código (solo lenguajes que no corren en el navegador; C y C++ se calculan solos compilando)
     """
+    pr, pr2 = _pista_limpia(pr), _pista_limpia(pr2) if pr2 else pr2
     return dict(t=t, d=d, u=u, mas=mas, k=list(k), sit=sit, cod=cod, h=h, pr=tuple(pr), ec=ec, err=err, r=r, out=out,
                 pr2=tuple(pr2) if pr2 else (f"Completa: un error común con «{t}» es ___.", ec))
     # Si falta pr2, se comprueba el error común, no se vuelve a preguntar la definición del concepto.
+
+
+def _pista_limpia(p):
+    """Si la pista entre paréntesis del final trae la respuesta («(6 letras: triples)», «(using)»), se deja solo
+    la parte que no la delata («(6 letras)») o se quita."""
+    if not p:
+        return p
+    enunciado, respuestas = p[0], [str(x) for x in p[1:]]
+    m = re.search(r"\s*\(([^()]*)\)\s*$", enunciado)
+    if m and any(r and r.casefold() in m.group(1).casefold() for r in respuestas):
+        resto = re.sub(r"\s*:.*$", "", m.group(1)).strip()
+        delata = any(r and r.casefold() in resto.casefold() for r in respuestas)
+        enunciado = enunciado[:m.start()].rstrip() + ("" if delata or not resto else f" ({resto})")
+    return (enunciado, *p[1:])
 
 
 def _mayus(s):
@@ -90,19 +105,43 @@ def q_situacion_completar(c):
 _FRASES_CIERTA = ("¿Cuál de estas frases habla de «{t}»?", "Elige la frase que corresponde a «{t}»:", "¿Qué frase explica «{t}»?")
 
 
+_TAPA = "▁▁"
+
+
+def _tapar(frase, t):
+    """Tapa en la frase el nombre del tema (y sus palabras largas) para que no se adivine por repetir el nombre."""
+    nombre = _nombre(t)
+    salida = frase
+    candidatos = sorted({nombre, t, *[w for w in re.findall(r"[\w#+.-]{4,}", nombre)]}, key=len, reverse=True)
+    for x in candidatos:
+        if len(x) >= 2 and not x.lower() in _VACIAS:
+            salida = re.sub(rf"(?<![\w]){re.escape(x)}(?![\w])", _TAPA, salida, flags=re.I)
+    salida = re.sub(rf"(?:{_TAPA}[\s:]*){{2,}}", _TAPA + " ", salida).strip()
+    return salida
+
+
 def q_cierta(c, vs, n=1):
-    """Una idea de c (k[n]) frente a ideas de otros conceptos que NO mencionan c (si no, también encajarían)."""
+    """Una idea de c (k[n]) frente a ideas de otros conceptos que NO mencionan c (si no, también encajarían).
+    Si la frase nombra el tema, el nombre se tapa en TODAS las opciones (cada una con su propio tema)."""
     propias = {_raiz(w) for w in _palabras(_nombre(c["t"])) if len(w) >= 4}
     falsas = []
     for v in vs:
-        for m in ((n + 1) % 3, (n + 2) % 3, n):
+        for m in (n, (n + 1) % 3, (n + 2) % 3):   # primero la idea del MISMO tipo (si no, la forma de la frase delata)
             frase = v["k"][m]
             if not ({_raiz(w) for w in _palabras(frase)} & propias) and _clave(frase) != _clave(c["k"][n]):
                 falsas.append(frase)
                 break
     if len(falsas) < len(vs):    # sin alternativas limpias: las de siempre
         falsas = [v["k"][(n + 1) % 3] for v in vs]
-    return O(_FRASES_CIERTA[n].format(t=c["t"]), c["k"][n], *falsas,
+    correcta = c["k"][n]
+    tapada = _tapar(correcta, c["t"])
+    if tapada != correcta and _TAPA in tapada:
+        temas = {_clave(f): v for v in vs for f in v["k"]}
+        falsas = [_tapar(f, temas[_clave(f)]["t"]) if _clave(f) in temas else f for f in falsas]
+        if len({_clave(x) for x in [tapada, *falsas]}) == len(falsas) + 1:
+            return O(f"{_FRASES_CIERTA[n].format(t=c['t'])} (el nombre del tema está tapado con {_TAPA})", tapada, *falsas,
+                     explicacion=f"La frase completa es: «{correcta.rstrip('.')}». {_nombre(c['t'])}: {c['d'].rstrip('.')}.")
+    return O(_FRASES_CIERTA[n].format(t=c["t"]), correcta, *falsas,
              explicacion=f"{_nombre(c['t'])}: {c['d'].rstrip('.')}. Las otras frases hablan de otros temas.")
 
 
@@ -112,6 +151,12 @@ def q_situacion(c, vs):
 
 
 def q_falsa(c, vs):
+    # Los nombres van tapados: si no, la respuesta es la única frase que no repite el nombre del tema
+    falsa = _tapar(vs[0]["k"][0], vs[0]["t"])
+    propias = [_tapar(x, c["t"]) for x in c["k"]]
+    if len({_clave(x) for x in [falsa, *propias]}) == 4 and _TAPA in falsa:
+        return O(f"Tres de estas frases hablan de «{c['t']}» (el nombre está tapado con {_TAPA}). ¿Cuál NO?", falsa, *propias,
+                 explicacion=f"Esa frase describe «{vs[0]['t']}», no «{c['t']}».")
     return O(f"¿Cuál de estas frases NO habla de «{c['t']}»?", vs[0]["k"][0], *c["k"],
              explicacion=f"Esa afirmación describe «{vs[0]['t']}», no «{c['t']}».")
 
@@ -373,6 +418,24 @@ def _regalada(q):
 _PISTA = re.compile(r"\s*\((?:\d+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:letras?|caracteres?|n[úu]meros?|palabras?|d[íi]gitos?|s[íi]mbolos?)\)\s*$", re.I)
 
 
+_PISTA_LETRAS = re.compile(r"\s*\((?:\d+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:letras?|palabras?)\)\s*$", re.I)
+
+
+def _sin_pista_letras(q):
+    """Quita «(7 letras)»: contar letras regalaba la respuesta. Las de símbolos o números se quedan (evitan ambigüedad)."""
+    if q["tipo"] == "completar" and _PISTA_LETRAS.search(q["enunciado"]):
+        return {**q, "enunciado": _PISTA_LETRAS.sub("", q["enunciado"]).rstrip() or q["enunciado"]}
+    return q
+
+
+def _desbalance(q):
+    """True si la opción correcta es mucho más larga que todas las falsas (se adivina por ser «la más completa»)."""
+    if q["tipo"] != "opcion":
+        return False
+    falsas = [len(o) for o in q["opciones"] if o != q["respuesta"]]
+    return bool(falsas) and len(q["respuesta"]) > 40 and len(q["respuesta"]) > 1.9 * max(falsas)
+
+
 def _sin_pista(q):
     if q["tipo"] == "completar" and _PISTA.search(q["enunciado"]):
         return {**q, "enunciado": _PISTA.sub("", q["enunciado"]).rstrip() or q["enunciado"]}
@@ -518,7 +581,7 @@ def _extras(i, lista, d):
     linea_armar = None
     if arm:
         linea_armar = next((k for k, l in enumerate(arm["codigo"].split("\n")) if HUECO in l), None)
-    out.append(q_hueco(i, lista, d, evitar=linea_armar) if d >= 1 else None)
+    out.append(q_hueco(i, lista, d, evitar=linea_armar) if d >= 1 and not lista[i].get("ref") else None)
     out.append(q_parejas(i, lista, d, i % 3 + 1))
     vistos, final = set(), []
     for q in out:
@@ -533,8 +596,17 @@ def _extras(i, lista, d):
 
 def _candidatas_con_nivel(i, lista, d):
     """Como _candidatas, pero con opciones falsas más parecidas según la dificultad y sin preguntas regaladas."""
-    if d == 0 or len(lista) < 8:
+    if len(lista) < 8:
         sale = _candidatas(i, lista)
+    elif d == 0:
+        # Desde el principio, una tanda de opciones falsas es de conceptos parecidos (no todo se descarta a simple vista)
+        cerca = _parecidos(i, lista, 0, 3)
+        vecinos = (cerca, *[[lista[j] for j in _vecinos(i, len(lista), x)] for x in (B, Cc)])
+        sale = []
+        for (q, dato), (q_lejos, _) in zip(_candidatas(i, lista, vecinos), _candidatas(i, lista)):
+            if q["tipo"] == "opcion" and len({_clave(o) for o in q["opciones"]}) != len(q["opciones"]):
+                q = q_lejos
+            sale.append((q, dato))
     else:
         c = lista[i]
         cerca = _parecidos(i, lista, 0, 9)
@@ -549,10 +621,40 @@ def _candidatas_con_nivel(i, lista, d):
         del lejos, c
     out = []
     for q, dato in sale:
-        if _regalada(q):
+        if _regalada(q) or _desbalance(q):
             continue
-        out.append((_sin_pista(q) if d >= 1 else q, dato))
+        out.append((_sin_pista(q) if d >= 1 else _sin_pista_letras(q), dato))
     return out
+
+
+def _relleno(i, lista, d):
+    """Más preguntas reales de un tema de referencia (para completar sus lecciones sin rellenos):
+    qué concepto se practica en el código, con qué tema pasa un error, qué tema sirve para algo, cuál se describe…"""
+    c = lista[i]
+    n = len(lista)
+    cerca = _parecidos(i, lista, 0, 12) if n >= 8 else [lista[j] for j in _vecinos(i, n, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)[:max(1, n - 1)])]
+    grupos = [cerca[k:k + 3] for k in range(0, 12, 3)]
+    grupos = [g for g in grupos if len(g) == 3] or [[lista[j] for j in _vecinos(i, n, A)]]
+    g = lambda k: grupos[k % len(grupos)]
+    sale = [q_codigo_concepto(c, g(0)), q_falsa(c, g(1)), q_ec_nombre(c, g(1)), q_cierta(c, g(2), 1), q_uso_nombre(c, g(2)),
+            q_situacion(c, g(1)), q_cierta(c, g(3), 2), q_nombre(c, g(3)), q_codigo_lee(c, g(2)), q_cierta(c, g(0), 0),
+            q_que(c, g(1)), q_uso(c, g(3)), q_codigo_hace(c, g(0)), q_ec(c, g(2)), q_codigo_concepto_escribir(c)]
+    out = []
+    for q in sale:
+        if q is None or (q["tipo"] == "opcion" and (len({_clave(o) for o in q["opciones"]}) != len(q["opciones"]) or _regalada(q) or _desbalance(q))):
+            continue
+        out.append(q)
+    return out
+
+
+# Conceptos cuyo texto se corrigió (p. ej. para no nombrar otros editores): conservan su cantidad de lecciones de antes,
+# así `sync-retos` actualiza las preguntas sin mover el progreso de nadie. Clave: (título, inicio de la definición).
+LECCIONES_FIJAS = {
+    ("Herramientas de merge", "programas visuales para resolver conflic"): 3,
+    ("sort y uniq", "órdenes para ordenar líneas y quitar rep"): 3,
+    ("Codespaces", "entorno de desarrollo en la nube para cu"): 2,
+    ("Editor de código", "programa donde se escribe y guarda el có"): 2,
+}
 
 
 def construir_etapas(etapas_conceptos, repaso=False):
@@ -562,11 +664,12 @@ def construir_etapas(etapas_conceptos, repaso=False):
 
     La CANTIDAD de lecciones de cada concepto se calcula igual que siempre (así `sync-retos` actualiza las preguntas
     sin tocar el progreso); lo que cambia es qué preguntas lleva cada lección y cuántas, según la dificultad."""
+    fuentes = list(etapas_conceptos)
     registro, registro_nuevo = _Registro(), _Registro()
     extras_del_curso = set()   # ejercicios tipo Duolingo ya usados en el curso (dos ejemplos iguales no los repiten)
     etapas = []
-    total = len(etapas_conceptos)
-    for k_etapa, (titulo, desc, lista) in enumerate(etapas_conceptos):
+    total = len(fuentes)
+    for k_etapa, (titulo, desc, lista) in enumerate(fuentes):
         d = _dificultad(k_etapa, total)
         secciones = []
         for i, c in enumerate(lista):
@@ -589,7 +692,8 @@ def construir_etapas(etapas_conceptos, repaso=False):
                         if extra is not None and registro.admite(extra, ""):
                             elegidas.append(extra)
                             break
-            n_lecciones = len(_repartir(elegidas))
+            n_lecciones = 3 if c.get("ref") else len(_repartir(elegidas))
+            n_lecciones = LECCIONES_FIJAS.get((c["t"], c["d"][:40]), n_lecciones)
 
             # 2) las preguntas de verdad: más difíciles según el nivel y sin regaladas
             nuevas = [q for q, dato in _candidatas_con_nivel(i, lista, d) if registro_nuevo.admite(q, dato)]
@@ -604,6 +708,8 @@ def construir_etapas(etapas_conceptos, repaso=False):
             libres = [x for x in _extras(i, lista, d) if clave_q(x) not in extras_del_curso]
             reserva = [{k2: v for k2, v in (_sin_pista(q) if d >= 1 else q).items() if k2 != "_situacion"} for q in elegidas]
             por_leccion = EXTRAS_POR_LECCION[d]
+            objetivo_por_leccion = 4 if c.get("ref") else 3
+            relleno = _relleno(i, lista, d) if c.get("ref") else []
             for k, qs in enumerate(partes):
                 resp = set().union(*[respuestas_de(q) for q in qs]) if qs else set()
                 mios = []
@@ -619,13 +725,13 @@ def construir_etapas(etapas_conceptos, repaso=False):
                 # Si faltan preguntas: primero más ejercicios tipo Duolingo, luego las de siempre que no regalen la
                 # respuesta y, solo si no queda otra, alguna de las de siempre (sin repetir nada del curso).
                 for x in list(libres):
-                    if len(qs) + len(mios) >= 3:
+                    if len(qs) + len(mios) >= objetivo_por_leccion:
                         break
                     if not respuestas_de(x) & resp:
                         mios.append(x); libres.remove(x); extras_del_curso.add(clave_q(x)); resp |= respuestas_de(x)
                 for permitir_regalada in (False, True):
                     for q in reserva:
-                        if len(qs) + len(mios) >= 3:
+                        if len(qs) + len(mios) >= objetivo_por_leccion:
                             break
                         if (_regalada(q) and not permitir_regalada) or clave_q(q) in usados or respuestas_de(q) & resp or not registro_nuevo.admite(q, ""):
                             continue
@@ -638,6 +744,25 @@ def construir_etapas(etapas_conceptos, repaso=False):
                     if n_q < len(mios):
                         mezcla.append(mios[n_q])
                 mezcla += mios[len(qs):]
+                if c.get("ref"):
+                    # Temas de referencia: se completan con preguntas de verdad sobre el mismo tema (antes eran
+                    # rellenos que traían la respuesta en el enunciado)
+                    resp = set().union(*[respuestas_de(q) for q in mezcla]) if mezcla else set()
+                    for _vuelta in (1,):
+                        for q in list(relleno):
+                            if len(mezcla) >= objetivo_por_leccion:
+                                break
+                            if clave_q(q) in usados or respuestas_de(q) & resp:
+                                continue
+                            mezcla.append(q); relleno.remove(q); usados.add(clave_q(q)); resp |= respuestas_de(q)
+                    if len(mezcla) < 3:   # último recurso: otro ejercicio de unir o armar del mismo tema
+                        for q in [q_parejas(i, lista, dd, v) for dd in (2, 1, 0) for v in range(3)] + [q_armar(i, lista, 2), q_hueco(i, lista, 2)]:
+                            if q is None:
+                                continue
+                            if len(mezcla) >= 3:
+                                break
+                            if clave_q(q) not in usados and clave_q(q) not in extras_del_curso and not respuestas_de(q) & resp:
+                                mezcla.append(q); usados.add(clave_q(q)); extras_del_curso.add(clave_q(q))
                 partes[k] = mezcla
             n = len(partes)
             lecciones = [leccion((f"{c['t']} · práctica {k + 1} de {n}" if n > 1 else f"{c['t']} · práctica")[:80], *qs) for k, qs in enumerate(partes)]
@@ -668,7 +793,8 @@ def construir_etapas(etapas_conceptos, repaso=False):
 
 def lecciones_aprende(etapas_conceptos, editable=True):
     out = []
-    for titulo, _desc, lista in etapas_conceptos:
+    fuentes = list(etapas_conceptos)
+    for titulo, _desc, lista in fuentes:
         for c in lista:
             e = _mayus(c["ec"]) + "."
             if c["err"]:

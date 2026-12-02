@@ -67,7 +67,7 @@ node_modules/
   pr2=("En .gitignore, el patrón *.log ignora todos los archivos .___. (3 letras)", "log"),
   ec="crear .gitignore después de subir los secretos a GitHub", out=""),
 K("git diff", d="orden que muestra las diferencias línea por línea", u="revisar exactamente qué cambiaste antes de hacer commit",
-  mas="git diff compara tus archivos con el último commit; las líneas con + se agregaron y las con - se quitaron. git diff --staged muestra lo que ya preparaste. En VS Code y en CódigoCamp también puedes verlo en el panel de control de código fuente.",
+  mas="git diff compara tus archivos con el último commit; las líneas con + se agregaron y las con - se quitaron. git diff --staged muestra lo que ya preparaste. En Trabajo de CódigoCamp también puedes verlo en el panel de control de código fuente.",
   k=["git diff muestra lo que cambió línea por línea.", "En git diff, las líneas con + son las agregadas.", "git diff --staged muestra los cambios ya preparados."],
   sit="Antes de hacer commit quieres ver línea por línea qué cambiaste en estilos.css. ¿Qué orden usas?",
   cod="""git diff estilos.css""", h="muestra las líneas cambiadas de un archivo",

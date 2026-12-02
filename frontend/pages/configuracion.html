@@ -2,7 +2,6 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <script src="/js/i18n.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Configuración · CódigoCamp</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
@@ -30,7 +29,7 @@
           <a href="#aprendizaje" role="tab" data-sec="aprendizaje"><span class="cn-ic">🎯</span><span class="cn-tx"><b>Aprendizaje</b><small>Curso y meta diaria</small></span></a>
           <a href="#apariencia" role="tab" data-sec="apariencia"><span class="cn-ic">🎨</span><span class="cn-tx"><b>Apariencia</b><small>Tema, sonidos y cosméticos</small></span></a>
           <a href="#seguridad" role="tab" data-sec="seguridad"><span class="cn-ic">🔒</span><span class="cn-tx"><b>Seguridad</b><small>Contraseña y dispositivos</small></span></a>
-          <a href="#correos" role="tab" data-sec="correos"><span class="cn-ic">✉️</span><span class="cn-tx"><b>Correos</b><small>Alertas y avisos de racha</small></span></a>
+          <a href="#correos" role="tab" data-sec="correos"><span class="cn-ic">🔔</span><span class="cn-tx"><b>Notificaciones</b><small>Racha, recordatorio y correos</small></span></a>
           <a href="#app" role="tab" data-sec="app"><span class="cn-ic">📱</span><span class="cn-tx"><b>App y widgets</b><small>Instalar en tus dispositivos</small></span></a>
           <a href="#sesion" role="tab" data-sec="sesion"><span class="cn-ic">🚪</span><span class="cn-tx"><b>Sesión</b><small>Cerrar sesión</small></span></a>
         </nav>
@@ -58,6 +57,10 @@
               <label class="tema-op"><input type="radio" name="tema" value="oscuro"><span class="tema-prev oscuro"></span>Oscuro</label>
             </div>
             <label class="preferencia-sonido" for="sonido"><input id="sonido" type="checkbox"><span><b>Sonidos</b><small>Al acertar o fallar, al terminar una lección, al hacer tu racha y al abrir cofres.</small></span></label>
+            <label class="preferencia-sonido conf-volumen" for="volumen"><span class="conf-vol-ic" aria-hidden="true">🔊</span><span><b>Volumen</b><small>Qué tan fuerte suenan los efectos de CódigoCamp.</small><input id="volumen" type="range" min="0" max="100" step="5" aria-label="Volumen de los sonidos"></span><output id="volumenTxt">80</output></label>
+            <label class="preferencia-sonido" for="vibrar"><input id="vibrar" type="checkbox"><span><b>Vibración</b><small>Vibra un poquito al acertar, fallar o tocar teclas (solo en celulares que lo permiten).</small></span></label>
+            <div class="preferencia-sonido conf-clase"><span class="conf-vol-ic" aria-hidden="true">🔕</span><span><b>Modo clase</b><small id="claseTxt">Silencia todos los sonidos y la vibración por un rato, sin cambiar tus ajustes.</small>
+              <span class="conf-clase-bts"><button type="button" class="btn sm ghost" data-clase="60">1 hora</button><button type="button" class="btn sm ghost" data-clase="120">2 horas</button><button type="button" class="btn sm ghost" data-clase="manana">Hasta mañana</button><button type="button" class="btn sm" data-clase="0" hidden>Quitar silencio</button></span></span></div>
             <label class="preferencia-sonido" for="temporada"><input id="temporada" type="checkbox"><span><b>Decoración de temporada</b><small id="temporadaTxt">Navidad, Año nuevo, Halloween, Amor y amistad, Día del programador y vacaciones: la página se decora sola en cada fecha. No cambia tus cosméticos.</small></span></label>
             <label class="preferencia-sonido" for="tecladoCC"><input id="tecladoCC" type="checkbox"><span><b>Teclado de CódigoCamp (celular)</b><small>Reemplaza al teclado de tu celular en toda la página: letras, números y una capa de símbolos de código { } ( ) ; =>. Se viste con el teclado que compres en la Tienda. Solo funciona en celulares y tabletas.</small></span></label>
             <label class="preferencia-sonido" for="tecladoSonido"><input id="tecladoSonido" type="checkbox"><span><b>Sonido al teclear</b><small>Cada tecla del Teclado de CódigoCamp suena, y cada diseño de la Tienda tiene su propio sonido (madera, cristal, sintetizador neón, campanitas de oro…).</small></span></label>
@@ -80,13 +83,15 @@
             <div class="sesiones-btns"><button class="bj" type="button" id="cerrarOtras">Cerrar sesión en los demás dispositivos</button><button class="bj rojo" type="button" id="cerrarTodas">Cerrar sesión en todos los dispositivos</button></div>
             <h3>Historial de dispositivos</h3><ul class="dispositivos" id="dispositivos"><li class="nota">Cargando…</li></ul>
           </section>
-          <section role="tabpanel" class="tarjeta conf-sec" id="correos"><header class="sec-cab"><span class="sec-ic">✉️</span><div><h2>Correos</h2><p>Alertas y avisos de racha</p></div></header>
+          <section role="tabpanel" class="tarjeta conf-sec" id="correos"><header class="sec-cab"><span class="sec-ic">🔔</span><div><h2>Notificaciones</h2><p>Te avisamos a tiempo para que nunca pierdas tu racha</p></div></header>
+            <div class="nt-disp" id="ntDispositivo"><p class="nota">Revisando este dispositivo…</p></div>
+            <h3 class="nt-h3">Qué quieres que te avisemos</h3>
+            <div class="nt-lista" id="ntLista"><p class="nota">Cargando…</p></div>
+            <div class="nt-dia" id="ntDia" aria-label="Así sería un día en que se te olvida practicar"></div>
+            <h3 class="nt-h3">✉️ Correos</h3>
             <label class="preferencia-sonido"><input type="checkbox" data-correo="seguridad"><span><b>Alertas de seguridad</b><small>Inicio de sesión en un dispositivo nuevo y cambio de contraseña. Recomendado. (El correo de bienvenida al registrarte siempre se envía.)</small></span></label>
-            <label class="preferencia-sonido"><input type="checkbox" data-correo="racha"><span><b>Avisos de racha</b><small>Si un día se te olvida entrar, te avisamos por la tarde (6 p. m.) y otra vez en las últimas horas (9 p. m.) antes de perder tu racha.</small></span></label>
+            <label class="preferencia-sonido"><input type="checkbox" data-correo="racha"><span><b>Avisos de racha</b><small>Si un día se te olvida entrar, te escribimos a las 6 p. m. y otra vez a las 9 p. m., cuando quedan 3 horas para perder tu racha.</small></span></label>
             <label class="preferencia-sonido"><input type="checkbox" data-correo="novedades"><span><b>Novedades de CódigoCamp</b><small>Cursos nuevos y mejoras, muy de vez en cuando.</small></span></label>
-            <h3 style="margin:18px 0 6px">🔔 Notificaciones en este dispositivo</h3>
-            <label class="preferencia-sonido"><input type="checkbox" id="notifPush"><span><b>Avisos en el celular o el computador</b><small id="notifTxt">Te avisamos a la hora en que sueles practicar si tu racha está en peligro, si tienes preguntas para repasar y cuando la liga está por terminar. Funcionan aunque CódigoCamp esté cerrado.</small></span></label>
-            <button type="button" class="bj sec" id="notifProbar" hidden style="margin-top:8px">Probar notificación</button>
           </section>
           <section role="tabpanel" class="tarjeta conf-sec" id="app"><header class="sec-cab"><span class="sec-ic">📱</span><div><h2>App y widgets</h2><p>Instalar en tus dispositivos</p></div></header>
             <p>Instala CódigoCamp como una app: se abre en su propia ventana, aparece en el menú de inicio o en la pantalla de inicio, y tiene accesos directos a Practicar, Trabajo, IA y Chats.</p>

@@ -16,7 +16,7 @@ Seguridad:
   · Al abrirlo te pide el PIN, la huella o la contraseña con la que desbloqueas ESTE equipo (Windows Hello, la
     contraseña de tu usuario en macOS/Linux o la huella en Android). Sin eso no se conecta: aunque alguien tenga tu
     cuenta de CódigoCamp, no puede usar tu computador ni tu celular.
-  · Los comandos corren tal cual, como en la terminal de VS Code: CódigoCamp no los bloquea ni te advierte en tu propio
+  · Los comandos corren tal cual, como en un editor profesional: CódigoCamp no los bloquea ni te advierte en tu propio
     equipo. Revisa lo que ejecutas (sobre todo lo que copies de internet o te sugiera la IA).
   · Si nadie lo usa por 30 minutos se cierra solo.
   · Los comandos corren con TUS permisos en este equipo: ciérralo (Ctrl+C) cuando termines.
@@ -26,7 +26,7 @@ Seguridad:
     editor de escritorio): lo que guardas allá se escribe aquí y lo que cambias aquí (git, npm, otro editor) aparece
     allá. Nunca deja abrir carpetas del sistema (Windows, Archivos de programa, /etc, /usr…) ni las de contraseñas
     (.ssh, .gnupg, llaveros).
-  · Rápido como VS Code: no revisa ni sube tus archivos. De eso se encarga el antivirus de ESTE equipo en tiempo real
+  · Rápido como en un editor profesional: no revisa ni sube tus archivos. De eso se encarga el antivirus de ESTE equipo en tiempo real
     (Microsoft Defender u otro); si bloquea un archivo, CódigoCamp lo respeta. Nunca apaga ni cambia tu antivirus.
   · Lo que haces en Trabajo con tu equipo se queda en tu equipo: CódigoCamp no guarda tus archivos en tu cuenta.
   · El token se guarda en ~/.codigocamp-conector.json; bórralo o usa «Desconectar» en Trabajo para olvidar este equipo.
@@ -71,13 +71,13 @@ r.destroy()
 sys.stdout.buffer.write(os.path.normpath(p).encode("utf-8") if p else b"")
 """          # sube cuando el Conector aprende algo nuevo (Trabajo avisa si el tuyo es viejo)
 CAPACIDADES = ["pty", "partes", "ws", "actualizar"]
-OCULTAS = {".git", ".hg", ".svn"}   # nunca se muestran (como VS Code)
+OCULTAS = {".git", ".hg", ".svn"}   # nunca se muestran (como en un editor profesional)
 IGNORAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".dart_tool", "target"}
 MAX_TRAER = 2_000_000   # bytes por archivo al traer la carpeta a Trabajo
 INACTIVIDAD = 30 * 60   # se cierra solo tras 30 minutos sin órdenes
 MAX_LEER = 30_000_000   # bytes por archivo en una sola lectura; los más grandes viajan por partes (leer_parte)
 PARTE = 8 * 1024 * 1024  # tamaño de cada parte de un archivo grande (hasta 1 GB por archivo, como en CódigoCamp)
-MAX_LISTAR = 1_000_000  # archivos que se listan de la carpeta abierta (como VS Code: tu disco es el límite)
+MAX_LISTAR = 1_000_000  # archivos que se listan de la carpeta abierta (como en un editor profesional: tu disco es el límite)
 # Lo que el antivirus revisa sí o sí (aunque sea texto): programas, scripts e instaladores
 EJECUTABLES = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".psm1", ".vbs", ".vbe", ".wsf", ".hta", ".jar", ".apk",
                ".dll", ".sys", ".lnk", ".sh", ".command", ".app", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".run", ".bin", ".elf",
@@ -85,7 +85,7 @@ EJECUTABLES = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", "
 GIT_PERMITIDOS = {"status", "add", "restore", "commit", "switch", "branch", "init", "log", "show", "diff", "rev-parse", "stash",
                   "checkout", "remote", "config", "reset", "merge", "fetch", "tag", "ls-files"}
 
-# En TU equipo los comandos se ejecutan tal cual (como en la terminal de VS Code): tú eres responsable de lo que corres
+# En TU equipo los comandos se ejecutan tal cual (como en un editor profesional): tú eres responsable de lo que corres
 # aquí (Términos, sección 7). El escudo de CódigoCamp protege el SERVIDOR, no frena tu terminal.
 REVISAR_COMANDO = None
 
@@ -351,7 +351,7 @@ class ErrorFs(Exception):
 
 
 # --------------------------------------------------------------- antivirus del propio equipo ----
-# ------------------------------------------------------ terminal REAL (pseudo-terminal, como la de VS Code) ----
+# ------------------------------------------------------ terminal REAL (pseudo-terminal, como la de un editor profesional) ----
 class PTYUnix:
     """Linux, macOS y Android (Termux): pty.fork() con la shell del usuario."""
 
@@ -405,7 +405,7 @@ class PTYUnix:
 
 
 class PTYWindows:
-    """Windows 10/11: ConPTY (la misma consola virtual que usan Windows Terminal y VS Code), con PowerShell."""
+    """Windows 10/11: ConPTY (la misma consola virtual que usan Windows Terminal), con PowerShell."""
 
     def __init__(self, cwd, cols, rows, shell=""):
         import ctypes
@@ -912,7 +912,7 @@ class Agente:
 
     # ------------------------------------------------------- carpeta abierta en Trabajo (como un editor) ----
     def guardar_revisado(self, destino, datos, rel):
-        """Escribe el archivo directo, como VS Code. El antivirus de tu equipo lo revisa solo (en tiempo real)."""
+        """Escribe el archivo directo, como en un editor profesional. El antivirus de tu equipo lo revisa solo (en tiempo real)."""
         if True:
             with open(destino, "wb") as f:
                 f.write(datos)
@@ -962,9 +962,9 @@ class Agente:
         return destino
 
     def fs_listar(self, o):
-        """Todos los archivos de la carpeta (como VS Code: sin límite práctico). Con «previo» solo manda lo que cambió
+        """Todos los archivos de la carpeta (como en un editor profesional: sin límite práctico). Con «previo» solo manda lo que cambió
         desde la última vez: con cientos de miles de archivos, cada revisión pesa unos pocos bytes."""
-        # Como VS Code: .git no se muestra; node_modules, venv, __pycache__… SÍ se muestran, pero su contenido solo se lee
+        # Como un editor profesional: .git no se muestra; node_modules, venv, __pycache__… SÍ se muestran, pero su contenido solo se lee
         # cuando abres esa carpeta en el explorador («abrir»). Así no se cargan miles de archivos que no vas a tocar.
         ignorar = set(o.get("ignorar") or IGNORAR)
         abrir = {str(x) for x in (o.get("abrir") or [])[:500]}
@@ -1190,7 +1190,7 @@ class Agente:
         return {"ruta": ruta, "padre": padre if padre != ruta and permitida(padre) else None, "carpetas": carpetas[:1000], "archivos": archivos,
                 "elegible": elegible(ruta), "actual": self.carpeta, "separador": os.sep, "raices": self._raices()}
 
-    # ---- Explorador de archivos REAL del equipo (como «Abrir carpeta» de VS Code) -------------------------------
+    # ---- Explorador de archivos REAL del equipo (como en un editor profesional) -------------------------------
     def _dialogo_tk(self, tipo, env):
         """Explorador del sistema con tkinter (viene con Python): en Windows es el mismo «Abrir» moderno del Explorador
         y abre en menos de un segundo. Devuelve la ruta, "" si se canceló o None si tkinter no está disponible."""

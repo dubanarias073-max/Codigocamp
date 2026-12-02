@@ -203,7 +203,7 @@ def docker_orden():
 @bp.post("/api/trabajo/analizar/")
 @login_required
 def analizar_codigo():
-    """Errores y avisos de un archivo de Trabajo (Python, Java, C/C++, Go, PHP, Ruby, Bash, Lua), como los subrayados de VS Code."""
+    """Errores y avisos de un archivo de Trabajo (Python, Java, C/C++, Go, PHP, Ruby, Bash, Lua), como los subrayados de un editor profesional."""
     from servicios.analizador import MAX_CODIGO, analizar, lenguaje_de
     from utilidades import too_many
     data = json_body()

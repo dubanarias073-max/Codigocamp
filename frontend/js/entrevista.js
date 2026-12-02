@@ -3,7 +3,8 @@
 //    dictando con el micrófono. Reloj total y por pregunta.
 //  · Reto de código en vivo: probar ejemplos y entregar (corren también las pruebas ocultas).
 //  · Informe: nota, veredicto, competencias, fortalezas, qué mejorar y, por pregunta, la respuesta modelo.
-import { codiSVG } from "/js/codi.js";
+import { codiSVG as codiBase } from "/js/codi.js";
+import { corredorSVG } from "/js/corredores.js";
 import { aplicarCosmeticos } from "/js/cosmeticos.js";
 import { api, getUser } from "/js/auth.js";
 
@@ -17,7 +18,14 @@ document.body.classList.remove("cargando");
 
 let e = null, inicioPregunta = Date.now(), lenguaje = "python", voz = localStorage.getItem("cc_entrevista_voz") === "1", enviando = false;
 const historial = [];   // [{quien: "codi"|"yo", texto, codigo}]
-const TRAJE = "codi_traje";   // en la entrevista Codi va de traje
+const TRAJE = "codi_traje";
+const quien = () => e?.entrevistador?.nombre || "Codi";   // en la entrevista Codi va de traje
+// 🤖 Cada entrevista la hace un personaje (Chip, Llaves, Debug…); Codi va de traje. Los demás se mueven a su manera.
+const codiSVG = (animo, o = {}) => {
+  const p = e?.entrevistador?.personaje;
+  if (!p || p === "codi") return codiBase(animo, o);
+  return `<span class="ev-pj ev-pj-${animo}">${corredorSVG(p, o.tam ?? 44)}</span>`;
+};
 const avatar = (animo) => { $("codiAv").innerHTML = codiSVG(animo, { tam: 44, accesorio: TRAJE }); };
 avatar("saludo");
 
@@ -193,6 +201,7 @@ addEventListener("pagehide", () => { Escucha.parar(); callarVoz(); });
 
 function cabecera() {
   $("nombre").textContent = e.entrevistador?.nombre || "Codi";
+  avatar("saludo");
   $("cargo").innerHTML = `<i class="ev-vivo"></i> ${esc(e.entrevistador?.cargo || "Entrevistador")} · ${esc(e.rol_nombre)}`;
   const n = e.pregunta?.n || e.total;
   $("cuenta").textContent = e.estado === "en_curso" ? `${n}/${e.total}` : `${e.total}/${e.total}`;
@@ -213,7 +222,7 @@ async function mostrarPregunta(transicion) {
   cabecera();
   const q = e.pregunta;
   const animo = q.tipo === "codigo" ? "guino" : modo === "llamada" ? "saludo" : q.tipo === "rompehielo" ? "saludo" : "feliz";
-  historial.push({ quien: "codi", texto: q.texto, n: q.n, etiqueta: q.tipo === "repregunta" ? "Repregunta" : `${q.n} de ${e.total} · ${q.kata?.depurar ? "Prueba de software" : ETIQ[q.tipo] || "Pregunta"}`, animo, transicion });
+  historial.push({ quien: "codi", texto: q.texto, n: q.n, etiqueta: q.cierre && q.tipo === "repregunta" ? "Tus preguntas" : q.tipo === "repregunta" ? "Repregunta" : `${q.n} de ${e.total} · ${q.kata?.depurar ? "Prueba de software" : ETIQ[q.tipo] || "Pregunta"}`, animo, transicion });
   if (modo === "llamada") {
     pintarConversacion();
     document.body.classList.toggle("con-codigo", q.tipo === "codigo");
@@ -253,7 +262,7 @@ function pieTexto(q) {
     <textarea id="resp" rows="3" maxlength="6000" placeholder="${q.tipo === "cierre" ? "Haz tus preguntas a Codi…" : "Escribe tu respuesta como la dirías en la entrevista…"}" aria-label="Tu respuesta">${esc(guardado)}</textarea>
     <div class="ev-acc">
       ${Reconocer ? '<button type="button" class="ev-mic" id="mic" aria-pressed="false" title="Dictar con el micrófono">🎤 <span>Dictar</span></button>' : ""}
-      <button type="button" class="ev-voz" id="vozB" aria-pressed="${voz}" title="Que Codi lea las preguntas en voz alta">${voz ? "🔊" : "🔈"}</button>
+      <button type="button" class="ev-voz" id="vozB" aria-pressed="${voz}" title="Que el entrevistador lea las preguntas en voz alta">${voz ? "🔊" : "🔈"}</button>
       <span class="ev-reloj-p" data-reloj-p>⏱ 00:00</span>
       <button type="button" class="ev-saltar" id="saltar">Saltar</button>
       <button type="button" class="ev-enviar" id="enviar">Responder ➤</button>
@@ -435,9 +444,9 @@ async function responder(datos) {
   Escucha.parar();
   callarVoz();
   if (modo === "llamada" && $("codiGrande")) { subtitulo(""); codiGrande("pensando"); $("loque").hidden = true; }
-  const ultima = e.respondidas + 1 >= e.total && q.tipo !== "codigo" && q.tipo !== "repregunta";
-  if (ultima) $("pie").innerHTML = '<p class="ev-cargando">📝 Codi está escribiendo tu informe…</p>';
-  else if (modo === "llamada" && $("pie").querySelector(".ev-ctrl2")) $("pie").querySelector(".ev-ctrl2").innerHTML = '<p class="ev-cargando">Codi está tomando nota…</p>';
+  const ultima = e.respondidas + 1 >= e.total && q.tipo !== "codigo" && q.tipo !== "repregunta" && !(q.cierre && /[?¿]/.test(datos.texto || ""));
+  if (ultima) $("pie").innerHTML = `<p class="ev-cargando">📝 ${esc(quien())} está escribiendo tu informe…</p>`;
+  else if (modo === "llamada" && $("pie").querySelector(".ev-ctrl2")) $("pie").querySelector(".ev-ctrl2").innerHTML = `<p class="ev-cargando">${esc(quien())} está ${q.cierre ? "pensando su respuesta" : "tomando nota"}…</p>`;
   try {
     const r = await api(`/api/entrevistas/${id}/responder`, { ...datos, segundos });
     sessionStorage.removeItem(`cc_ent_borrador_${id}_${q.n}_${q.tipo}`);
@@ -455,7 +464,7 @@ async function responder(datos) {
 $("terminar").onclick = async () => {
   if (!e || e.estado !== "en_curso") { location.href = "/pages/practica.html#entrevistas"; return; }
   if (!confirm("¿Terminar la entrevista ahora? Las preguntas que faltan cuentan como no respondidas.")) return;
-  $("pie").innerHTML = '<p class="ev-cargando">📝 Codi está escribiendo tu informe…</p>';
+  $("pie").innerHTML = `<p class="ev-cargando">📝 ${esc(quien())} está escribiendo tu informe…</p>`;
   try { e = (await api(`/api/entrevistas/${id}/terminar`, {})).entrevista; terminarVista(e.transicion); } catch (x) { alert(x.message); }
 };
 
@@ -469,7 +478,7 @@ async function terminarVista(despedida) {
   $("pie").hidden = true;
   if (modo === "llamada" && despedida && $("codiGrande")) {
     codiGrande("saludo");
-    await Promise.race([hablar(despedida), new Promise((ok) => setTimeout(ok, 9000))]);
+    await Promise.race([hablar(despedida), new Promise((ok) => setTimeout(ok, 25000))]);
   } else if (despedida) { pintarConversacion(); hablar(despedida); await new Promise((ok) => setTimeout(ok, 900)); }
   document.body.classList.remove("modo-llamada", "con-codigo", "codi-habla");
   pintarInforme();
@@ -490,7 +499,7 @@ function pintarInforme() {
     <header class="ev-inf-cab">
       <div class="ev-anillo" style="--c:${c}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" class="f"/><circle cx="60" cy="60" r="${R}" class="v" style="stroke-dasharray:${L};stroke-dashoffset:${L * (1 - p / 100)}"/></svg><b>${p}</b><small>/ 100</small></div>
       <div><p class="ev-inf-eti">${esc(e.emoji)} ${esc(e.rol_nombre)} · ${esc(e.nivel)} · ${esc(e.tipo)}</p><h1>${esc(inf.titulo)}</h1><p>${esc(inf.resumen)}</p>
-        <p class="ev-inf-meta">${inf.ia ? "✨ Informe escrito por Codi con IA" : "📋 Evaluado con la guía de respuestas de CódigoCamp"} · ${new Date(e.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "long" })}</p></div>
+        <p class="ev-inf-meta">${inf.ia ? `✨ Informe escrito por ${esc(e.entrevistador?.nombre || "Codi")} con IA` : "📋 Evaluado con la guía de respuestas de CódigoCamp"} · ${new Date(e.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "long" })}</p></div>
     </header>
     <section class="ev-comp-g">${Object.entries(inf.competencias || {}).filter(([, v]) => v != null).map(([k, v]) => `<div class="ev-bt"><span>${COMP[k] || k}</span><div class="ev-c-b"><i style="width:${v}%;background:${color(v)}"></i></div><b>${v}</b></div>`).join("")}</section>
     ${inf.comunicacion ? comunicacionHTML(inf.comunicacion) : ""}
@@ -498,8 +507,8 @@ function pintarInforme() {
       <div class="ev-caja mej"><h2>🎯 Qué mejorar</h2><ul>${(inf.mejoras || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>
     <section><h2 class="ev-h2">Pregunta por pregunta</h2>
       ${inf.preguntas.map((x, i) => `<details class="ev-pq" ${i === 0 ? "open" : ""}><summary><span class="ev-pq-n" style="--c:${color(x.puntaje)}">${x.puntaje}</span><span><small>${x.depurar ? "Prueba de software" : TIPOS[x.tipo] || x.tipo}</small>${esc(x.pregunta)}</span></summary>
-        <div class="ev-pq-c"><h3>Tu respuesta</h3>${x.tipo === "codigo" ? `<pre>${esc(x.respuesta || "(no entregaste código)")}</pre>` : `<p class="ev-tuya">${esc(x.respuesta) || "<i>(sin respuesta)</i>"}</p>`}
-          <h3>Comentario de Codi</h3><p>${esc(x.comentario)}</p>
+        <div class="ev-pq-c"><h3>Tu respuesta</h3>${x.tipo === "codigo" ? `<pre>${esc(x.respuesta || "(no entregaste código)")}</pre>` : `<p class="ev-tuya" style="white-space:pre-line">${esc(x.respuesta) || "<i>(sin respuesta)</i>"}</p>`}${x.respuesta_empresa ? `<h3>Lo que te respondió ${esc(e.entrevistador?.nombre || "la empresa")}</h3><p class="ev-tuya" style="white-space:pre-line">${esc(x.respuesta_empresa)}</p>` : ""}
+          <h3>Comentario de ${esc(e.entrevistador?.nombre || "Codi")}</h3><p>${esc(x.comentario)}</p>
           ${x.faltan?.length ? `<p class="ev-faltan">Te faltó mencionar: ${x.faltan.map((f) => `<span>${esc(f)}</span>`).join("")}</p>` : ""}
           ${x.modelo ? `<h3>✅ Así la respondería un gran candidato</h3><p class="ev-modelo">${esc(x.modelo)}</p>` : ""}
           ${x.consejo ? `<p class="ev-consejo">💡 ${esc(x.consejo)}</p>` : ""}</div></details>`).join("")}

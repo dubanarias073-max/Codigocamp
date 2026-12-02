@@ -7,6 +7,27 @@
    · Reacciona a lo que pasa en la app: window.dispatchEvent(new CustomEvent("codi", { detail: { animo, frase, ms } })).
      Trabajo lo usa al ejecutar (celebra si salió bien, se preocupa si hay errores) y los retos al acertar o fallar. */
 import { codiSVG, fraseDe } from "/js/codi.js";
+import { corredorSVG, POR_ID as PERSONAJES } from "/js/corredores.js";
+// 🤖 La mascota que elegiste en tu perfil reemplaza a Codi aquí (con sus propias animaciones y un toque de ánimo)
+const elegida = () => { try { const c = localStorage.getItem("cc_companero"); return PERSONAJES[c] && c !== "codi" ? c : null; } catch { return null; } };
+const VARIANTE = { triste: "triste", preocupado: "triste", alarma: "alarma", dormido: "dormido" };
+function dibujoMascota(a, tam) {
+  const id = elegida();
+  if (!id) return codiSVG(a, { tam, titulo: "Codi" });
+  const v = VARIANTE[a] || "feliz";
+  const marca = { triste: '<i class="m-pet-x">💧</i>', dormido: '<i class="m-pet-x">Zz</i>', alarma: '<i class="m-pet-x m-pet-alerta">!</i>' }[v] || "";
+  return `<span class="m-pet m-pet-${v} m-pet-${a}">${corredorSVG(id, tam)}${marca}</span>`;
+}
+if (typeof document !== "undefined" && !document.getElementById("css-m-pet")) {
+  const st = document.createElement("style"); st.id = "css-m-pet";
+  st.textContent = `.m-pet{position:relative;display:inline-grid;place-items:center}.m-pet-triste svg{transform:rotate(-8deg);filter:saturate(.6)}
+    .m-pet-dormido svg{filter:saturate(.45) brightness(.8)}.m-pet-alarma svg{animation:mPetAl .35s ease-in-out infinite}
+    .m-pet-celebra svg,.m-pet-baila svg{animation:mPetSal .5s ease-in-out infinite}
+    .m-pet-x{position:absolute;top:-4px;right:-6px;font-style:normal;font-weight:900;font-size:16px;color:#93c5fd}
+    .m-pet-alerta{background:#ef4444;color:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:13px}
+    @keyframes mPetAl{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}@keyframes mPetSal{50%{transform:translateY(-5px)}}`;
+  document.head.append(st);
+}
 
 const CHISTES = [
   "¿Por qué el programador dejó su trabajo? Porque no le daban arrays 🙃",
@@ -155,7 +176,7 @@ export function activarMascota(raiz, { animo = "saludo", tam = 64, globo = null,
   const pintar = (a) => {
     if (a === actual) return;
     actual = a;
-    raiz.innerHTML = codiSVG(a, { tam, titulo: "Codi" });
+    raiz.innerHTML = dibujoMascota(a, tam);
   };
   const decir = (texto, ms = 4200) => {
     if (!globo || !texto) return;
@@ -261,6 +282,7 @@ export function activarMascota(raiz, { animo = "saludo", tam = 64, globo = null,
   const tocar = () => {
     actividad();
     toques++;
+    cosquillas();
     clearTimeout(tToques);
     tToques = setTimeout(() => { toques = 0; }, 1200);
     if (toques >= 4) { toques = 0; bailar(); return; }
@@ -386,13 +408,26 @@ export function activarMascota(raiz, { animo = "saludo", tam = 64, globo = null,
   };
   addEventListener("codi", alEvento);
 
-  // saludo según la hora del día (solo la primera vez en esta pestaña)
+  // saludo: primero lo que te pasó (te extrañó, salvarrachas, liga, racha en riesgo…); si no hay nada, según la hora.
+  // Cada reacción de estado sale una sola vez (se recuerda su clave), el saludo una vez por pestaña.
   pintar(base);
   try {
-    if (!sessionStorage.getItem("cc_codi_saludo")) {
+    if (!sessionStorage.getItem("cc_codi_saludo") && !/reto\.html/.test(location.pathname)) {
       sessionStorage.setItem("cc_codi_saludo", "1");
       const h = new Date().getHours();
-      setTimeout(() => reaccionar("saludo", h < 12 ? "¡Buenos días! ☀️ ¿Aprendemos algo hoy?" : h < 19 ? "¡Buenas tardes! ¿Le damos al código?" : "¡Buenas noches! 🌙 Un ratito de código y a dormir", 4200, "m-saluda"), 900);
+      const porHora = () => reaccionar("saludo", h < 12 ? "¡Buenos días! ☀️ ¿Aprendemos algo hoy?" : h < 19 ? "¡Buenas tardes! ¿Le damos al código?" : "¡Buenas noches! 🌙 Un ratito de código y a dormir", 4200, "m-saluda");
+      fetch("/api/codi/estado/", { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then(({ reaccion: x }) => {
+        let vistas = [];
+        try { vistas = JSON.parse(localStorage.getItem("cc_codi_vistas") || "[]"); } catch { /* nada */ }
+        if (!x || vistas.includes(x.clave)) { setTimeout(porHora, 900); return; }
+        localStorage.setItem("cc_codi_vistas", JSON.stringify([...vistas, x.clave].slice(-30)));
+        setTimeout(() => {
+          if (x.animo === "celebra") { corazones(5); sonar("codi_wow"); }
+          else if (x.animo === "triste") sonar("boop");
+          reaccionar(x.animo, x.frase, 6500, x.animo === "preocupado" ? "m-temblor" : x.animo === "triste" ? "m-inclina" : "m-salta");
+          if (x.url && globo) { globo.style.cursor = "pointer"; globo.onclick = () => { location.href = x.url; }; setTimeout(() => { globo.onclick = null; globo.style.cursor = ""; }, 6500); }
+        }, 900);
+      }).catch(() => setTimeout(porHora, 900));
     }
   } catch { /* sin almacenamiento */ }
 
@@ -409,4 +444,20 @@ export function activarMascota(raiz, { animo = "saludo", tam = 64, globo = null,
 /** Atajo para que cualquier parte de la app haga reaccionar a Codi. */
 export function codiReacciona(animo, frase, ms) {
   dispatchEvent(new CustomEvent("codi", { detail: { animo, frase, ms } }));
+}
+
+// 🤭 Logro secreto «Cosquillas»: 20 toques a Codi en menos de un minuto
+let cuentaCosq = [], cosqEnviado = false;
+function cosquillas() {
+  if (cosqEnviado) return;
+  try { if (localStorage.getItem("cc_logro_cosquillas")) { cosqEnviado = true; return; } } catch { /* nada */ }
+  const ahora = Date.now();
+  cuentaCosq = [...cuentaCosq.filter((t) => ahora - t < 60000), ahora];
+  if (cuentaCosq.length < 20) return;
+  cosqEnviado = true;
+  fetch("/api/codi/cosquillas", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRFToken": (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || "" }, body: "{}" })
+    .then((r) => (r.ok ? r.json() : null)).then((d) => {
+      try { localStorage.setItem("cc_logro_cosquillas", "1"); } catch { /* nada */ }
+      if (d?.logro) import("/js/cofres.js").then((m) => m.abrirPremiosNuevos([d.logro])).catch(() => {});
+    }).catch(() => { cosqEnviado = false; });
 }

@@ -41,7 +41,7 @@ export class VisorArchivo {
     const kAntes = OFFICE[this.ext] ? "documento" : clase(m.tipo);
     const visible = ["imagen", "video", "audio", "pdf", "documento"].includes(kAntes) || /^text\/|json/.test(m.tipo);
     if (this.url(this.texto) === null && this.preparar && !visible) {
-      // Programas, comprimidos, binarios…: como en VS Code, no se cargan; se muestran sus datos y se pueden descargar.
+      // Programas, comprimidos, binarios…: como en un editor profesional, no se cargan; se muestran sus datos y se pueden descargar.
       const tipoC = m.tipo.split("/")[1].replace(/^x-/, "").toUpperCase();
       this.raiz.innerHTML = `<div class="visor-generico"><b>${esc(nombre)}</b><span>Archivo binario (${esc(tipoC)}) en tu equipo. No se puede ver como texto, pero puedes ejecutarlo o usarlo desde la terminal.</span></div>
         <div class="visor-info"><span>${esc(tipoC)} · ${formatoBytes(m.tamano)}</span><button type="button" class="btn sm" data-bajar>Descargar</button></div>`;

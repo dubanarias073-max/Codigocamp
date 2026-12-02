@@ -260,7 +260,7 @@ def ejecutar(uid, ruta, archivos, entrada="", args=None, paquetes=None, interact
         aviso = f"(No se pudieron reinstalar los paquetes del servidor: {e})\n"
     py = python_de(uid) if os.path.exists(python_de(uid)) else sys.executable
     if interactivo:
-        # Como en la terminal de VS Code: el programa queda corriendo y recibe lo que escribes (input()).
+        # Como en la terminal de un editor profesional: el programa queda corriendo y recibe lo que escribes (input()).
         from servicios import ejecutor as ej
         d = tempfile.mkdtemp(prefix="cc_py_")
         for r, c in limpios.items():

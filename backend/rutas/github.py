@@ -1,4 +1,4 @@
-"""«Iniciar sesión con GitHub» para git push / pull / clone en Trabajo (como VS Code o Git Credential Manager).
+"""«Iniciar sesión con GitHub» para git push / pull / clone en Trabajo (como en un editor profesional o Git Credential Manager).
 
 Dos formas, las dos con una OAuth App de GitHub (github.com/settings/developers → New OAuth App):
 

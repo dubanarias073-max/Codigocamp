@@ -1,7 +1,7 @@
 // Service worker de CódigoCamp: hace que la app se pueda instalar, carga más rápido los archivos de la interfaz,
 // muestra un aviso claro si se va el internet y actualiza el widget de racha (Windows 11). CódigoCamp funciona con internet.
-const VERSION = "cc-v55";
-const BASE = ["/offline.html", "/js/offline.js", "/img/codi/triste.svg", "/img/codi/saludo.svg", "/js/codi.js", "/js/temporada.js", "/js/escena-codi.js", "/js/prueba.js", "/js/trabajo/analisis.js", "/js/trabajo/analisis-local.js", "/js/trabajo/puertos.js", "/js/trabajo/servidores-dev.js", "/css/app.css", "/css/tema.css", "/js/app.js", "/js/auth.js", "/js/iconos.js", "/js/enlaces.js", "/js/iconos-ilustrados.js", "/js/escenas-tienda.js", "/js/mascota.js", "/js/trabajo/errores-salida.js", "/js/trabajo/conector.js", "/js/trabajo/equipo.js", "/js/trabajo/gitequipo.js", "/js/trabajo/office.js", "/js/trabajo/terminal-real.js", "/js/cosmeticos.js", "/js/carga.js", "/js/tema.js", "/js/i18n.js", "/js/pwa.js",
+const VERSION = "cc-v68";
+const BASE = ["/offline.html", "/js/offline.js", "/img/codi/triste.svg", "/img/codi/saludo.svg", "/js/codi.js", "/js/temporada.js", "/js/escena-codi.js", "/js/prueba.js", "/js/trabajo/analisis.js", "/js/trabajo/analisis-local.js", "/js/trabajo/puertos.js", "/js/trabajo/servidores-dev.js", "/css/app.css", "/css/tema.css", "/js/app.js", "/js/auth.js", "/js/iconos.js", "/js/enlaces.js", "/js/iconos-ilustrados.js", "/js/escenas-tienda.js", "/js/mascota.js", "/js/trabajo/errores-salida.js", "/js/trabajo/conector.js", "/js/trabajo/equipo.js", "/js/trabajo/gitequipo.js", "/js/trabajo/office.js", "/js/trabajo/terminal-real.js", "/js/cosmeticos.js", "/js/carga.js", "/js/tema.js", "/js/pwa.js", "/js/abrir-en-app.js", "/js/escenas-temporada.js", "/js/escenas-fondos.js", "/js/racha-perdida.js", "/js/celebracion.js", "/js/mascotas.js", "/js/corredores.js", "/js/aviso-notificaciones.js", "/js/insignia.js", "/js/medallas.js", "/js/medalla-especial.js",
   "/img/app/icon-192.png", "/img/app/icon-512.png", "/img/logo-icon.png", "/img/favicon.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -90,9 +90,9 @@ async function actualizarWidget(widget) {
     fetch(def.msAcTemplate).then((r) => r.text()),
     fetch(def.data, { credentials: "same-origin" }).then((r) => (r.ok ? r.text() : JSON.stringify({
       racha: "—", estado: "Inicia sesión en CódigoCamp", xp: "—", diamantes: "—", vidas: "—", meta: "—", nombre: "", xp_hoy: 0, meta_xp: "—", progreso_hoy: 0,
-      racha_maxima: "—", salvarrachas: "—", titulo: "", semana_texto: "· · · · · · ·", semana: "LMXJVSD".split("").map((letra) => ({ letra, icono: "·" })),
+      racha_maxima: "—", salvarrachas: "—", titulo: "", semana_texto: "· · · · · · ·", semana: "LMMJVSD".split("").map((letra) => ({ letra, icono: "·" })),
       url_practicar: `${location.origin}/pages/login.html`, url_cofres: `${location.origin}/pages/login.html`, url_calendario: `${location.origin}/pages/login.html`,
-    }))).catch(() => JSON.stringify({ racha: "—", estado: "Sin conexión", semana_texto: "· · · · · · ·", semana: "LMXJVSD".split("").map((letra) => ({ letra, icono: "·" })),
+    }))).catch(() => JSON.stringify({ racha: "—", estado: "Sin conexión", semana_texto: "· · · · · · ·", semana: "LMMJVSD".split("").map((letra) => ({ letra, icono: "·" })),
       url_practicar: `${location.origin}/pages/inicio.html?app=1`, url_cofres: `${location.origin}/pages/recompensas.html?app=1`, url_calendario: `${location.origin}/pages/perfil.html?app=1#calendario` })),
   ]);
   await self.widgets.updateByTag(def.tag, { template: plantilla, data: datos });
@@ -115,9 +115,14 @@ self.addEventListener("message", (e) => { if (e.data === "actualizar-widget") e.
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { cuerpo: e.data?.text() }; }
+  // Ícono = Codi con la cara del aviso; insignia (barra del celular) = logo de CódigoCamp; botón de acción como Duolingo
+  const t = String(d.etiqueta || "");
+  const cara = t.startsWith("racha-1") ? "alarma" : t === "racha-perdida" ? "triste" : t.startsWith("racha") ? "preocupado"
+    : t === "salvarrachas" ? "feliz" : t === "liga" || t === "medalla" ? "celebra" : t === "repaso" ? "pensando" : "saludo";
   e.waitUntil(self.registration.showNotification(d.titulo || "CódigoCamp", {
-    body: d.cuerpo || "", icon: "/img/app/icon-192.png", badge: "/img/app/badge-96.png", tag: d.etiqueta || "codigocamp",
-    renotify: true, data: { url: d.url || "/pages/inicio.html" }, vibrate: [60, 40, 60],
+    body: d.cuerpo || "", icon: `/img/codi/${cara}.png`, badge: "/img/app/badge-96.png", tag: t.startsWith("racha-") ? "racha" : (t || "codigocamp"),
+    renotify: true, data: { url: d.url || "/pages/inicio.html" }, vibrate: t.startsWith("racha") ? [80, 50, 80, 50, 160] : [60, 40, 60],
+    actions: d.accion ? [{ action: "abrir", title: d.accion }] : [],
   }));
 });
 self.addEventListener("notificationclick", (e) => {

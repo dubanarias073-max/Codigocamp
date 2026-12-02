@@ -1,3 +1,4 @@
+import "/js/abrir-en-app.js";   // en Android con la app instalada: «Abrir en la app»
 // Instalar CódigoCamp como app (Windows, macOS, Linux, ChromeOS, Android, iPhone/iPad) y registrar el service worker.
 let aviso = null;
 let instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;

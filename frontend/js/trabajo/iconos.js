@@ -1,4 +1,4 @@
-// Iconos de archivo y carpeta (insignias de color, al estilo de los temas de VS Code).
+// Iconos de archivo y carpeta (insignias de color, al estilo de los temas de un editor profesional).
 import { extension, nombreBase } from "./fs.js";
 
 const POR_EXT = {

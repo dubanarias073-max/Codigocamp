@@ -1,4 +1,4 @@
-// Panel «Control de código fuente» (Ctrl+Shift+G), como el de VS Code: repositorios, rama, cambios, preparar,
+// Panel «Control de código fuente» (Ctrl+Shift+G), como en un editor profesional: repositorios, rama, cambios, preparar,
 // descartar, commit, sincronizar (pull + push), ramas e historial. Usa el mismo Git real que la terminal.
 import { esMarcador, formatoBytes, leerMarcador } from "./archivos.js";
 import { dialogo, menuContextual } from "./dialogos.js";
@@ -23,7 +23,7 @@ export class PanelGit {
     this.github?.alCambiar(() => { const c = this.raiz.querySelector(".gh-cuentas"); if (c) c.outerHTML = this.#barraCuentas(); });
   }
 
-  /** Cuentas de GitHub (como «Cuentas» de VS Code): la activa, cambiar, agregar otra o cerrar sesión. */
+  /** Cuentas de GitHub (como en un editor profesional): la activa, cambiar, agregar otra o cerrar sesión. */
   #barraCuentas() {
     const g = this.github;
     if (!g) return "";

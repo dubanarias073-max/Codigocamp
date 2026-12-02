@@ -8,7 +8,7 @@ export function montarCalendario(raiz) {
   raiz.innerHTML = `<div class="d-cab"><div><p class="misiones-kicker">RACHA</p><h2>Calendario de racha</h2></div>
     <div class="cal-nav"><button type="button" class="mini-btn" data-cal="-1" aria-label="Mes anterior">‹</button><b data-cal-mes></b><button type="button" class="mini-btn" data-cal="1" aria-label="Mes siguiente">›</button></div></div>
     <div class="cal-resumen" data-cal-resumen></div><div class="cal" data-cal-dias role="grid" aria-label="Días practicados"></div>
-    <p class="cal-leyenda"><span class="cal-muestra"></span> Practicaste · <span class="cal-muestra hoy"></span> Hoy</p>`;
+    <p class="cal-leyenda"><span class="cal-muestra"></span> Practicaste · <span class="cal-muestra hielo"></span> Salvarrachas usado · <span class="cal-muestra hoy"></span> Hoy</p>`;
   const $ = (s) => raiz.querySelector(s);
   const mes = new Date(); mes.setDate(1);
   async function pintar() {
@@ -26,9 +26,12 @@ export function montarCalendario(raiz) {
     for (let n = 1; n <= total; n += 1) {
       const f = `${clave}-${String(n).padStart(2, "0")}`;
       const x = dias.get(f);
-      const cls = ["cal-dia", x ? "hecho" : "", x?.en_racha ? "racha" : "", f === d.hoy ? "hoy" : "", f > d.hoy ? "futuro" : "",
+      const hielo = Boolean(x?.salvado);
+      const cls = ["cal-dia", x ? "hecho" : "", hielo ? "salvado" : "", x?.en_racha ? "racha" : "", f === d.hoy ? "hoy" : "", f > d.hoy ? "futuro" : "",
         x && dias.has(desplazar(f, -1)) && (hueco + n - 1) % 7 ? "une-izq" : "", x && dias.has(desplazar(f, 1)) && (hueco + n) % 7 ? "une-der" : ""].filter(Boolean).join(" ");
-      html += `<span class="${cls}" role="gridcell" title="${f}${x ? ` · ${x.xp} XP · ${x.niveles} nivel${x.niveles === 1 ? "" : "es"}` : f < d.hoy ? " · sin práctica" : ""}">${x ? '<i aria-hidden="true">🔥</i>' : ""}<b>${n}</b></span>`;
+      const titulo = hielo ? " · 🧊 sin práctica, pero un salvarrachas protegió tu racha"
+        : x ? ` · ${x.xp} XP · ${x.niveles} nivel${x.niveles === 1 ? "" : "es"}` : f < d.hoy ? " · sin práctica" : "";
+      html += `<span class="${cls}" role="gridcell" title="${f}${titulo}">${x ? `<i aria-hidden="true">${hielo ? "🧊" : "🔥"}</i>` : ""}<b>${n}</b></span>`;
     }
     $("[data-cal-dias]").innerHTML = html;
   }

@@ -7,6 +7,7 @@ import { svgCofre } from "/js/cofres.js";
 document.querySelectorAll("[data-ic]").forEach((el) => { el.innerHTML = iconoSVG(el.dataset.ic, "ic-btn"); });
 const { user, prog } = await iniciar("perfil");
 import("/js/calendario.js").then((m) => m.montarCalendario(document.getElementById("calendario"))).catch(() => {});
+import("/js/perfil-social.js").then((m) => m.montarPerfilSocial()).catch(() => {});
 const $ = (id) => document.getElementById(id);
 const p = prog.perfil;
 const csrf = () => (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || "";
@@ -20,6 +21,9 @@ function cabecera() {
   if (f?.canvas) $("heroFondo").classList.add(`cc-prev-${f.canvas}`);
 }
 cabecera();
+// 🎨 Perfil a tu gusto y 🤖 la evolución de Codi
+import("/js/perfil-estilo.js").then((m) => m.montarEstiloPerfil({ fondo: $("heroFondo"), debajo: document.querySelector(".cab-t"), botonera: document.querySelector(".hero-acc"),
+  sitioCodi: $("tuCodi"), sitioCompa: $("tuCompa"), nivel: p.nivel, xpNivel: p.xp_nivel })).catch(() => {});
 $("desde").textContent = "En CódigoCamp desde el " + new Date(user.desde).toLocaleDateString("es", { year: "numeric", month: "long", day: "numeric" });
 
 const lecciones = Object.values(prog.lecciones_hechas).reduce((a, n) => a + n, 0);

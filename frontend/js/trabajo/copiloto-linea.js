@@ -1,4 +1,4 @@
-// Sugerencias de la IA mientras escribes (texto fantasma gris, como GitHub Copilot en VS Code).
+// Sugerencias de la IA mientras escribes (texto fantasma gris, como en un editor profesional).
 //  · Aparecen solas cuando dejas de escribir medio segundo. Tab las acepta; Esc o seguir escribiendo las descarta.
 //  · Alt + ] / Alt + [ : siguiente / anterior (las de Monaco). Ctrl + → acepta palabra por palabra.
 //  · Se activan o desactivan con «Copiloto» en la barra de estado (se recuerda en este navegador).

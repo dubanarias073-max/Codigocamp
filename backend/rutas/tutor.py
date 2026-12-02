@@ -240,7 +240,7 @@ GUÍA DE CÓDIGOCAMP (todo lo que la plataforma puede hacer; úsala para ayudar 
   input, atributo, ARIA, metadatos y SEO). Cada lección trae teoría, código editable con el editor
   profesional (colores, autocompletado, Ctrl+Enter ejecuta) y un reto «Ahora tú». Java, C, C++, C#, PHP, Go, Rust, Swift, Kotlin y Ruby se
   ejecutan de verdad; si el programa lee del teclado aparece la caja «⌨️ Entrada del teclado» (un dato por línea).
-- Trabajo (el editor profesional de CódigoCamp; nunca lo compares con otros editores ni nombres VS Code): explorador de archivos, pestañas, editor Monaco, búsqueda (Ctrl+Shift+F), paleta (Ctrl+Shift+P), panel de Git
+- Trabajo (el editor profesional de CódigoCamp; nunca lo compares con otros editores ni nombres editores de otras marcas): explorador de archivos, pestañas, editor Monaco, búsqueda (Ctrl+Shift+F), paleta (Ctrl+Shift+P), panel de Git
   (commit, ramas, push/pull a GitHub con «Iniciar sesión con GitHub»), Extensiones (Ctrl+Shift+X, paquetes de pip y npm), vista previa
   en vivo como Live Server (al lado o en pestaña, tamaños de celular/tableta), copiloto de IA que propone cambios que el alumno acepta,
   y proyectos Vite con npm create vite@latest mi-app -- --template vanilla | vanilla-ts | react | react-ts | preact | vue | svelte.
@@ -416,9 +416,12 @@ def _contexto_trabajo(ctx):
     sel = ctx.get("seleccion")
     if isinstance(sel, str) and sel.strip():
         agregar(f"\nTexto seleccionado por el alumno:\n```\n{sel[:20_000]}\n```")
-    for extra in (ctx.get("extra") or [])[:30]:
+    for extra in (ctx.get("extra") or [])[:60]:
         if isinstance(extra, dict) and extra.get("ruta"):
             agregar(f"\n\nOtro archivo del proyecto: {str(extra['ruta'])[:300]}\n```\n{str(extra.get('contenido', ''))[:40_000]}\n```")
+    if any(isinstance(x, dict) and "(resumen" in str(x.get("ruta", "")) for x in (ctx.get("extra") or [])[:60]):
+        agregar("\n\nOJO: los archivos marcados «(resumen…)» solo traen sus líneas principales, no el contenido completo. "
+                "No propongas reemplazarlos enteros: si necesitas cambiar uno, cambia solo lo que conoces o pide al alumno que lo abra.")
     problemas = ctx.get("problemas")
     if isinstance(problemas, list) and problemas:
         agregar("\n\nProblemas que marca el editor:\n" + "\n".join(f"- {str(x)[:300]}" for x in problemas[:40]))
@@ -799,9 +802,9 @@ _FACIL = re.compile(r"^\s*(hola|buenas|gracias|ok|vale|listo|qu[eé] es|qu[eé] 
 def nivel_pensar(mensaje, copiloto=False, adjuntos=0, archivos_ctx=0):
     """Cuánto «piensa» la IA: poco en preguntas simples (responde al instante) y más en errores, código y diseño."""
     m = mensaje or ""
-    if copiloto:   # piensa lo justo: más solo en cambios grandes de verdad
-        return "medium" if len(m) > 500 or re.search(r"todo el proyecto|refactor|migra|arquitect", m, re.I) else "low"
-    if adjuntos or len(m) > 1200 or _PIENSA.search(m):
+    if copiloto:   # piensa lo justo: «medium» solo en pedidos largos de refactorizar o migrar (si no, tarda demasiado)
+        return "medium" if len(m) > 900 and re.search(r"refactor|migra|arquitect|reescrib", m, re.I) else "low"
+    if adjuntos or len(m) > 1200 or _PIENSA.search(m) or archivos_ctx > 40:
         return "low"
     return "minimal"
 

@@ -27,17 +27,27 @@ def tienda():
     permanentes = PERMANENTES | {i.clave for i in StoreItem.query.filter(StoreItem.id.in_([k for k, e in extras.items() if e.permanente])).all()}
     # Los cosméticos solo cuentan si están en la colección (así, si el administrador quita uno, deja de aparecer como tuyo);
     # las compras solo cuentan para los demás artículos permanentes.
+    from datetime import datetime, time, timedelta
+
+    from servicios.ofertas import ofertas_vigentes, precio_con_oferta
+    from servicios.zona import ahora_de
+    activos = StoreItem.query.filter_by(activo=True).order_by(StoreItem.orden).all()
+    ahora = ahora_de(profile)
+    ofertas = ofertas_vigentes(ahora.date(), activos)
+    hasta = datetime.combine(ahora.date() + timedelta(days=1), time(0), tzinfo=ahora.tzinfo)
     tuyos = ({c.articulo.clave for c in Purchase.query.filter_by(usuario_id=current_user.id).all()} & permanentes - set(COSMETICOS)) | {c.clave for c in OwnedCosmetic.query.filter_by(usuario_id=current_user.id).all()}
     return jsonify(
         items=[{
             "clave": item.clave, "nombre": item.nombre, "descripcion": item.descripcion,
-            "icono": item.icono, "precio": item.precio, "moneda": item.moneda,
+            "icono": item.icono, "precio": precio_con_oferta(item, ofertas), "moneda": item.moneda,
+            "precio_antes": item.precio if item.clave in ofertas else None, "descuento": ofertas.get(item.clave),
             "categoria": item.categoria, "rareza": RAREZA.get(item.clave, "comun"),
             "permanente": item.clave in permanentes, "tuyo": item.clave in tuyos, "especial": item.id in extras,
             "imagen": (extras[item.id].imagen or "") if item.id in extras else "",
             "vitrina": (extras[item.id].vitrina if item.id in extras else (COSMETICOS.get(item.clave) or {}).get("diseno", {}).get("vitrina")) or {},
             "tipo": COSMETICOS[item.clave]["tipo"] if item.clave in COSMETICOS else ("cofre" if item.clave.startswith("cofre") else "avatar" if item.clave in PERMANENTES else "potenciador"),
-        } for item in StoreItem.query.filter_by(activo=True).order_by(StoreItem.orden).all()],
+        } for item in activos],
+        ofertas=list(ofertas), ofertas_hasta=hasta.isoformat(),
         minerales={"diamante": profile.diamante},
         xp=profile.xp, vidas=profile.vidas, salvarrachas=profile.salvarrachas,
     )
@@ -56,7 +66,10 @@ def tienda_comprar():
     get_profile(current_user)
     profile = Profile.query.filter_by(usuario_id=current_user.id).with_for_update().one()
     refresh_lives(profile)
-    if profile.diamante < item.precio:
+    from servicios.ofertas import ofertas_vigentes, precio_con_oferta
+    from servicios.zona import hoy_de
+    precio = precio_con_oferta(item, ofertas_vigentes(hoy_de(profile), StoreItem.query.filter_by(activo=True).all()))   # 🔥 oferta del día
+    if profile.diamante < precio:
         return api_error("No tienes suficientes diamantes.")
     if item.clave == "vida" and profile.vidas >= MAX_VIDAS:
         return api_error("Ya tienes el máximo de vidas.")
@@ -78,7 +91,7 @@ def tienda_comprar():
     extra = db.session.get(ArticuloExtra, item.id)
     if extra and extra.permanente and Purchase.query.filter_by(usuario_id=current_user.id, articulo_id=item.id).first():
         return api_error("Ya tienes este artículo en tu colección.")
-    profile.diamante -= item.precio
+    profile.diamante -= precio
     premio = None
     if extra:   # artículo creado desde el panel de administrador
         premio = {k: getattr(extra, k) for k in ("xp", "vidas") if getattr(extra, k)} or None
@@ -107,7 +120,7 @@ def tienda_comprar():
     elif item.clave == "kit_experto":
         profile.vidas = min(MAX_VIDAS, profile.vidas + 3)
         profile.salvarrachas = max(profile.salvarrachas, min(tope_sr, profile.salvarrachas + 1))
-    db.session.add(Purchase(usuario_id=current_user.id, articulo=item, precio=item.precio, moneda="diamante"))
+    db.session.add(Purchase(usuario_id=current_user.id, articulo=item, precio=precio, moneda="diamante"))
     if item.clave in COSMETICOS:
         db.session.add(OwnedCosmetic(usuario_id=current_user.id, clave=item.clave, origen="tienda"))
     db.session.commit()

@@ -1,4 +1,4 @@
-// Git de verdad en el navegador (isomorphic-git), como en VS Code: clone con todo el historial, commits, ramas,
+// Git de verdad en el navegador (isomorphic-git), como en un editor profesional: clone con todo el historial, commits, ramas,
 // merge, stash, fetch/pull/push a GitHub… Cada repositorio vive en una carpeta del proyecto (o en la raíz).
 //
 // Dónde está cada cosa:
@@ -1326,7 +1326,7 @@ export class MotorGit {
   }
 }
 
-const AYUDA = `usage: git <command> [<args>]   (Git real, como en VS Code; el historial se respalda en tu cuenta)
+const AYUDA = `usage: git <command> [<args>]   (Git real; el historial se respalda en tu cuenta)
 
 empezar        init · clone <url> [carpeta] [--depth N] [-b rama]
 cambios        status [-s] · add <archivo|.> · rm [--cached] · mv · restore [--staged] · diff [--staged] · clean -f

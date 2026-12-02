@@ -10,7 +10,7 @@ const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const LETRA = { A: "agregado", M: "modificado", D: "eliminado", R: "renombrado", C: "copiado", U: "sin seguimiento", "!": "en conflicto" };
 const comillas = (r) => (/^[\w./-]+$/.test(r) ? r : `"${r.replace(/"/g, '\\"')}"`);
 
-/** Estado → { preparados, cambios, conflictos } con letras como VS Code y el mapa para colorear el árbol. */
+/** Estado → { preparados, cambios, conflictos } con letras como en un editor profesional y el mapa para colorear el árbol. */
 export function clasificarCambios(cambios, prefijo = "") {
   const preparados = [], sinPreparar = [], conflictos = [];
   const quitar = (r) => (prefijo && r.startsWith(prefijo) ? r.slice(prefijo.length) : prefijo ? null : r);

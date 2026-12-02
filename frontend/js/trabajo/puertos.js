@@ -1,4 +1,4 @@
-// Registro de puertos de Trabajo, como el panel PUERTOS de VS Code.
+// Registro de puertos de Trabajo, como en un editor profesional.
 // Cada servidor que se enciende (FastAPI/Flask/Django, Node/Express, PHP, servidores estáticos, Expo, contenedores
 // de Docker…) se registra aquí con su puerto; la vista previa le manda las peticiones a http://localhost:<puerto>.
 //   registro = { puerto, url, framework, comando?, pedir?(req) → {status, headers, body}, externo?: "https://…",

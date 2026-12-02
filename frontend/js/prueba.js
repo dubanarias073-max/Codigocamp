@@ -3,7 +3,7 @@
 import { codiSVG, saltarCodi } from "/js/codi.js";
 import { prepararSonido, sonar, vibrar } from "/js/sonidos.js";
 
-const T = (s) => (window.ccT ? window.ccT(s) : s);
+const T = (s) => s;
 const SECCIONES = [
   { titulo: "Lógica", icono: "🧠", sub: "Sin código: solo piensa como programador", retos: [
     { tipo: "elegir", pregunta: "¿Qué número sigue? 2, 4, 8, 16, …", opciones: ["18", "24", "32", "20"], ok: 2, porque: "Cada número es el doble del anterior: 16 × 2 = 32." },

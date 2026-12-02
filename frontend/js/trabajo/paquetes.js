@@ -38,7 +38,7 @@ export async function restaurarPaquetes({ pyo, lista, out = () => {}, err = () =
 }
 
 /**
- * Instala como pip pero sin rendirse al primer problema (como hace VS Code con un requirements.txt grande):
+ * Instala como pip pero sin rendirse al primer problema (como en un editor profesional con un requirements.txt grande):
  *  1. tal cual;  2. sin versión exacta ni extras;  3. el paquete solo y luego cada dependencia aparte,
  *  saltando las que no existen para el navegador (casi siempre opcionales para lo que usa tu código).
  */
@@ -204,7 +204,7 @@ export async function ejecutarPip({ args, proyecto, cwd = "", out, err, cargarPy
         if (!rev.ok && servidor && rev.existe !== false) { paraServidor.push(espec); continue; }
         if (!rev.ok) {
           err(`ERROR: ${espec} no se puede instalar en Trabajo: ${rev.motivo}.\n${rev.alternativa ? `  Alternativa: ${rev.alternativa}\n` : ""}`);
-          if (rev.existe !== false) err(color.gris("  Trabajo ejecuta Python dentro del navegador. En tu PC (VS Code) sí se instala con pip normal.\n"));
+          if (rev.existe !== false) err(color.gris("  Trabajo ejecuta Python dentro del navegador. En tu PC (o con el Conector) sí se instala con pip normal.\n"));
           fallidos.push(espec); codigo = 1; continue;
         }
         out(`Instalando ${espec}…\n`);

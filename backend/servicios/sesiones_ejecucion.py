@@ -1,4 +1,4 @@
-"""Programas que se ejecutan EN el servidor de forma interactiva (como en la terminal de VS Code).
+"""Programas que se ejecutan EN el servidor de forma interactiva (como en un editor profesional).
 
 El programa queda corriendo: la terminal de Trabajo va pidiendo lo que imprime y le manda cada línea que escribes
 (input(), Scanner, scanf, cin, Console.ReadLine…). Límites para que nadie deje procesos colgados:

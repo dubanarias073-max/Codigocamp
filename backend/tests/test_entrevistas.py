@@ -230,3 +230,68 @@ class CodiEscuchaTest(BaseEntrevista):
         prompt, kw = next(x for x in self.vistos if "dictado por voz" in x[0])
         self.assertTrue(kw.get("rapido"), "usa el modelo rápido para no hacer esperar")
         self.assertIn("jango", prompt)
+
+
+class CierreEntrevistaTest(BaseEntrevista):
+    """Al final, cuando TÚ le preguntas a la empresa, el entrevistador te responde y luego se despide bien."""
+
+    def _hasta_cierre(self):
+        e = self.crear(duracion="corta").get_json()["entrevista"]
+        for _ in range(25):
+            if e["pregunta"].get("cierre"):
+                return e
+            r = self.post(self.ana, f"/api/entrevistas/{e['id']}/responder", {"texto": BUENA, "segundos": 60})
+            e = r.get_json()["entrevista"]
+        self.fail("no llegó al cierre")
+
+    def test_responde_tus_preguntas_y_te_deja_preguntar_mas(self):
+        e = self._hasta_cierre()
+        r = self.post(self.ana, f"/api/entrevistas/{e['id']}/responder",
+                      {"texto": "Sí, ¿cómo es un día normal en el cargo? ¿y cuáles son los siguientes pasos?"}).get_json()["entrevista"]
+        self.assertEqual(r["estado"], "en_curso", "no se despide sin responder")
+        self.assertIn("reunión corta", r["transicion"])
+        self.assertIn("siguientes pasos", r["transicion"])
+        self.assertTrue(r["pregunta"]["cierre"])
+        self.assertIn("pregunta", r["pregunta"]["texto"].lower() + "duda saber")
+        r = self.post(self.ana, f"/api/entrevistas/{e['id']}/responder", {"texto": "¿Trabajan remoto?"}).get_json()["entrevista"]
+        self.assertIn("híbrida", r["transicion"])
+        r = self.post(self.ana, f"/api/entrevistas/{e['id']}/responder", {"texto": "No, todo claro. ¡Muchas gracias!"}).get_json()["entrevista"]
+        self.assertEqual(r["estado"], "terminada")
+        nombre = r["entrevistador"]["nombre"]
+        self.assertIn(f"Te saluda {nombre}", r["transicion"])
+        self.assertIn("siguientes pasos", r["transicion"])
+        cierre = next(p for p in r["informe"]["preguntas"] if p["tipo"] == "cierre")
+        self.assertGreaterEqual(cierre["puntaje"], 70)
+
+    def test_sin_preguntas_se_despide(self):
+        e = self._hasta_cierre()
+        r = self.post(self.ana, f"/api/entrevistas/{e['id']}/responder", {"texto": "No, ninguna"}).get_json()["entrevista"]
+        self.assertEqual(r["estado"], "terminada")
+        self.assertIn("Muchas gracias por tu tiempo", r["transicion"])
+
+    def test_banco_local(self):
+        from servicios import entrevistas as E
+        self.assertIn("recursos humanos", E.responder_candidato_local("¿cuál es el salario?"))
+        self.assertIn("mentor", E.responder_candidato_local("¿tienen acompañamiento para los nuevos?"))
+        self.assertTrue(E.no_mas_preguntas("no, gracias"))
+        self.assertFalse(E.no_mas_preguntas("¿cómo es el equipo?"))
+
+
+class AdminEntrevistasTest(BaseEntrevista):
+    def test_panel_entrevistas_y_resumen(self):
+        import os
+        self.assertEqual(self.get(self.ana, "/api/admin/entrevistas").status_code, 404)
+        e = self.crear(duracion="corta").get_json()["entrevista"]
+        self.post(self.ana, f"/api/entrevistas/{e['id']}/responder", {"texto": BUENA})
+        self.post(self.ana, f"/api/entrevistas/{e['id']}/terminar", {})
+        os.environ["ADMIN_CLAVE"] = "ClaveAdmin-123"
+        try:
+            adm = self.cliente("dubanarias073@gmail.com", "Cristian")
+            self.assertEqual(self.post(adm, "/api/admin/entrar", {"clave": "ClaveAdmin-123"}).status_code, 200)
+            d = self.get(adm, "/api/admin/entrevistas?dias=7").get_json()
+            self.assertEqual(d["total"], 1); self.assertEqual(d["terminadas"], 1)
+            self.assertIsNotNone(d["promedio"]); self.assertTrue(d["por_rol"]); self.assertTrue(d["recientes"][0]["entrevistador"])
+            r = self.get(adm, "/api/admin/resumen").get_json()
+            self.assertEqual(r["juego"]["entrevistas"], 1)
+        finally:
+            os.environ.pop("ADMIN_CLAVE", None)

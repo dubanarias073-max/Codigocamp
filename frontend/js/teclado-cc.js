@@ -227,7 +227,7 @@ const enCodigo = () => Boolean(objetivo?.closest?.(".monaco-editor, #terminalPan
 /** Estado del editor (¿está abierta la lista de sugerencias? ¿hay una sugerencia gris del copiloto?). */
 function contexto(ed, clave) { try { return Boolean(ed._contextKeyService?.getContextKeyValue(clave)); } catch { return false; } }
 
-/** Ctrl + tecla, como en el teclado de la computadora. En el editor se usan las acciones de VS Code; si no, el atajo de la página. */
+/** Ctrl + tecla, como en el teclado de la computadora. En el editor se usan las acciones de un editor profesional; si no, el atajo de la página. */
 function combinacion(k, ed) {
   const letra = k === "espacio" ? " " : k === "⏎" ? "Enter" : k === "⌫" ? "Backspace" : k.length === 1 ? k.toLowerCase() : k;
   if (ed) {
@@ -354,7 +354,7 @@ function enviar(k) {
       if (linea[pos.column - 1] !== "}") { ed.executeEdits("cc-teclado", [{ range: new globalThis.monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: "}" }]); ed.setPosition(pos); }
       return;
     }
-    // Como en VS Code: con la lista de sugerencias abierta, ⏎ y Tab la aceptan, ↑ ↓ la recorren y Esc la cierra;
+    // Como en un editor profesional: con la lista de sugerencias abierta, ⏎ y Tab la aceptan, ↑ ↓ la recorren y Esc la cierra;
     // con una sugerencia gris del copiloto, Tab la acepta y Esc la descarta.
     const lista = contexto(ed, "suggestWidgetVisible"), gris = contexto(ed, "inlineSuggestionVisible");
     if (lista && (nombre === "Enter" || nombre === "Tab")) ed.trigger("cc-teclado", "acceptSelectedSuggestion", null);

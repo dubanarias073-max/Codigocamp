@@ -49,7 +49,10 @@ class DueloTest(SocialBase):
         from models import LogroObtenido
         from servicios.enganche import POR_CLAVE_LOGRO
         de_logros = sum(POR_CLAVE_LOGRO[l.clave][5] for l in LogroObtenido.query.filter_by(usuario_id=self.luis_id).all())
-        self.assertEqual(self.perfil(self.luis_id).diamante, diamantes + 30 + de_logros)
+        # (los encargos del día cambian con la fecha y también dan diamantes; los logros ya se contaron arriba)
+        de_encargos = sum((d.get("datos") or {}).get("diamante", 0) for d in fin_luis.get("desafios_completados") or []
+                          if not str(d.get("clave", "")).startswith(("logro_", "duelo_")))
+        self.assertEqual(self.perfil(self.luis_id).diamante, diamantes + 30 + de_logros + de_encargos)
         self.assertTrue(any(p["clave"] == f"duelo_{did}" for p in fin_luis["desafios_completados"]))
         lista = self.get(self.ana, "/api/duelos/").get_json()
         self.assertEqual(lista["duelos"][0]["resultado"], "perdi")

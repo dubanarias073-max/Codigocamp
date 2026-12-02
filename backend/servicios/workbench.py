@@ -149,6 +149,20 @@ def migraciones_de_datos(db):
         Profile.query.filter(Profile.avatar.isnot(None)).update({Profile.avatar: None}, synchronize_session=False)
         db.session.add(AppliedMigration(clave="quitar_avatares"))
         hechas.append("quitar_avatares")
+    if db.session.get(AppliedMigration, "quitar_kart") is None:
+        # El accesorio «Kart turbo» de Codi se quitó: se devuelven los diamantes pagados, sale de la colección y de lo puesto.
+        from models import EquippedCosmetics, OwnedCosmetic, Purchase, StoreItem
+        item = StoreItem.query.filter_by(clave="codi_kart").first()
+        if item:
+            for compra in Purchase.query.filter_by(articulo_id=item.id).all():
+                perfil = Profile.query.filter_by(usuario_id=compra.usuario_id).first()
+                if perfil and compra.moneda == "diamante":
+                    perfil.diamante += compra.precio
+            item.activo = False
+        OwnedCosmetic.query.filter_by(clave="codi_kart").delete(synchronize_session=False)
+        EquippedCosmetics.query.filter_by(codi="codi_kart").update({EquippedCosmetics.codi: None}, synchronize_session=False)
+        db.session.add(AppliedMigration(clave="quitar_kart"))
+        hechas.append("quitar_kart")
     if db.session.get(AppliedMigration, "compras_a_coleccion") is None:
         # Cosméticos comprados antes de que existiera la colección: pasan a la colección (desde ahora es lo único que cuenta).
         from cosmeticos import POR_CLAVE

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Minijuegos · CódigoCamp</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b1a">
+  <script src="/js/carga.js"></script>
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/minijuegos.css">
+  <link rel="stylesheet" href="/css/tema.css">
+</head>
+<body class="cargando">
+  <div class="app ancho">
+    <nav class="lado" id="lado" aria-label="Principal"></nav>
+    <main class="centro" id="contenido">
+      <section class="mj-cab"><h1 class="titulo-pag">🎮 Minijuegos</h1><p class="mj-sub" id="mjSub">Juega, mejora tu velocidad y gana XP (las primeras partidas de cada día dan premio).</p></section>
+      <section id="mjMenu" class="mj-menu"></section>
+      <section id="mjJuego" class="mj-juego" hidden></section>
+    </main>
+    <aside class="der" id="der" aria-label="Tus estadísticas"></aside>
+  </div>
+  <nav class="inf" id="inf" aria-label="Principal"></nav>
+  <script type="module" src="/js/minijuegos.js"></script>
+  <script type="module" src="/js/pwa.js"></script>
+</body>
+</html>

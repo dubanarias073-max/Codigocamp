@@ -158,3 +158,11 @@
 .fin-tarjeta b{display:block;padding:5px 8px;background:var(--c);color:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .fin-tarjeta span{display:block;padding:12px 8px;font-size:22px;font-weight:800}
 .fin-tarjeta.xp{--c:#ffc800}.fin-tarjeta.prec{--c:#58cc02}.fin-tarjeta.tiempo{--c:#1cb0f6}.fin-tarjeta.dia{--c:#22d3ee}.fin-tarjeta.seguidas{--c:#ff9600}
+
+/* Estrellas del final: aparecen una por una con un salto */
+.fin-estrellas{display:flex;justify-content:center;gap:4px}
+.fin-estrellas span{display:inline-block;animation:finEstrella .55s calc(.35s + var(--i) * .22s) cubic-bezier(.3,1.9,.5,1) both}
+.fin-estrellas span:nth-child(2){transform:translateY(-10px)}
+@keyframes finEstrella{0%{opacity:0;transform:scale(0) rotate(-40deg)}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fin-estrellas span{animation:none}}
+.r-compa{margin:2px 0 6px;font-weight:800;font-style:italic;opacity:.9}

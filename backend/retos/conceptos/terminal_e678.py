@@ -474,8 +474,8 @@ K("printf y colores", d="mostrar texto con formato y colores en la terminal", u=
   pr2=("La orden para mostrar texto con formato es ___ (6 letras)", "printf"),
   ec="olvidar volver al color normal y teñir toda la terminal", out="Ana   |  7"),
 K("ShellCheck", d="revisor que encuentra errores comunes en scripts de Bash", u="evitar bugs de comillas, variables y comparaciones",
-  mas="shellcheck script.sh avisa, por ejemplo, de variables sin comillas o de [ $a == b ] mal escritos. Hay extensión para VS Code que marca los errores al escribir.",
-  k=["ShellCheck revisa scripts de Bash.", "ShellCheck avisa de variables sin comillas.", "Existe una extensión de ShellCheck para VS Code."],
+  mas="shellcheck script.sh avisa, por ejemplo, de variables sin comillas o de [ $a == b ] mal escritos. Muchos editores tienen una extensión que marca los errores al escribir.",
+  k=["ShellCheck revisa scripts de Bash.", "ShellCheck avisa de variables sin comillas.", "ShellCheck se puede usar dentro del editor con una extensión."],
   sit="Tu script falla de formas raras con nombres de archivos con espacios. ¿Qué herramienta revisa el script por ti?",
   cod="""printf 'echo $1\\n' > s.sh
 shellcheck s.sh | head -2""", h="revisa un script con un error común",

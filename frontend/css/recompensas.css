@@ -190,3 +190,4 @@
   .md-hito{position:static;transform:none;width:auto;left:auto!important}
 }
 @media (max-width:520px){ .md-hitos{grid-template-columns:repeat(2,1fr)} }
+.misiones-compa{display:grid;place-items:center;min-width:96px;padding-top:26px}

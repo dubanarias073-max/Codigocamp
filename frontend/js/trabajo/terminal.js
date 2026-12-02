@@ -1,4 +1,4 @@
-// Panel inferior estilo VS Code: pestañas TERMINAL y CONSOLA, varias terminales, historial, Tab, Ctrl+C...
+// Panel inferior de editor profesional: pestañas TERMINAL y CONSOLA, varias terminales, historial, Tab, Ctrl+C...
 // La lógica de comandos vive en shell.js; aquí solo hay interfaz.
 import { TerminalReal } from "./terminal-real.js";
 import { RenderAnsi } from "./ansi.js";
@@ -336,7 +336,7 @@ class Terminal {
     catch (error) { codigo = 1; this.escribir(`Error inesperado: ${error?.message || error}\n`); }
     try { this.panel.alSalida?.(this.captura, codigo, linea); } catch { /* nada */ }
     this.captura = null;
-    // Como la terminal de VS Code con Copilot: si un comando falla, se ofrece arreglarlo con la IA
+    // Como la terminal de un editor profesional con Copilot: si un comando falla, se ofrece arreglarlo con la IA
     if (codigo !== 0 && codigo !== 130 && !this.control?.signal.aborted && this.panel.alIA && !/^\s*(false|exit|test|\[)/.test(linea) && !this.cerrada) {
       const fila = document.createElement("div");
       fila.className = "term-linea term-ia";
@@ -547,7 +547,7 @@ export class PanelInferior {
     </div>`).join("");
   }
 
-  /** Panel PUERTOS (como VS Code): cada servidor encendido, con su dirección, quién lo corre y acciones. */
+  /** Panel PUERTOS (como en un editor profesional): cada servidor encendido, con su dirección, quién lo corre y acciones. */
   /** Servicios del computador o celular conectado (XAMPP, MySQL, MongoDB…), arriba de los puertos de CódigoCamp. */
   ponerServiciosEquipo(html) { this.htmlEquipo = html; this.pintarPuertos(); }
 
@@ -615,7 +615,7 @@ export class PanelInferior {
     this.activar(this.activa);
   }
 
-  /** Nombre de la pestaña, como en VS Code: «bash 1», «PowerShell 2» (con el equipo al pasar el mouse). */
+  /** Nombre de la pestaña, como en un editor profesional: «bash 1», «PowerShell 2» (con el equipo al pasar el mouse). */
   #nombre(t) {
     const mismos = this.terminales.filter((x) => Boolean(x.remota) === Boolean(t.remota) && (!t.remota || x.shell.equipo.id === t.shell.equipo.id));
     const n = mismos.indexOf(t) + 1;

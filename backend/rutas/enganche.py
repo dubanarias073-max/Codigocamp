@@ -32,6 +32,65 @@ def repaso():
                    vidas=refresh_lives(profile), repaso=True)
 
 
+@bp.get("/api/codi/estado/")
+@login_required
+def codi_estado():
+    """Cómo debe recibirte Codi según lo que te pasó: te extrañó, tu salvarrachas te salvó, subiste de liga, tu racha
+    (o la de un amigo) está en riesgo, cumpliste una meta de racha… Devuelve la reacción más importante (o ninguna)."""
+    from models import RepasoReto
+    from servicios import racha_amigos as RA
+    from servicios.racha import salvadas_recientes
+    p = get_profile(current_user)
+    ahora = ahora_de(p)
+    hoy = ahora.date()
+    nombre = (current_user.nombre or "").split(" ")[0]
+    ausente = (hoy - p.ultima_actividad).days if p.ultima_actividad else None
+    hecho_hoy = p.ultima_actividad == hoy
+    r = None
+    liga = (LigaMiembro.query.filter(LigaMiembro.usuario_id == p.usuario_id, LigaMiembro.resultado.isnot(None))
+            .order_by(LigaMiembro.semana.desc()).first())
+    if ausente is not None and ausente >= 3 and p.racha_actual == 0:
+        r = {"clave": "extrana", "animo": "triste", "frase": f"¡{nombre}! Te extrañé {ausente} días 🥺 ¿Volvemos con una lección cortita?"}
+    elif salvadas_recientes(p.usuario_id, hoy, 1) and not hecho_hoy:
+        r = {"clave": "salvada", "animo": "asombro", "frase": f"¡Uf! Tu salvarrachas protegió tu racha de {p.racha_actual} días 🧊 Hoy sí, ¿listo?"}
+    elif liga and liga.semana >= hoy - timedelta(days=13) and liga.resultado == "subio":
+        r = {"clave": f"liga-{liga.semana}", "animo": "celebra", "frase": "¡Subiste de división en la liga! 🏆 Estoy muy orgulloso"}
+    elif liga and liga.semana >= hoy - timedelta(days=13) and liga.resultado == "bajo":
+        r = {"clave": f"liga-{liga.semana}", "animo": "guino", "frase": "Esta semana bajaste de liga… ¡pero la revancha empieza hoy! 💪"}
+    elif hecho_hoy and p.racha_actual in (7, 14, 30, 50, 100, 150, 200, 365, 500, 1000):
+        r = {"clave": f"meta-{p.racha_actual}", "animo": "celebra", "frase": f"¡{p.racha_actual} días de racha! 🔥 Eres imparable"}
+    elif not hecho_hoy and (riesgo := RA.en_riesgo(p.usuario_id, hoy)):
+        amigo, dias, _ = riesgo[0]
+        r = {"clave": f"amigo-{hoy}", "animo": "preocupado", "frase": f"{amigo} ya practicó hoy. ¡No dejes que se apague su racha de {dias} días! 🤝"}
+    elif not hecho_hoy and p.racha_actual > 0 and ahora.hour >= 18:
+        r = {"clave": f"riesgo-{hoy}", "animo": "preocupado", "frase": f"¡Tu racha de {p.racha_actual} días se apaga a medianoche! 😰 Una lección y listo"}
+    elif (pend := RepasoReto.query.filter(RepasoReto.usuario_id == p.usuario_id, RepasoReto.proxima <= hoy).count()) >= 5:
+        r = {"clave": f"repaso-{hoy}", "animo": "pensando", "frase": f"Tienes {pend} preguntas para repasar. ¿Las vemos? 🧠", "url": "/pages/reto.html?repaso=1"}
+    return jsonify(reaccion=r)
+
+
+@bp.get("/api/repaso/resumen/")
+@login_required
+def repaso_resumen():
+    """Para el perfil: cuántas preguntas falladas esperan repaso hoy, cuántas hay en total y en qué temas fallas más."""
+    from collections import Counter
+
+    from models import Challenge, Course, Level, RepasoReto, Section, Stage
+    profile = get_profile(current_user)
+    hoy = hoy_de(profile)
+    filas = (db.session.query(RepasoReto, Section.titulo, Course.nombre)
+             .join(Challenge, Challenge.id == RepasoReto.reto_id).join(Level, Level.id == Challenge.nivel_id)
+             .join(Section, Section.id == Level.seccion_id).join(Stage, Stage.id == Section.etapa_id).join(Course, Course.id == Stage.curso_id)
+             .filter(RepasoReto.usuario_id == current_user.id).all())
+    temas = Counter()
+    for r, seccion, curso in filas:
+        temas[(curso, seccion)] += max(1, r.fallos)
+    cajas = Counter(min(r.caja, 4) for r, _s, _c in filas)
+    return jsonify(hoy=en.pendientes_repaso(current_user.id, hoy), total=len(filas),
+                   cajas=[cajas.get(k, 0) for k in range(5)],
+                   temas=[{"curso": c, "tema": s, "fallos": n} for (c, s), n in temas.most_common(6)])
+
+
 @bp.post("/api/repaso/terminar/")
 @login_required
 def repaso_terminar():
@@ -79,9 +138,12 @@ def liga():
                  .outerjoin(Profile, Profile.usuario_id == LigaMiembro.usuario_id)
                  .filter(LigaMiembro.semana == semana, LigaMiembro.grupo == yo.grupo)
                  .order_by(LigaMiembro.xp.desc(), LigaMiembro.id).all())
+        from models import PerfilExtra
+        companeros = {e.usuario_id: (e.datos or {}).get("companero") for e in PerfilExtra.query.filter(PerfilExtra.usuario_id.in_([u.id for _m, u, _p in filas])).all()}
         for k, (m, u, p) in enumerate(filas, 1):
             miembros.append({"puesto": k, "id": u.id, "nombre": u.nombre, "alias": p.alias if p else None, "xp": m.xp,
-                             "foto": foto_url(u.id), "racha": p.racha_actual if p else 0, "yo": u.id == current_user.id})
+                             "foto": foto_url(u.id), "racha": p.racha_actual if p else 0, "yo": u.id == current_user.id,
+                             "companero": companeros.get(u.id) or "codi"})
     n = len(miembros)
     db.session.commit()
     return jsonify(
@@ -226,3 +288,88 @@ def push_probar():
         return api_error("Espera un poco antes de probar otra vez.", 429)
     n = enviar(current_app, current_user.id, "👋 ¡Hola desde CódigoCamp!", "Así te avisaremos cuando tu racha esté en peligro.", "/pages/inicio.html", "prueba")
     return jsonify(ok=bool(n), enviados=n)
+
+
+# ------------------------------------------------------------------- ajustes de notificaciones (Duolingo) ----
+@bp.get("/api/notificaciones/ajustes")
+@login_required
+def notif_ajustes():
+    from servicios.notificaciones import ajustes_de, publico
+    a = ajustes_de(current_user.id)
+    db.session.commit()
+    return jsonify(ajustes=publico(a, get_profile(current_user)))
+
+
+@bp.post("/api/notificaciones/ajustes")
+@login_required
+def notif_guardar():
+    from servicios.notificaciones import ajustes_de, guardar, publico
+    data = json_body()
+    if isinstance(data, tuple):
+        return data
+    try:
+        a = guardar(ajustes_de(current_user.id), data)
+    except (TypeError, ValueError):
+        return api_error("Hora no válida.")
+    db.session.commit()
+    return jsonify(ajustes=publico(a, get_profile(current_user)))
+
+
+@bp.get("/api/notificaciones/app/")
+def notif_app():
+    """La app de Android pregunta qué notificaciones mostrar ahora (con la sesión de la app: ?t=… como el widget).
+    Responde los avisos y en cuántos segundos volver a preguntar."""
+    from flask import request as rq
+    from rutas.cosmeticos import _usuario_de_enlace
+    from servicios.notificaciones import pendientes, proxima_revision
+    from utilidades import too_many
+    token = rq.args.get("t") or rq.headers.get("X-Widget-Token", "")
+    if token:
+        if too_many(f"notif-app:{rq.remote_addr}", 120, 600):
+            return api_error("Demasiadas consultas.", 429)
+        usuario = _usuario_de_enlace(token)
+    else:
+        usuario = current_user if current_user.is_authenticated else None
+    if not usuario:
+        return api_error("Tu sesión de CódigoCamp se cerró.", 401)
+    p = get_profile(usuario)
+    ahora = ahora_de(p)
+    avisos = pendientes(p, ahora, canal="app", marcar=rq.args.get("probar") != "1")
+    proxima = proxima_revision(p, ahora)
+    db.session.commit()
+    r = jsonify(avisos=[{k: x[k] for k in ("tipo", "titulo", "cuerpo", "url", "canal", "accion", "caduca") if k in x} for x in avisos], proxima=proxima,
+                racha=p.racha_actual, practicado_hoy=p.ultima_actividad == ahora.date())
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+# ------------------------------------------------------------------------ recuperar la racha con diamantes ----
+@bp.get("/api/racha/recuperar")
+@login_required
+def racha_estado():
+    from servicios.racha import estado, salvadas_recientes
+    p = get_profile(current_user)
+    hoy = hoy_de(p)
+    e = estado(p, hoy)
+    db.session.commit()
+    if not e:
+        # 🧊 ¿Un salvarrachas protegió la racha hace poco? La página lo avisa una vez por día salvado.
+        salvadas = salvadas_recientes(p.usuario_id, hoy) if p.racha_actual and p.ultima_actividad and (hoy - p.ultima_actividad).days <= 1 else []
+        return jsonify(puede=False, salvadas=[d.isoformat() for d in salvadas], racha=p.racha_actual, salvarrachas=p.salvarrachas,
+                       practicado_hoy=p.ultima_actividad == hoy)
+    return jsonify(puede=True, modo=e["modo"], racha=e["racha"], costo=e["costo"], diamantes=p.diamante,
+                   dias=len(e["faltan"]), vence=e["vence"].isoformat())
+
+
+@bp.post("/api/racha/recuperar")
+@login_required
+def racha_recuperar():
+    from servicios.racha import recuperar
+    p = get_profile(current_user)
+    ok, mensaje, racha = recuperar(p, hoy_de(p))
+    if not ok:
+        db.session.rollback()
+        return api_error(mensaje, 400)
+    db.session.commit()
+    return jsonify(ok=True, mensaje=mensaje, racha=racha, diamantes=p.diamante)
+
