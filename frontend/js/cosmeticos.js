@@ -170,7 +170,6 @@ export const FONDOS = {
   fondo_cuadricula: { css: "background:linear-gradient(rgba(34,211,238,.25) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,rgba(34,211,238,.25) 1px,transparent 1px) 0 0/40px 40px,radial-gradient(ellipse at 50% 30%,#0b2545,#020617 70%);animation:cc-cuadricula 8s linear infinite", oscuro: true },
   fondo_nieve: { canvas: "nieve", css: "background:radial-gradient(ellipse at 50% 120%,#1e3a8a,transparent 60%),linear-gradient(#020617,#0f172a 55%,#1e293b)", oscuro: true },
   fondo_luciernagas: { canvas: "luciernagas", css: "background:radial-gradient(ellipse at 50% 100%,#14532d,transparent 65%),linear-gradient(#020a05,#052e16 70%,#022c22)", oscuro: true },
-  fondo_ciudad: { css: `background:url("${svg('<g fill="#0b0221"><rect x="0" y="14" width="5" height="18"/><rect x="6" y="8" width="6" height="24"/><rect x="13" y="17" width="4" height="15"/><rect x="18" y="5" width="7" height="27"/><rect x="26" y="12" width="6" height="20"/></g><g fill="#facc15" opacity=".8"><rect x="7.5" y="11" width="1" height="1"/><rect x="9.5" y="15" width="1" height="1"/><rect x="20" y="8" width="1" height="1"/><rect x="22" y="13" width="1" height="1"/><rect x="20" y="19" width="1" height="1"/><rect x="28" y="16" width="1" height="1"/><rect x="1.5" y="18" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/></g><g fill="#f0abfc" opacity=".7"><rect x="23" y="24" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="29" y="25" width="1" height="1"/></g>', 32, 32)}") 0 100%/220px 220px repeat-x,radial-gradient(circle at 75% 30%,rgba(244,114,182,.55),transparent 25%),linear-gradient(#1e0b3b,#4c1d95 55%,#be185d)`, oscuro: true },
   fondo_hiperespacio: { canvas: "hiper", css: "background:radial-gradient(circle at 50% 50%,#1e1b4b,#020617 70%)", oscuro: true },
   fondo_agujero_negro: { canvas: "agujero", css: "background:radial-gradient(circle at 50% 50%,#000 6%,#7c2d12 12%,#f59e0b 15%,#4c1d95 30%,#020617 65%)", oscuro: true },
   fondo_cuaderno: { css: "background:linear-gradient(90deg,transparent 58px,rgba(239,68,68,.55) 58px 60px,transparent 60px),repeating-linear-gradient(#fffdf5 0 27px,rgba(59,130,246,.35) 27px 28px),#fffdf5" },
@@ -209,6 +208,8 @@ export const FONDOS = {
   fondo_marte: { css: "background:radial-gradient(circle at 80% 18%,#fecaca 0 2%,transparent 2.5%),radial-gradient(circle at 70% 26%,#fde68a 0 1.2%,transparent 1.6%),radial-gradient(1px 1px at 20% 20%,#fff,transparent),radial-gradient(1px 1px at 40% 10%,#fff,transparent),radial-gradient(1px 1px at 60% 35%,#fff,transparent),radial-gradient(140% 50% at 50% 115%,#c2410c 45%,#7c2d12 60%,transparent 61%),linear-gradient(#1c0a05,#431407 60%,#7c2d12)", oscuro: true },
   fondo_aurora_polar: { css: "background:radial-gradient(70% 40% at 30% 25%,rgba(52,211,153,.55),transparent 70%),radial-gradient(60% 35% at 70% 20%,rgba(34,211,238,.45),transparent 70%),radial-gradient(50% 30% at 50% 35%,rgba(167,139,250,.4),transparent 70%),linear-gradient(180deg,#020617 0%,#0f172a 60%,#e2e8f0 60.3%,#cbd5e1 100%);background-size:200% 200%,200% 200%,200% 200%,100% 100%;animation:cc-aurora 12s ease-in-out infinite alternate", oscuro: true },
 };
+// «Ciudad neón» en versión de píxeles se retiró: quien la tenía puesta ve esta versión (la otra, la que sigue en la tienda).
+FONDOS.fondo_ciudad = FONDOS.fondo_ciudad_neon;
 // Los fondos de paisaje se dibujan como ilustraciones por capas (js/escenas-fondos.js), no como manchas de degradado.
 // Misma clave y mismo precio: quien ya los tenía los ve mejorados sin hacer nada.
 for (const [clave, id] of Object.entries({ fondo_aurora: "aurora", fondo_aurora_polar: "aurora_polar", fondo_atardecer: "atardecer", fondo_bosque: "bosque",
@@ -950,7 +951,13 @@ export function vistaPrevia(el, clave, tipo) {
     el.onpointerdown = (e) => { const k = e.target.closest("i"); if (!k) return; k.style.transform = "scale(.85)"; setTimeout(() => { k.style.transform = ""; }, 140); import("/js/sonidos.js").then((m) => m.sonarTecla(k.classList.contains("esp") ? "espacio" : k.classList.contains("ent") ? "enter" : k.textContent === "⌫" ? "borrar" : "letra", clave)).catch(() => {}); };
   } else if (tipo === "codi" && ACCESORIOS_CODI[clave]) {
     el.classList.add("cc-prev-codi");
-    el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+    // Se prueba en TU mascota (la que elegiste en tu perfil), no solo en Codi
+    const pet = (() => { try { return localStorage.getItem("cc_companero") || "codi"; } catch { return "codi"; } })();
+    if (pet === "codi") el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+    else {
+      el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+      import("/js/corredores.js").then((m) => { if (el.isConnected) el.innerHTML = m.corredorSVG(pet, 118, { animo: "saludo", accesorio: clave }); }).catch(() => {});
+    }
   } else if (tipo === "efecto") {
     el.innerHTML = `${escenaArticulo(clave, "efecto") || ""}<span class="cc-prev-efecto">Haz clic aquí</span>`;
     el.classList.add("cc-prev-escena");

@@ -1,14 +1,16 @@
 // Comunicación con la API Flask (misma dirección, así que las cookies funcionan solas).
 const csrf = () => (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || "";
+export const csrfToken = csrf;
 // Zona horaria del dispositivo (p. ej. «America/Bogota»): el servidor cuenta «hoy», la racha y las horas con ella.
 export const zonaHoraria = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
 
 // api(url) hace GET; api(url, datos) hace POST con JSON. Lanza Error con el mensaje del servidor.
-export async function api(url, datos, metodo) {
+export async function api(url, datos, metodo, opciones = {}) {
   const formulario = typeof FormData !== "undefined" && datos instanceof FormData;   // archivos adjuntos: multipart
   const r = await fetch(url, {
     method: metodo || (datos === undefined ? "GET" : "POST"),
     credentials: "same-origin",
+    signal: opciones.signal,
     headers: formulario ? { "X-CSRFToken": csrf(), "X-Zona-Horaria": zonaHoraria() }
       : { "Content-Type": "application/json", "X-CSRFToken": csrf(), "X-Zona-Horaria": zonaHoraria() },
     body: datos === undefined ? undefined : formulario ? datos : JSON.stringify(datos),

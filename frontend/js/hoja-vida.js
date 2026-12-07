@@ -33,10 +33,10 @@ function resultado(a) {
   const color = a.puntaje >= 75 ? "#22c55e" : a.puntaje >= 50 ? "#f59e0b" : "#ef4444";
   return `<div class="hv-res"><div class="hv-nota" style="--p:${a.puntaje};--c:${color}"><span>${a.puntaje}<small>de 100</small></span></div>
     <div><p style="margin:0 0 6px">${esc(a.resumen || "")}</p>${a.tecnologias?.length ? `<div class="hv-chips">${a.tecnologias.slice(0, 12).map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}</div></div>
-    ${a.fortalezas?.length ? `<h3 class="hv-h3">💪 Lo que está bien</h3><ul class="hv-lista ok">${a.fortalezas.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    ${a.mejorar?.length ? `<h3 class="hv-h3">🛠️ Qué mejorar</h3><ul class="hv-lista">${a.mejorar.map((m) => `<li><b>${esc(m.seccion)}</b>${esc(m.problema)} <br>👉 ${esc(m.sugerencia)}</li>`).join("")}</ul>` : ""}
-    ${a.palabras_clave?.length ? `<h3 class="hv-h3">🔑 Palabras clave que te faltan</h3><div class="hv-chips">${a.palabras_clave.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
-    ${a.preguntas?.length ? `<h3 class="hv-h3">🎤 Te pueden preguntar</h3><ul class="hv-lista">${a.preguntas.map((q) => `<li>${esc(q.texto)}</li>`).join("")}</ul>` : ""}`;
+    ${a.fortalezas?.length ? `<h3 class="hv-h3">Lo que está bien</h3><ul class="hv-lista ok">${a.fortalezas.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+    ${a.mejorar?.length ? `<h3 class="hv-h3">Qué mejorar</h3><ul class="hv-lista">${a.mejorar.map((m) => `<li><b>${esc(m.seccion)}</b>${esc(m.problema)} <br>👉 ${esc(m.sugerencia)}</li>`).join("")}</ul>` : ""}
+    ${a.palabras_clave?.length ? `<h3 class="hv-h3">Palabras clave que te faltan</h3><div class="hv-chips">${a.palabras_clave.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+    ${a.preguntas?.length ? `<h3 class="hv-h3">Te pueden preguntar</h3><ul class="hv-lista">${a.preguntas.map((q) => `<li>${esc(q.texto)}</li>`).join("")}</ul>` : ""}`;
 }
 
 /** Pinta la tarjeta dentro de `caja`. alCambiar(tiene) avisa si ya hay hoja de vida guardada. */
@@ -48,7 +48,7 @@ export async function montarHojaVida(caja, rol = "", alCambiar = () => {}) {
         ${d.tiene ? '<button class="btn sm ghost" type="button" data-hv="borrar">Borrar</button>' : ""}</div>
       <p class="hv-sub">Súbela en PDF o Word (o pega el texto). Codi la revisa como un reclutador${d.ia ? "" : " (revisión automática)"} y, si quieres, la entrevista te pregunta sobre lo que escribiste.</p>
       <div class="hv-subir"><label class="bj sm" style="cursor:pointer">📎 ${d.tiene ? "Subir otra" : "Subir PDF o Word"}<input type="file" accept=".pdf,.docx,.txt" data-hv="archivo" hidden></label>
-        <button class="btn sm ghost" type="button" data-hv="pegar">✍️ Pegar texto</button>${d.archivo ? `<small style="color:var(--sub)">${esc(d.archivo)}</small>` : ""}</div>
+        <button class="btn sm ghost" type="button" data-hv="pegar">Pegar texto</button>${d.archivo ? `<small style="color:var(--sub)">${esc(d.archivo)}</small>` : ""}</div>
       <div data-hv-pegar hidden><textarea placeholder="Pega aquí el texto de tu hoja de vida">${esc(d.texto || "")}</textarea><button class="bj sm" type="button" data-hv="revisar" style="margin-top:6px">Revisar con Codi</button></div>
       ${cargando ? '<p class="hv-sub">🔎 Codi está leyendo tu hoja de vida…</p>' : ""}${error ? `<p class="hv-sub" style="color:#ef4444">${esc(error)}</p>` : ""}
       ${d.analisis && !cargando ? resultado(d.analisis) : ""}</section>`;

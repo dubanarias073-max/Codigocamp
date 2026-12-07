@@ -58,7 +58,7 @@ export function abrirDialogoAjustes(ajustes, alCambiar) {
   const sel = (k, opciones) => `<select data-k="${k}">${opciones.map(([v, t]) => `<option value="${esc(v)}"${String(ajustes[k]) === String(v) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const chk = (k) => `<input type="checkbox" data-k="${k}"${ajustes[k] ? " checked" : ""}>`;
   d.innerHTML = `<form method="dialog">
-    <h3>⚙️ Ajustes del editor</h3>
+    <h3>Ajustes del editor</h3>
     <p class="ide-dialogo-nota">Se guardan en este navegador y se aplican al instante. Atajo: <kbd>Ctrl</kbd>+<kbd>,</kbd></p>
     <div class="ajustes-lista">
       <label><span><b>Tamaño de letra</b><small>También con Ctrl + / Ctrl − / Ctrl 0 o Ctrl + rueda del mouse</small></span>
@@ -106,7 +106,7 @@ export function abrirDialogoAtajos() {
   document.querySelector(".ide-atajos")?.remove();
   const d = document.createElement("dialog");
   d.className = "ide-dialogo ancho ide-atajos";
-  d.innerHTML = `<form method="dialog"><h3>⌨️ Atajos de teclado</h3><input type="search" placeholder="Buscar un atajo…" class="atajos-buscar" aria-label="Buscar un atajo">
+  d.innerHTML = `<form method="dialog"><h3>Atajos de teclado</h3><input type="search" placeholder="Buscar un atajo…" class="atajos-buscar" aria-label="Buscar un atajo">
     <div class="atajos-lista">${ATAJOS.map(([g, l]) => `<section><h4>${esc(g)}</h4>${l.map(([k, t]) => `<div class="atajo"><span>${esc(t)}</span><kbd>${esc(k)}</kbd></div>`).join("")}</section>`).join("")}</div>
     <div class="ide-dialogo-botones"><button value="ok" class="primario">Cerrar</button></div></form>`;
   d.querySelector(".atajos-buscar").addEventListener("input", (e) => {

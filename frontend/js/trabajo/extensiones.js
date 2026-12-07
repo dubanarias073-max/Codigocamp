@@ -2,6 +2,7 @@
 // muestra lo instalado y lo recomendado, e instala/desinstala con un clic (ejecuta npm/pip en la terminal).
 import * as FS from "./fs.js";
 import { revisarPip } from "./disponibilidad.js";
+import { configurarExtension, extensionConfigurada, EXTENSIONES_UTILES } from "./extensiones-utiles.js";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NOMBRE_NPM = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/i;
@@ -189,6 +190,7 @@ export class PanelExtensiones {
   constructor(o) {
     Object.assign(this, { fetchFn: (...a) => fetch(...a), ...o });
     this.tipo = "npm";
+    this.vista = "catalogo";
     this.resultados = null;
     this.revision = new Map();   // nombre pip -> { ok, motivo, alternativa } (se consulta una vez)
     this.raiz.addEventListener("click", (e) => this.#clic(e));
@@ -223,6 +225,7 @@ export class PanelExtensiones {
   }
 
   render() {
+    if (this.vista === "catalogo") return this.#renderCatalogo();
     const py = this.proyecto();
     const carpeta = this.carpetaNpm();
     const npm = paqueteNpm(py, carpeta);
@@ -258,11 +261,27 @@ export class PanelExtensiones {
         ${inst.length ? inst.map(item).join("") : `<p class="git-nota">${this.tipo === "npm" ? "Aún no hay dependencias. Instala una o crea un proyecto." : "Aún no instalaste paquetes. Las bases de datos (pymysql, psycopg2, pymongo, redis, sqlite3) ya vienen incluidas."}</p>`}
         <div class="git-titulo">Recomendados</div>${RECOMENDADOS[this.tipo].map(([n, d]) => item({ nombre: n, desc: d })).join("")}`;
     }
-    this.raiz.innerHTML = `<div class="ext-tabs" role="tablist"><button type="button" role="tab" class="ext-tab${this.tipo === "npm" ? " on" : ""}" data-accion="tipo" data-tipo="npm">npm (JavaScript)</button><button type="button" role="tab" class="ext-tab${this.tipo === "pip" ? " on" : ""}" data-accion="tipo" data-tipo="pip">pip (Python)</button></div>
+    this.raiz.innerHTML = `<div class="ext-tabs" role="tablist"><button type="button" role="tab" class="ext-tab" data-accion="catalogo">Herramientas</button><button type="button" role="tab" class="ext-tab${this.tipo === "npm" ? " on" : ""}" data-accion="tipo" data-tipo="npm">npm</button><button type="button" role="tab" class="ext-tab${this.tipo === "pip" ? " on" : ""}" data-accion="tipo" data-tipo="pip">pip</button></div>
       <input type="search" name="buscar" class="ext-buscar" placeholder="${this.tipo === "npm" ? "Buscar en npm (ej.: react, chart.js, axios)" : "Nombre en PyPI (ej.: numpy, pandas)"}" value="${esc(valorBuscar)}" aria-label="Buscar librerías" autocomplete="off">
       <div class="ext-lista">${cuerpo}</div>`;
     const campo = this.raiz.querySelector("[name=buscar]");
     if (document.activeElement === document.body || this.enfocar) { campo.focus(); campo.setSelectionRange(campo.value.length, campo.value.length); this.enfocar = false; }
+  }
+
+  #renderCatalogo() {
+    const archivos = this.proyecto().files;
+    const base = this.carpetaNpm() || this.cwd?.() || "";
+    const cards = EXTENSIONES_UTILES.map((x) => {
+      const estado = extensionConfigurada(archivos, x.id, base);
+      return `<div class="ext-item ext-market-item"><div class="ext-ico">${esc(x.nombre[0])}</div>
+        <div class="ext-info"><div class="ext-nombre"><b>${esc(x.nombre)}</b> <small>${esc(x.categoria)}</small></div>
+        <div class="ext-desc">${esc(x.resumen)}</div>
+        <div class="ext-meta">${x.paquetes?.length ? `Instala con npm: ${esc(x.paquetes.join(", "))}` : "Sin dependencias externas"}</div></div>
+        <div class="ext-btns"><button type="button" class="btn ${estado ? "sm" : "pri sm"}" data-accion="configurar-extension" data-extension="${esc(x.id)}" ${estado ? "disabled" : ""}>${estado ? "Configurada" : "Agregar"}</button></div></div>`;
+    }).join("");
+    this.raiz.innerHTML = `<div class="ext-tabs" role="tablist"><button type="button" role="tab" class="ext-tab on" data-accion="catalogo">Herramientas</button><button type="button" role="tab" class="ext-tab" data-accion="tipo" data-tipo="npm">npm</button><button type="button" role="tab" class="ext-tab" data-accion="tipo" data-tipo="pip">pip</button></div>
+      <p class="git-nota ext-market-nota">Catálogo curado para <code>${esc(base || "la raíz del proyecto")}</code>. Revisa los cambios en el árbol y Git antes de compartirlos.</p>
+      <div class="ext-lista">${cards}</div>`;
   }
 
   #clic(e) {
@@ -270,7 +289,8 @@ export class PanelExtensiones {
     if (!b) return;
     const n = b.dataset.nombre;
     const cd = () => { const c = this.carpetaNpm(); return c ? `cd /workspace/${c} && ` : "cd /workspace && "; };
-    if (b.dataset.accion === "tipo") { this.tipo = b.dataset.tipo; this.resultados = null; this.enfocar = true; const c = this.raiz.querySelector("[name=buscar]"); if (c) c.value = ""; return this.render(); }
+    if (b.dataset.accion === "catalogo") { this.vista = "catalogo"; return this.render(); }
+    if (b.dataset.accion === "tipo") { this.vista = "paquetes"; this.tipo = b.dataset.tipo; this.resultados = null; this.enfocar = true; const c = this.raiz.querySelector("[name=buscar]"); if (c) c.value = ""; return this.render(); }
     if (b.dataset.accion === "instalar") {
       if (this.tipo === "npm" ? !NOMBRE_NPM.test(n) : !NOMBRE_PIP.test(n)) return;
       this.correr(this.tipo === "npm" ? `${cd()}npm install ${n}` : `pip install ${n}`);
@@ -278,6 +298,35 @@ export class PanelExtensiones {
     else if (b.dataset.accion === "todos") { const ns = b.dataset.nombres.split(" ").filter((x) => NOMBRE_PIP.test(x)); if (ns.length) this.correr(`pip install ${ns.join(" ")}`); }
     else if (b.dataset.accion === "plantilla") this.correr(`cd /workspace && ${b.dataset.cmd}`);
     else if (b.dataset.accion === "requisitos") { const r = b.dataset.ruta; const c = FS.carpetaDe(r); this.correr(`cd /workspace${c ? "/" + c : ""} && pip install -r ${FS.nombreBase(r)}`); }
+    else if (b.dataset.accion === "configurar-extension") this.#configurar(b.dataset.extension);
     setTimeout(() => this.render(), 1500);
+  }
+
+  #configurar(id) {
+    const py = this.proyecto();
+    let resultado;
+    const base = this.carpetaNpm() || this.cwd?.() || "";
+    try { resultado = configurarExtension(py.files, id, base); }
+    catch (e) { this.aviso(e.message, { tipo: "error" }); return; }
+    const anteriores = new Map(Object.keys(resultado.cambios).map((ruta) => [ruta, py.files[ruta]]));
+    const escritos = [];
+    for (const [ruta, contenido] of Object.entries(resultado.cambios)) {
+      const r = anteriores.get(ruta) === undefined
+        ? FS.crearArchivo(py, ruta, contenido, { padres: true })
+        : FS.escribirArchivo(py, ruta, contenido);
+      if (!r.ok) {
+        for (const guardada of escritos) {
+          if (anteriores.get(guardada) === undefined) FS.borrar(py, guardada);
+          else py.files[guardada] = anteriores.get(guardada);
+        }
+        this.aviso(`No se pudo agregar ${ruta}: ${r.error}`, { tipo: "error" });
+        return;
+      }
+      escritos.push(ruta);
+    }
+    if (escritos.length) this.alCambiar?.({ origen: "extensiones", rutas: escritos });
+    this.aviso(`${resultado.extension.nombre}: configuración agregada al proyecto.`, { tipo: "ok" });
+    if (resultado.comando) this.correr(resultado.comando);
+    this.render();
   }
 }

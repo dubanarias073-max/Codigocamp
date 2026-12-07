@@ -100,7 +100,29 @@ body.cc-teclado-abierto .ide-cuerpo{padding-bottom:calc(var(--cct-alto,250px) + 
 body.cc-teclado-abierto .inf{display:none!important}
 /* Se adapta a cada celular: bordes redondeados/notch a los lados y, en tabletas o en horizontal, centrado y no gigante */
 .cc-teclado{padding-left:calc(4px + env(safe-area-inset-left,0px));padding-right:calc(4px + env(safe-area-inset-right,0px));gap:var(--cct-hueco-v,6px)}
-.cc-teclado>*{width:100%;max-width:var(--cct-max,none);margin:0 auto;box-sizing:border-box}`;
+.cc-teclado>*{width:100%;max-width:var(--cct-max,none);margin:0 auto;box-sizing:border-box}
+/* 🌙 Modo oscuro también cuando el tema sigue al celular */
+.cc-teclado.cct-oscuro{background:#202124}.cct-oscuro .cct-fila button{background:#3c4043;color:#e8eaed}.cct-oscuro .cct-fila .cct-especial{background:#5f6368}
+.cct-oscuro .cct-espacio{color:#9aa0a6!important}.cct-oscuro .cct-f{color:#9aa0a6}.cct-oscuro .cct-sug button{color:#e8eaed}
+/* 🍏 iPhone y iPad: igual que el teclado de iOS (teclas blancas con sombra, especiales grises, «intro» y «espacio») */
+.cc-teclado.cct-ios{background:#d1d4d9;padding-top:6px;gap:var(--cct-hueco-v,10px)}
+.cct-ios .cct-fila{gap:max(5px,var(--cct-hueco,5px))}
+.cct-ios .cct-fila button{border-radius:5px;background:#fff;color:#000;box-shadow:0 1px 0 #898a8d;font:400 var(--cct-fuente,23px)/1 -apple-system,"SF Pro Text","Helvetica Neue",system-ui,sans-serif}
+.cct-ios .cct-fila .cct-especial{background:#abb0ba;color:#000;font-size:16px;box-shadow:0 1px 0 #898a8d}
+.cct-ios .cct-fila .cct-especial.on{background:#fff}
+.cct-ios .cct-fila button[data-k="⏎"]{flex:2 1 0;border-radius:5px;background:#abb0ba;color:#000;font-size:16px}
+.cct-ios .cct-espacio{color:#000!important;font-size:16px!important;font-weight:400!important;letter-spacing:0}
+.cct-ios .cct-num{display:none}.cct-ios .cct-f{color:#3c3c43;font-size:16px}
+.cct-ios .cct-sug button{color:#000;font-weight:400}.cct-ios .cct-sug button+button{border-left-color:#a1a5ad!important}
+.cc-teclado.cct-ios.cct-oscuro{background:#2c2c2e}
+.cct-ios.cct-oscuro .cct-fila button{background:#6b6b6f;color:#fff;box-shadow:0 1px 0 #000}
+.cct-ios.cct-oscuro .cct-fila .cct-especial,.cct-ios.cct-oscuro .cct-fila button[data-k="⏎"]{background:#464649;color:#fff}
+.cct-ios.cct-oscuro .cct-espacio{color:#fff!important}.cct-ios.cct-oscuro .cct-f,.cct-ios.cct-oscuro .cct-sug button{color:#ebebf5}
+.cct-ios .cct-vista{border-radius:8px}`;
+// ¿Qué celular es? El teclado se ve como el del sistema: iOS en iPhone/iPad y Gboard en Android
+const SISTEMA = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) ? "ios" : "android";
+const temaOscuro = () => { const t = document.documentElement.dataset.tema; return t === "oscuro" || document.documentElement.classList.contains("oscuro") || ((!t || t === "auto") && matchMedia("(prefers-color-scheme: dark)").matches); };
+function aplicarAspecto() { if (!nodo) return; nodo.classList.toggle("cct-ios", SISTEMA === "ios"); nodo.classList.toggle("cct-android", SISTEMA !== "ios"); nodo.classList.toggle("cct-oscuro", temaOscuro()); }
 
 const enCelular = () => matchMedia("(pointer: coarse)").matches;
 /** Sonido al teclear (se apaga en Configuración, aparte de los demás sonidos). */
@@ -127,7 +149,7 @@ function pintar() {
       const clase = k === "espacio" ? "cct-espacio" : ["⇧", "⌫", "123", "abc", "#+=", "⏎"].includes(k) ? "cct-especial" : "";
       const a = (x) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
       const pista = capa === "abc" && NUMERO_DE[k] ? `<sup class="cct-num">${NUMERO_DE[k]}</sup>` : "";
-      return `<button type="button" class="${clase}${k === "⇧" && (mayus || bloqMayus) ? " on" : ""}${k === "⇧" && bloqMayus ? " bloq" : ""}" data-k="${a(k)}" aria-label="${k === "espacio" ? "espacio" : a(ver)}">${pista}${k === "espacio" ? (enCodigo() ? "CódigoCamp" : "Español") : k === "⏎" ? "↵" : a(ver)}</button>`;
+      return `<button type="button" class="${clase}${k === "⇧" && (mayus || bloqMayus) ? " on" : ""}${k === "⇧" && bloqMayus ? " bloq" : ""}" data-k="${a(k)}" aria-label="${k === "espacio" ? "espacio" : a(ver)}">${pista}${k === "espacio" ? (SISTEMA === "ios" ? "espacio" : enCodigo() ? "CódigoCamp" : "Español") : k === "⏎" ? (SISTEMA === "ios" ? "intro" : "↵") : a(ver)}</button>`;
     }).join("")}</div>`).join("");
   document.documentElement.style.setProperty("--cct-alto", `${nodo.offsetHeight || 250}px`);
   sugerir();
@@ -540,6 +562,8 @@ export function iniciarTecladoCC() {
   nodo = document.createElement("div");
   nodo.className = "cc-teclado";
   nodo.hidden = true;
+  aplicarAspecto();
+  try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", aplicarAspecto); new MutationObserver(aplicarAspecto).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema", "class"] }); } catch { /* navegador viejo */ }
   nodo.setAttribute("role", "group");
   nodo.setAttribute("aria-label", "Teclado de CódigoCamp");
   document.body.appendChild(nodo);

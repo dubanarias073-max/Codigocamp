@@ -59,8 +59,8 @@ async function abrir(id) {
     ${p.oculto && p.motivo_oculto ? `<p class="co-aviso-oculto">🙈 <b>Este proyecto está oculto</b> y solo lo ves tú${user.admin ? " (y el administrador)" : ""}: ${esc(p.motivo_oculto)}</p>` : ""}
     <div class="co-acciones"><button type="button" class="bj sec" data-gusta>${p.yo_gusta ? "❤️" : "🤍"} <span>${p.me_gusta}</span></button>
       ${p.web ? `<a class="bj sec" href="/c/${p.id}/" target="_blank" rel="noopener">▶ Ver en vivo</a>` : ""}
-      <button type="button" class="bj" data-copiar>📥 Copiar a mi Trabajo</button>
-      ${p.mio || user.admin ? '<button type="button" class="bj sec peligro" data-borrar>🗑️ Borrar</button>' : '<button type="button" class="bj sec" data-reportar>🚩 Reportar proyecto</button><button type="button" class="bj sec" data-reportar-autor>👤 Reportar a ${esc(p.autor.nombre.split(" ")[0])}</button>'}</div>
+      <button type="button" class="bj" data-copiar>Copiar a mi Trabajo</button>
+      ${p.mio || user.admin ? '<button type="button" class="bj sec peligro" data-borrar>Borrar</button>' : '<button type="button" class="bj sec" data-reportar>Reportar proyecto</button><button type="button" class="bj sec" data-reportar-autor>Reportar a ${esc(p.autor.nombre.split(" ")[0])}</button>'}</div>
     <div class="co-codigo"><nav>${rutas.map((r, i) => `<button type="button" data-ruta="${esc(r)}" class="${r === (p.principal || rutas[0]) ? "on" : ""}">${esc(r)}</button>`).join("")}</nav><pre data-cod></pre></div>`);
   const ver = (r) => { d.querySelector("[data-cod]").textContent = p.archivos_contenido[r] ?? ""; d.querySelectorAll("[data-ruta]").forEach((b) => b.classList.toggle("on", b.dataset.ruta === r)); };
   ver(p.principal || rutas[0]);
@@ -93,7 +93,7 @@ async function abrir(id) {
 async function reportar(p) {
   let motivos = [];
   try { motivos = (await api("/api/comunidad/motivos-reporte")).motivos; } catch { motivos = [{ clave: "otro", texto: "Otro motivo" }]; }
-  const d = dialogo(`<header><h2>🚩 Reportar «${esc(p.titulo)}»</h2><button type="button" class="so-x" data-cerrar aria-label="Cerrar">✕</button></header>
+  const d = dialogo(`<header><h2>Reportar «${esc(p.titulo)}»</h2><button type="button" class="so-x" data-cerrar aria-label="Cerrar">✕</button></header>
     <form class="co-form co-reporte"><p class="co-desc">¿Qué tiene de malo? El administrador lo revisa. Quien lo publicó no sabe quién lo reportó.</p>
       <fieldset>${motivos.map((m, i) => `<label class="co-motivo"><input type="radio" name="categoria" value="${esc(m.clave)}" ${i ? "" : "required"}><span>${esc(m.texto)}</span></label>`).join("")}</fieldset>
       <label>Cuéntanos más <small>(opcional)</small><textarea name="motivo" maxlength="200" rows="3" placeholder="Ej.: en la página se ve una imagen ofensiva"></textarea></label>
@@ -120,7 +120,7 @@ $("coPublicar").onclick = async () => {
     const files = Object.keys(t.proyecto?.files || {});
     carpetas = [...new Set(files.filter((r) => r.includes("/") && !/node_modules|\.git\//.test(r)).map((r) => r.split("/")[0]))].sort();
   } catch { /* sin proyecto */ }
-  const d = dialogo(`<header><h2>🌎 Publicar en la Comunidad</h2><button type="button" class="so-x" data-cerrar aria-label="Cerrar">✕</button></header>
+  const d = dialogo(`<header><h2>Publicar en la Comunidad</h2><button type="button" class="so-x" data-cerrar aria-label="Cerrar">✕</button></header>
     <form class="co-form"><label>Título<input name="titulo" maxlength="80" required placeholder="Mi calculadora en Python"></label>
       <label>Descripción<textarea name="descripcion" maxlength="500" rows="3" placeholder="Qué hace y qué aprendiste"></textarea></label>
       <label>¿Qué publicas?<select name="carpeta"><option value="">Todo mi proyecto</option>${carpetas.map((c) => `<option value="${esc(c)}">📁 ${esc(c)}</option>`).join("")}</select></label>

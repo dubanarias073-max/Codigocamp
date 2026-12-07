@@ -27,7 +27,6 @@ final class Codi {
             case "llaves": return v == 1 ? R.drawable.pet_llaves_triste : v == 2 ? R.drawable.pet_llaves_dormido : v == 3 ? R.drawable.pet_llaves_alarma : R.drawable.pet_llaves;
             case "monitor": return v == 1 ? R.drawable.pet_monitor_triste : v == 2 ? R.drawable.pet_monitor_dormido : v == 3 ? R.drawable.pet_monitor_alarma : R.drawable.pet_monitor;
             case "terminal": return v == 1 ? R.drawable.pet_terminal_triste : v == 2 ? R.drawable.pet_terminal_dormido : v == 3 ? R.drawable.pet_terminal_alarma : R.drawable.pet_terminal;
-            case "mouse": return v == 1 ? R.drawable.pet_mouse_triste : v == 2 ? R.drawable.pet_mouse_dormido : v == 3 ? R.drawable.pet_mouse_alarma : R.drawable.pet_mouse;
             case "glitch": return v == 1 ? R.drawable.pet_glitch_triste : v == 2 ? R.drawable.pet_glitch_dormido : v == 3 ? R.drawable.pet_glitch_alarma : R.drawable.pet_glitch;
             default: return 0;
         }

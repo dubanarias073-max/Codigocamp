@@ -24,9 +24,8 @@
     <nav class="lado" id="lado" aria-label="Principal"></nav>
     <main class="centro" id="contenido">
       <header class="misiones-head">
-        <div><p class="misiones-kicker">CENTRO DE OPERACIONES <span>·</span> TEMPORADA ACTUAL</p>
-          <h1 class="titulo-pag">Tu tablero de misiones</h1>
-          <p class="sub">Cumple encargos y logros, abre sus cofres y no pierdas tu racha.</p></div>
+        <div><h1 class="titulo-pag">Recompensas</h1>
+          <p class="sub">Cumple los encargos del día, abre cofres y guarda tu racha.</p></div>
         <div class="misiones-stamp" aria-hidden="true"><span>CC</span><small>BUILD<br>STREAK</small></div>
       </header>
 
@@ -42,14 +41,15 @@
         <button type="button" role="tab" class="rc-tab on" data-rc="hoy" aria-selected="true">📋 Encargos de hoy</button>
         <button type="button" role="tab" class="rc-tab" data-rc="logros" aria-selected="false">🎁 Cofres de logro <em class="rc-badge" id="badgeLogros" hidden></em></button>
         <button type="button" role="tab" class="rc-tab" data-rc="temporada" aria-selected="false">🏆 Temporada</button>
+        <a class="rc-tab rc-tab-ir" href="/pages/album.html">🃏 Álbum de cartas</a>
       </nav>
       <section class="botin rc-panel" data-panel="hoy" aria-labelledby="t-hoy">
-        <div class="d-cab"><div><p class="misiones-kicker">CHECKLIST · <span id="dailyCount">00</span></p><h2 id="t-hoy">Encargos de hoy</h2></div><span class="d-cierre" id="horas"></span></div>
+        <div class="d-cab"><div><p class="misiones-kicker" hidden><span id="dailyCount">00</span></p><h2 id="t-hoy">Encargos de hoy</h2></div><span class="d-cierre" id="horas"></span></div>
         <p class="sub">Cada encargo trae un cofre: se abre solo dentro de la lección en cuanto lo cumples.</p>
         <div id="hoy" class="d-lista" aria-live="polite"></div>
       </section>
       <section class="botin rc-panel" data-panel="logros" hidden aria-labelledby="t-logros">
-        <div class="d-cab"><div><p class="misiones-kicker">LOGROS</p><h2 id="t-logros">Cofres de logro</h2></div></div>
+        <div class="d-cab"><div><h2 id="t-logros">Cofres de logro</h2></div></div>
         <p class="sub">Primero los que puedes abrir, luego los que tienes más cerca. Dan diamantes, salvarrachas y cosméticos exclusivos.</p>
         <div class="cofres" id="cofres" aria-live="polite"></div>
       </section>
@@ -75,7 +75,7 @@
             <p class="md-sub" id="mdSub">Completa todas las experiencias del mes para ganarla. Quedará para siempre en tu perfil.</p></div>
         </div>
         <div class="md-exps" id="mdExps"></div>
-        <div class="md-xp"><h3>⭐ Recompensas por experiencia del mes <small id="mdXpMes"></small></h3><div class="md-hitos" id="mdHitos"></div></div>
+        <div class="md-xp"><h3>Recompensas por experiencia del mes <small id="mdXpMes"></small></h3><div class="md-hitos" id="mdHitos"></div></div>
         <p class="md-premio" id="mdPremio"></p>
       </section>
       <section class="md-coleccion" aria-labelledby="t-coleccion">

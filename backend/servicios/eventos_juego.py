@@ -58,7 +58,17 @@ def evento_de(profile):
 
 def multiplicador(profile, que):
     ev = evento_de(profile)
-    return ev[que] if ev else 1
+    m = ev[que] if ev else 1
+    # 👑 Premium: XP doble los fines de semana (no se suma con un evento: el máximo es doble)
+    if que == "xp" and m < 2:
+        try:
+            from servicios.premium import premium_real
+            from servicios.zona import hoy_de
+            if hoy_de(profile).weekday() >= 5 and premium_real(profile.usuario_id):
+                m = 2
+        except Exception:  # noqa: BLE001
+            pass
+    return m
 
 
 def cofre_legendario(profile):

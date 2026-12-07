@@ -11,6 +11,7 @@ import * as FS from "./fs.js";
 import { leerMarcador } from "./archivos.js";
 import { cerrarMysqlEnPython, instalarMysqlEnPython } from "./pymysql.js";
 import { dependenciasDe, restaurarPaquetes, sugerenciaNode, sugerenciaPython, urlDeCdn } from "./paquetes.js";
+import { trazarPython } from "./depurador.js";
 
 const MAX_SALIDA = 200_000;
 const TIEMPO_MAXIMO = 120_000;
@@ -1226,7 +1227,25 @@ if _rs is not None:
         pass
 `;
 
-export async function ejecutarPython(o) {
+let colaPython = Promise.resolve();
+async function conPythonExclusivo(trabajo) {
+  const anterior = colaPython;
+  let liberar;
+  colaPython = new Promise((resolver) => { liberar = resolver; });
+  await anterior;
+  try { return await trabajo(); }
+  finally { liberar(); }
+}
+
+export function ejecutarPython(o) {
+  return conPythonExclusivo(() => ejecutarPythonInterno(o));
+}
+
+export function depurarPython(o) {
+  return conPythonExclusivo(() => ejecutarPythonInterno({ ...o, depurar: true }));
+}
+
+async function ejecutarPythonInterno(o) {
   let pyo;
   try {
     if (!pyodidePromesa) o.out(color.gris("Cargando Python (solo la primera vez, puede tardar unos segundos)…\n"));
@@ -1288,7 +1307,15 @@ export async function ejecutarPython(o) {
     pyo.runPython(ENTRADA_INTERACTIVA);
     pyo.runPython(`import sys\nfor _p in (${JSON.stringify(cwd)}, ${JSON.stringify(RAIZ_PY)}):\n    if _p not in sys.path: sys.path.insert(0, _p)\nsys.argv = ${JSON.stringify([o.ruta === "<cadena>" ? "-c" : FS.nombreBase(o.ruta), ...(o.args || [])])}`);
     if (conBd) pyo.runPython(`preparar_bd(${JSON.stringify(RAIZ_PY)})`);
-    await pyo.runPythonAsync(o.codigo, { filename: o.ruta === "<cadena>" ? "<cadena>" : `${RAIZ_PY}/${o.ruta}` });
+    if (o.depurar) {
+      const traza = await trazarPython(pyo, o.codigo, o.ruta, o.entradasDepuracion || []);
+      o.alDepurar?.(traza);
+      if (traza.salida) o.out(traza.salida);
+      if (traza.error) { o.err(`${traza.error}\n`); codigo = 1; }
+      if (traza.tope) { o.err("Se alcanzó el límite de pasos de depuración.\n"); codigo = 1; }
+    } else {
+      await pyo.runPythonAsync(o.codigo, { filename: o.ruta === "<cadena>" ? "<cadena>" : `${RAIZ_PY}/${o.ruta}` });
+    }
   } catch (error) {
     o.err(limpiarTraza(textoError(error)) + "\n");
     const ayuda = sugerenciaPython(textoError(error), { py, cwd: o.cwd, venv: o.almacenPip?.venv ?? null });
@@ -1338,6 +1365,7 @@ export function crearEjecutores({ api, almacenPip = null, archivos = null, bd = 
     node: (o) => ejecutarNode({ ...o, clienteArchivos: archivos }),
     ts: ejecutarTS,
     python: (o) => ejecutarPython({ ...o, almacenPip: o.almacenPip ?? almacenPip, archivos, bd }),
+    depurarPython: (o) => depurarPython({ ...o, almacenPip: o.almacenPip ?? almacenPip, archivos, bd }),
     servidorPy: async (o) => (await import("./servidorpy.js")).ejecutarServidorPy({ ...o, almacenPip: o.almacenPip ?? almacenPip, archivos, bd }),
     sql: ejecutarSQL,
     cargarSQL,

@@ -97,6 +97,12 @@ class RepasoTest(Base):
 
 
 class LigaTest(Base):
+    def setUp(self):
+        super().setUp()
+        # el doble de XP de fin de semana depende del día: se apaga para que la liga dé lo mismo todos los días
+        from servicios.premium import poner_ajuste
+        poner_ajuste("eventos_juego", {"fin_de_semana": "apagado"}); db.session.commit()
+
     def test_ganar_xp_te_mete_en_la_liga_y_ordena(self):
         luis = self.cliente("luis@example.com", "Luis")
         self.post(self.ana, f"/api/nivel/{self.nivel.id}/completar/", {"fallos": 0})

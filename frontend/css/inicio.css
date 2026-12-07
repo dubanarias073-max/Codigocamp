@@ -32,8 +32,8 @@
 .etapa-div::before,.etapa-div::after{content:"";height:2px;border-radius:2px;background:var(--borde)}
 .etapa-div>div{text-align:center}
 .etapa-div small{display:block;font-size:11px;font-weight:800;letter-spacing:.16em;color:color-mix(in srgb,var(--c) 70%,var(--txt))}
-.etapa-div b{display:block;font-size:20px}
-.etapa-div em{display:block;font-style:normal;font-size:13px;color:var(--sub)}
+.etapa-div b{display:block;font-size:20px;text-wrap:balance}
+.etapa-div em{display:block;font-style:normal;font-size:13px;color:var(--sub);text-wrap:balance}
 .seccion{margin-top:22px;scroll-margin-top:170px}
 .seccion-tit{display:flex;align-items:baseline;gap:12px;margin:0;padding:0 4px 4px;font-size:17px;border-bottom:1px solid var(--borde)}
 .seccion-tit small{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--cy)}

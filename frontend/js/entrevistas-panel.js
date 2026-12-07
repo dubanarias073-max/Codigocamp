@@ -84,14 +84,14 @@ export async function pintarPanel(raiz) {
 
     ${progreso()}
 
-    <section class="en-sec"><h2>📋 Tus entrevistas</h2>
+    <section class="en-sec"><h2>Tus entrevistas</h2>
       ${d.historial.length ? `<div class="en-hist">${d.historial.map((h) => `<div class="en-h-fila"><a class="en-h" href="/pages/entrevista.html?id=${h.id}">
         <span class="en-h-nota" style="--c:${color(h.puntaje)}">${h.puntaje ?? (h.estado === "en_curso" ? "▶" : "—")}</span>
         <span class="en-h-txt"><b>${h.emoji} ${esc(h.rol_nombre)}</b><small>${esc(h.nivel)} · ${esc(h.tipo)} · ${fecha(h.fecha)}</small>
         <small>${h.estado === "terminada" ? esc(h.veredicto || "") : h.estado === "en_curso" ? "En curso: toca para continuar" : "Sin terminar"}</small></span><span aria-hidden="true">›</span></a>
         ${h.config ? `<button type="button" class="en-h-borrar en-h-repetir" data-repetir="${h.id}" aria-label="Repetir con la misma configuración" title="Repetir con la misma configuración">🔁</button>` : ""}
         <button type="button" class="en-h-borrar" data-borrar="${h.id}" aria-label="Borrar la entrevista de ${esc(h.rol_nombre)} del ${fecha(h.fecha)}" title="Borrar">🗑</button></div>`).join("")}</div>
-        <button type="button" class="en-borrar-todas" data-borrar-todas>🗑 Borrar todas mis entrevistas</button>`
+        <button type="button" class="en-borrar-todas" data-borrar-todas>Borrar todas mis entrevistas</button>`
         : '<p class="en-vacio">Aún no has hecho entrevistas. ¡La primera es la más difícil! 💪</p>'}
     </section>`;
     raiz.querySelector("[data-hv-sitio]")?.replaceWith(hvCaja);
@@ -115,7 +115,7 @@ export async function pintarPanel(raiz) {
     const t = p.tendencia;
     const tend = t == null ? "" : t > 2 ? `<span class="en-tend sube">↑ ${t} puntos vs. antes</span>` : t < -2 ? `<span class="en-tend baja">↓ ${Math.abs(t)} puntos vs. antes</span>` : '<span class="en-tend">→ Estable</span>';
     const flojo = p.competencias.length > 1 ? p.competencias[p.competencias.length - 1] : null;
-    return `<section class="en-sec en-prog"><h2>📈 Cómo vas</h2>
+    return `<section class="en-sec en-prog"><h2>Cómo vas</h2>
       <div class="en-stats">
         <div><b>${p.terminadas}</b><small>entrevista${p.terminadas === 1 ? "" : "s"}</small></div>
         <div><b style="color:${color(d.promedio)}">${d.promedio ?? "—"}</b><small>promedio</small></div>

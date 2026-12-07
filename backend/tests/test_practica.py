@@ -8,6 +8,12 @@ BIEN_PY = "def sumar(a, b):\n    return a + b\n"
 
 
 class KataTest(Base):
+    def setUp(self):
+        super().setUp()
+        # el doble de XP de fin de semana depende del día: se apaga para que las pruebas den igual todos los días
+        from servicios.premium import poner_ajuste
+        poner_ajuste("eventos_juego", {"fin_de_semana": "apagado"}); db.session.commit()
+
     def test_probar_solo_ejemplos_y_enviar_con_ocultas(self):
         lista = self.get(self.ana, "/api/katas/").get_json()["katas"]
         suma = next(k for k in lista if k["clave"] == "suma")

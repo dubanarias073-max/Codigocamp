@@ -20,6 +20,15 @@ class Api(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/eventos":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"data: primero\n\n")
+            self.wfile.flush()
+            self.wfile.write(b"data: segundo\n\n")
+            self.wfile.flush()
+            return
         if self.path == "/redirige-interno":
             self.send_response(302); self.send_header("Location", "http://169.254.169.254/latest/meta-data"); self.end_headers(); return
         if self.path == "/redirige":
@@ -99,6 +108,34 @@ class ClienteHttpTest(unittest.TestCase):
             self.assertEqual(self.pedir(metodo="GET", url=f"http://api.ejemplo.com:{self.puerto}/bien").status_code, 200)
         self.app.config["TRABAJO_RED"] = "0"
         self.assertEqual(self.pedir(metodo="GET", url="https://example.com").status_code, 403)
+
+    def test_sse_se_entrega_en_vivo_y_sigue_bloqueando_destinos_internos(self):
+        with mock.patch.object(proxy_http, "resolver", side_effect=self.publico):
+            r = self.c.post("/api/trabajo/cliente-http/stream",
+                            json={"metodo": "GET", "url": f"http://api.ejemplo.com:{self.puerto}/eventos"},
+                            headers=self.h, buffered=False)
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue(r.headers["Content-Type"].startswith("text/event-stream"))
+            cuerpo = b"".join(r.response)
+            self.assertIn(b"data: primero\n\n", cuerpo)
+            self.assertIn(b"data: segundo\n\n", cuerpo)
+            r.close()
+            r = self.c.post("/api/trabajo/cliente-http/stream",
+                            json={"metodo": "GET", "url": "http://169.254.169.254/eventos"},
+                            headers=self.h)
+            self.assertEqual(r.status_code, 422)
+            r = self.c.post("/api/trabajo/cliente-http/stream",
+                            json={"metodo": "GET", "url": f"http://api.ejemplo.com:{self.puerto}/redirige-interno"},
+                            headers=self.h)
+            self.assertEqual(r.status_code, 422, "también se valida cada salto de redirección")
+            r = self.c.post("/api/trabajo/cliente-http/stream",
+                            json={"metodo": "POST", "url": "https://api.ejemplo.com/eventos"},
+                            headers=self.h)
+            self.assertEqual(r.status_code, 422)
+            r = self.c.post("/api/trabajo/cliente-http/stream",
+                            json={"metodo": "GET", "url": f"http://api.ejemplo.com:{self.puerto}/"},
+                            headers=self.h)
+            self.assertEqual(r.status_code, 422, "la respuesta debe ser SSE")
 
     def test_metodo_raro_y_sin_sesion(self):
         self.assertEqual(self.pedir(metodo="TRACE", url="https://example.com").status_code, 422)

@@ -86,9 +86,10 @@ const ESCENAS = {
     css: "background:linear-gradient(180deg,#38bdd8 0%,#1689a6 45%,#0b4f6c 100%)",
     capas: envolver("ef-arr", `.ef-arr .rayo{top:-10%;width:9%;height:85%;background:linear-gradient(180deg,rgba(255,255,255,.35),transparent);transform:skewX(-14deg);animation:etBrilla 6s ease-in-out infinite}
       .ef-arr .alga{transform-box:fill-box;transform-origin:50% 100%;animation:etMece 5s ease-in-out infinite}
-      .ef-arr .pez{animation:etDeriva linear infinite}`,
+      .ef-arr .pez{animation:etDeriva linear infinite}.ef-arr .pez svg{animation:efNada 1.6s ease-in-out infinite}.ef-arr .pez .cola{transform-box:fill-box;transform-origin:100% 50%;animation:efCola .35s ease-in-out infinite alternate}
+      @keyframes efNada{50%{transform:translateY(-6px)}}@keyframes efCola{from{transform:scaleY(1) rotate(-8deg)}to{transform:scaleY(.7) rotate(8deg)}}`,
       `${regar(5, 3, (i, r) => `<i class="rayo${i > 2 ? " solo-pc" : ""}" style="left:${f1(8 + i * 20 + r() * 6)}%;animation-delay:-${f1(r() * 6)}s"></i>`)}
-      ${regar(5, 7, (i, r) => `<i class="pez${i > 2 ? " solo-pc" : ""}" style="top:${f1(22 + r() * 40)}%;left:0;animation-duration:${f1(30 + r() * 30)}s;animation-delay:-${f1(r() * 40)}s"><svg viewBox="0 0 40 20" width="${Math.round(26 + r() * 20)}" height="14" style="position:static"><path d="M4 10q10-9 24 0-14 9-24 0zM28 10l10-7v14z" fill="${["#fbbf24", "#f97316", "#f472b6", "#a3e635", "#fde047"][i]}"/><circle cx="10" cy="9" r="1.6" fill="#0f172a"/></svg></i>`)}
+      ${regar(5, 7, (i, r) => `<i class="pez${i > 2 ? " solo-pc" : ""}" style="top:${f1(22 + r() * 40)}%;left:0;animation-duration:${f1(30 + r() * 30)}s;animation-delay:-${f1(r() * 40)}s"><svg viewBox="0 0 40 20" width="${Math.round(26 + r() * 20)}" height="14" style="position:static"><path d="M36 10q-10-9-24 0 14 9 24 0z" fill="${["#fbbf24", "#f97316", "#f472b6", "#a3e635", "#fde047"][i]}"/><path class="cola" d="M12 10L2 3v14z" fill="${["#f59e0b", "#ea580c", "#ec4899", "#65a30d", "#eab308"][i]}"/><path d="M22 5q3 5 0 10" stroke="#0f172a" stroke-opacity=".25" stroke-width="1.4" fill="none"/><circle cx="30" cy="9" r="1.7" fill="#0f172a"/><circle cx="30.6" cy="8.4" r=".6" fill="#fff"/></svg></i>`)}
       ${capa(`<path fill="#0c5f7d" d="M0 240Q360 210 720 236T1440 228V320H0z"/>
         ${regar(10, 5, (i, r) => { const x = 70 + i * 145 + r() * 40; return `<path class="alga" style="animation-delay:-${f1(r() * 5)}s" d="M${f1(x)} 300q-14-40 4-80t-6-80" stroke="#2f9e6e" stroke-width="7" fill="none" stroke-linecap="round"/>`; })}
         ${regar(7, 9, (i, r) => { const x = 40 + i * 210 + r() * 60, c = ["#fb7185", "#f97316", "#c084fc", "#f472b6"][i % 4];
@@ -229,12 +230,6 @@ Object.assign(ESCENAS_ESPACIO, {
 // Capas transparentes que van ENCIMA del dibujo que ya tenían (no lo cambian): así se mueven como un GIF.
 const sobre = (clase, estilo, html) => `<style>${BASE}${estilo}</style><div class="et ${clase}">${html}</div>`;
 const MOVIMIENTO = {
-  // Ciudad neón: ventanas que se prenden y apagan, nubes violeta y un dirigible con luces
-  fondo_ciudad: () => sobre("em-ciudad", `.em-ciudad .v{width:4px;height:5px;background:#fde68a;box-shadow:0 0 6px #fbbf24;animation:emVen steps(1) infinite}
-    @keyframes emVen{0%,60%{opacity:1}61%,100%{opacity:0}}.em-ciudad .dir{animation:etDeriva 60s linear infinite}.em-ciudad .dir .l{animation:etBrilla 1s steps(2) infinite}`,
-    `${estrellas(40, 3, 35)}${nubes(3, 5, "rgba(76,29,149,.55)", "rgba(46,16,101,.5)", { arriba: 8, rango: 20, dur: [80, 140] })}
-    ${regar(40, 8, (i, r) => `<i class="v${i % 2 ? " solo-pc" : ""}" style="left:${f1(r() * 98)}%;bottom:${f1(4 + r() * 34)}%;animation-duration:${f1(3 + r() * 7)}s;animation-delay:-${f1(r() * 9)}s"></i>`)}
-    <i class="dir" style="top:14%;left:0"><svg viewBox="0 0 90 30" width="90" height="30" style="position:static"><ellipse cx="45" cy="13" rx="40" ry="11" fill="#1e1b4b"/><rect x="35" y="22" width="20" height="6" rx="2" fill="#312e81"/><circle class="l" cx="10" cy="13" r="2" fill="#f43f5e"/><circle class="l" cx="80" cy="13" r="2" fill="#22d3ee" style="animation-delay:-.5s"/></svg></i>`),
   // Mazmorra: antorchas que titilan y polvo que flota en la luz
   fondo_mazmorra: () => sobre("em-maz", `.em-maz .ant{width:180px;height:180px;margin:-90px 0 0 -90px;border-radius:50%;background:radial-gradient(circle,rgba(251,146,60,.45),rgba(234,88,12,.12) 45%,transparent 70%);animation:emAnt 1.3s ease-in-out infinite alternate}
     @keyframes emAnt{0%{opacity:.65;transform:scale(.94)}100%{opacity:1;transform:scale(1.06)}}.em-maz .fuego{width:10px;height:16px;margin:-8px 0 0 -5px;border-radius:50% 50% 40% 40%;background:linear-gradient(#fde047,#f97316);animation:emAnt .25s ease-in-out infinite alternate}`,

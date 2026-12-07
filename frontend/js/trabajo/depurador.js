@@ -87,18 +87,27 @@ export async function trazarPython(pyodide, codigo, ruta, entradas = []) {
   if (!pyodide.globals.has?.("__cc_depurar")) pyodide.runPython(TRAZADOR);
   const fn = pyodide.globals.get("__cc_depurar");
   const nombre = `/workspace/${ruta}`;
+  const entradasPy = pyodide.toPy(entradas);
   try {
-    const texto = fn(codigo, nombre, pyodide.toPy(entradas));
+    const texto = fn(codigo, nombre, entradasPy);
     return JSON.parse(texto);
-  } finally { fn.destroy?.(); }
+  } finally { entradasPy.destroy?.(); fn.destroy?.(); }
 }
 
 // ------------------------------------------------------------------------------------- puntos de parada ----
 const puntos = new Map();   // ruta → Set(línea)
+const oyentesPuntos = new Map();
 export const puntosDe = (ruta) => { if (!puntos.has(ruta)) puntos.set(ruta, new Set()); return puntos.get(ruta); };
+export function suscribirPuntos(ruta, oyente) {
+  if (!oyentesPuntos.has(ruta)) oyentesPuntos.set(ruta, new Set());
+  const grupo = oyentesPuntos.get(ruta);
+  grupo.add(oyente);
+  return () => { grupo.delete(oyente); if (!grupo.size) oyentesPuntos.delete(ruta); };
+}
 export function alternarPunto(ruta, linea) {
   const s = puntosDe(ruta);
   if (s.has(linea)) s.delete(linea); else s.add(linea);
+  for (const oyente of oyentesPuntos.get(ruta) || []) oyente(new Set(s));
   return s.has(linea);
 }
 
@@ -197,9 +206,9 @@ export function abrirPanel(caja, t, { ruta, dibujar, editor, alCerrar }) {
   }
   const teclas = (e) => {
     if (!caja.isConnected || caja.hidden) return;
-    if (e.key === "F10") { e.preventDefault(); pasoSobre(1); }
-    else if (e.key === "F11") { e.preventDefault(); irA(i + (e.shiftKey ? -1 : 1)); }
-    else if (e.key === "F5" && !e.ctrlKey) { e.preventDefault(); siguientePunto(1); }
+    if (e.key === "F10") { e.preventDefault(); e.stopPropagation(); pasoSobre(1); }
+    else if (e.key === "F11") { e.preventDefault(); e.stopPropagation(); irA(i + (e.shiftKey ? -1 : 1)); }
+    else if (e.key === "F5" && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); siguientePunto(1); }
   };
   addEventListener("keydown", teclas, true);
   function cerrar() {
@@ -216,27 +225,210 @@ export function abrirPanel(caja, t, { ruta, dibujar, editor, alCerrar }) {
   irA(primero >= 0 ? primero : 0);
 }
 
-export const CSS_DEPURADOR = `
-.dbg-punto{background:#ef4444;border-radius:50%;width:10px!important;height:10px!important;margin:4px 0 0 6px}
-.dbg-aqui{border-left:6px solid #facc15!important;width:8px!important;margin-left:2px}
-.dbg-linea-actual{background:rgba(250,204,21,.18)}
-.dbg-capa{position:fixed;right:12px;bottom:12px;z-index:60;width:min(640px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;border-radius:16px;
-  background:var(--panel,#0f172a);color:var(--txt,#e2e8f0);border:1px solid var(--borde,#334155);box-shadow:0 18px 50px rgba(0,0,0,.45)}
-.dbg{padding:12px 14px;font-size:13px;text-align:left}
-.dbg-cab{display:flex;align-items:center;gap:10px;margin-bottom:8px}.dbg-cab b{font-size:14px}
-.dbg-pos{flex:1;color:var(--sub,#94a3b8);font-variant-numeric:tabular-nums}
-.dbg-cab button{background:none;border:0;color:inherit;font-size:16px;cursor:pointer}
-.dbg-botones{display:flex;flex-wrap:wrap;gap:6px}
-.dbg-botones button{padding:6px 10px;border-radius:8px;border:1px solid var(--borde,#334155);background:transparent;color:inherit;cursor:pointer;font:inherit;font-weight:700}
-.dbg-botones button.pri{background:#22c55e;border-color:#22c55e;color:#04210f}
-.dbg-barra{width:100%;margin:10px 0}
-.dbg-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.dbg h4{margin:8px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub,#94a3b8)}
-.dbg-vars{width:100%;border-collapse:collapse}.dbg-vars td{padding:3px 6px;border-bottom:1px solid var(--borde,#334155);vertical-align:top}
-.dbg-vars td:first-child{font-weight:800}.dbg-vars td:last-child{color:var(--sub,#94a3b8);font-size:11px}
-.dbg-vars tr.cambio td{background:rgba(250,204,21,.16)}
-.dbg-vars code{white-space:pre-wrap;word-break:break-word}
-.dbg-pila{margin:0;padding-left:18px}
-.dbg-salida{max-height:140px;overflow:auto;margin:0;padding:8px;border-radius:8px;background:#05080f;color:#e2e8f0;white-space:pre-wrap}
-.dbg-error{color:#f87171;font-weight:700;margin:6px 0}.dbg-info{margin:6px 0;color:#facc15}.dbg-nada,.dbg-ayuda{color:var(--sub,#94a3b8)}
-@media (max-width:640px){.dbg-cols{grid-template-columns:1fr}}`;
+export function abrirPanelDAP(caja, cliente, { ruta, dibujar, editor, alCerrar }) {
+  let estado = "Conectando";
+  let threadId = null;
+  let detenido = false;
+  let inspeccion = { frames: [], variables: [] };
+  let salida = "";
+  let cerrando = false;
+  const normalizar = (p) => String(p || "").replace(/\\/g, "/").toLowerCase();
+  const mismaRuta = (p) => normalizar(p) === normalizar(cliente.info?.archivo);
+  const aviso = (texto) => { salida = `${salida}${texto}\n`.slice(-16000); pintar(); };
+  const crearBoton = (texto, titulo, accion, primario = false) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = texto;
+    b.title = titulo;
+    b.dataset.dap = accion;
+    if (primario) b.className = "pri";
+    return b;
+  };
+  function pintar() {
+    if (cerrando) return;
+    const raiz = document.createElement("div");
+    raiz.className = "dbg dbg-dap";
+    const cab = document.createElement("div");
+    cab.className = "dbg-cab";
+    const titulo = document.createElement("b");
+    titulo.textContent = "Depurador DAP · Python";
+    const pos = document.createElement("span");
+    pos.className = "dbg-pos";
+    pos.textContent = estado;
+    cab.append(titulo, pos, crearBoton("✕", "Cerrar y detener la depuración", "cerrar"));
+    const controles = document.createElement("div");
+    controles.className = "dbg-botones";
+    const continuar = crearBoton("▶ Continuar", "Continuar (F5)", "continuar", true);
+    continuar.disabled = !detenido || threadId === null;
+    const pausar = crearBoton("Ⅱ Pausar", "Pausar el programa", "pausar");
+    pausar.disabled = detenido || threadId === null;
+    const sobre = crearBoton("↷ Saltar", "Paso por encima (F10)", "next");
+    const dentro = crearBoton("↓ Entrar", "Entrar (F11)", "stepIn");
+    const fuera = crearBoton("↑ Salir", "Salir de la función (Shift+F11)", "stepOut");
+    const detener = crearBoton("■ Detener", "Detener (Shift+F5)", "cerrar");
+    for (const b of [sobre, dentro, fuera]) b.disabled = !detenido || threadId === null;
+    controles.append(continuar, pausar, sobre, dentro, fuera, detener);
+    const columnas = document.createElement("div");
+    columnas.className = "dbg-cols";
+    const pila = document.createElement("section");
+    const tituloPila = document.createElement("h4");
+    tituloPila.textContent = "Pila de llamadas";
+    const listaPila = document.createElement("ol");
+    listaPila.className = "dbg-pila";
+    for (const marco of inspeccion.frames) {
+      const item = document.createElement("li");
+      const boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "dbg-dap-marco";
+      boton.textContent = `${marco.name || "(marco)"} · ${marco.source?.name || ""}:${marco.line || 0}`;
+      boton.onclick = () => void seleccionarMarco(marco);
+      item.appendChild(boton);
+      listaPila.appendChild(item);
+    }
+    pila.append(tituloPila, listaPila);
+    const variables = document.createElement("section");
+    const tituloVars = document.createElement("h4");
+    tituloVars.textContent = "Variables";
+    variables.appendChild(tituloVars);
+    for (const ambito of inspeccion.variables) {
+      const subtitulo = document.createElement("h4");
+      subtitulo.textContent = ambito.nombre;
+      variables.appendChild(subtitulo);
+      if (!ambito.valores.length) {
+        const vacio = document.createElement("p");
+        vacio.className = "dbg-nada";
+        vacio.textContent = "Sin variables.";
+        variables.appendChild(vacio);
+      }
+      for (const variable of ambito.valores) {
+        const fila = document.createElement("div");
+        fila.className = "dbg-dap-variable";
+        const nombre = document.createElement("b");
+        nombre.textContent = variable.name;
+        const valor = document.createElement("code");
+        valor.textContent = variable.value ?? "";
+        const tipo = document.createElement("small");
+        tipo.textContent = variable.type || "";
+        fila.append(nombre, valor, tipo);
+        variables.appendChild(fila);
+      }
+    }
+    columnas.append(pila, variables);
+    const pre = document.createElement("pre");
+    pre.className = "dbg-salida dbg-dap-salida";
+    pre.setAttribute("aria-label", "Salida del programa");
+    pre.textContent = salida || "La salida del programa aparecerá aquí.";
+    raiz.append(cab, controles, columnas, pre);
+    caja.replaceChildren(raiz);
+    pre.scrollTop = pre.scrollHeight;
+    controles.querySelectorAll("[data-dap]").forEach((b) => {
+      b.addEventListener("click", () => void ejecutarAccion(b.dataset.dap));
+    });
+  }
+  async function seleccionarMarco(marco) {
+    try {
+      const datos = await cliente.inspeccionar(threadId, marco.id);
+      inspeccion = datos;
+      if (mismaRuta(marco.source?.path) && marco.line) dibujar(marco.line);
+      pintar();
+    } catch (error) { aviso(error.message); }
+  }
+  async function inspeccionar() {
+    if (threadId === null) return;
+    try {
+      inspeccion = await cliente.inspeccionar(threadId);
+      const marco = inspeccion.frame;
+      if (marco && mismaRuta(marco.source?.path) && marco.line) {
+        editor.__ccLineaActual = marco.line;
+        dibujar(marco.line);
+      }
+      pintar();
+    } catch (error) { aviso(error.message); }
+  }
+  async function ejecutarAccion(accion) {
+    if (accion === "cerrar") return cerrar();
+    if (threadId === null) return;
+    try {
+      if (accion === "continuar") {
+        detenido = false;
+        estado = "Ejecutando";
+        pintar();
+        await cliente.continuar(threadId);
+      } else if (accion === "pausar") {
+        estado = "Pausando";
+        pintar();
+        await cliente.solicitar("pause", { threadId });
+      } else {
+        estado = accion === "next" ? "Paso por encima" : accion === "stepIn" ? "Entrando" : "Saliendo";
+        pintar();
+        await cliente.paso(accion, threadId);
+      }
+    } catch (error) { aviso(error.message); }
+  }
+  const teclas = (e) => {
+    if (!caja.isConnected || caja.hidden || e.ctrlKey || e.altKey) return;
+    if (e.key === "F5") {
+      e.preventDefault(); e.stopPropagation();
+      if (e.shiftKey) void ejecutarAccion("cerrar");
+      else if (detenido && threadId !== null) void ejecutarAccion("continuar");
+      return;
+    }
+    if (e.key === "F10" || e.key === "F11") {
+      e.preventDefault(); e.stopPropagation();
+      if (detenido && threadId !== null) void ejecutarAccion(e.key === "F10" ? "next" : e.shiftKey ? "stepOut" : "stepIn");
+    }
+  };
+  const alParar = (e) => {
+    threadId = e.detail.threadId ?? threadId;
+    detenido = true;
+    estado = e.detail.reason === "exception" ? "Detenido por excepción" : `Detenido: ${e.detail.reason || "punto de parada"}`;
+    void inspeccionar();
+  };
+  const alContinuar = (e) => { detenido = false; threadId = e.detail.threadId ?? threadId; estado = "Ejecutando"; pintar(); };
+  const alHilo = (e) => {
+    if (e.detail.reason === "started" && threadId === null) { threadId = e.detail.threadId; pintar(); }
+    else if (e.detail.reason === "exited" && threadId === e.detail.threadId) { threadId = null; detenido = false; pintar(); }
+  };
+  const alSalida = (e) => {
+    if (e.detail.category === "telemetry") return;
+    salida = `${salida}${e.detail.output || ""}`.slice(-16000);
+    pintar();
+  };
+  const alTerminar = (e) => { estado = `Programa finalizado${Number.isInteger(e.detail.exitCode) ? ` (código ${e.detail.exitCode})` : ""}`; threadId = null; pintar(); };
+  const alError = (e) => aviso(e.detail.message || "Error del adaptador DAP.");
+  const quitarOyentePuntos = suscribirPuntos(ruta, (actuales) => {
+    void cliente.establecerPuntos([...actuales]).catch((error) => aviso(error.message));
+  });
+  cliente.addEventListener("stopped", alParar);
+  cliente.addEventListener("continued", alContinuar);
+  cliente.addEventListener("thread", alHilo);
+  cliente.addEventListener("output", alSalida);
+  cliente.addEventListener("terminated", alTerminar);
+  cliente.addEventListener("error", alError);
+  addEventListener("keydown", teclas, true);
+  editor.__ccDepurando = true;
+  caja.classList.add("dap-activo");
+  caja.hidden = false;
+  pintar();
+  function cerrar() {
+    if (cerrando) return;
+    cerrando = true;
+    quitarOyentePuntos();
+    removeEventListener("keydown", teclas, true);
+    cliente.removeEventListener("stopped", alParar);
+    cliente.removeEventListener("continued", alContinuar);
+    cliente.removeEventListener("thread", alHilo);
+    cliente.removeEventListener("output", alSalida);
+    cliente.removeEventListener("terminated", alTerminar);
+    cliente.removeEventListener("error", alError);
+    editor.__ccLineaActual = null;
+    editor.__ccDepurando = false;
+    dibujar(null);
+    caja.classList.remove("dap-activo");
+    caja.hidden = true;
+    caja.replaceChildren();
+    alCerrar?.();
+    void cliente.cerrar();
+  }
+  return cerrar;
+}

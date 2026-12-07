@@ -3,7 +3,7 @@
 // La salida llega en vivo; lo que escribes mientras un programa corre va a su entrada (input(), Scanner, readline…)
 // y Ctrl+C lo detiene. Sin el Conector abierto, nada de esto funciona: tú decides cuándo está conectado.
 import { api } from "/js/app.js";
-import { ErrorEquipo } from "./equipo.js";
+import { ErrorEquipo, base64ABytes, bytesABase64 } from "./equipo.js";
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -114,10 +114,10 @@ export async function listarEquipos() {
 }
 
 /** Espera una orden hasta que termine y devuelve { texto, codigo, datos }. */
-export async function esperarOrden(orden) {
+export async function esperarOrden(orden, signal) {
   let desde = 0, texto = "";
   for (;;) {
-    const r = await api(`/api/conector/orden/${orden}?desde=${desde}`);
+    const r = await api(`/api/conector/orden/${orden}?desde=${desde}`, undefined, undefined, { signal });
     texto += r.texto || "";
     desde = r.desde;
     if (r.fin) return { texto, codigo: r.codigo, datos: r.datos };
@@ -140,15 +140,79 @@ export async function traerCarpeta(equipo) {
 export { DiscoConector, ErrorEquipo, leerEstadoGit, bytesABase64, base64ABytes } from "./equipo.js";
 
 /** Una operación de archivos o Git en el equipo. Devuelve los datos que respondió el Conector. */
-export async function fsEquipo(equipo, accion, datos = {}) {
+export async function fsEquipo(equipo, accion, datos = {}, opciones = {}) {
   let orden, resultado;
-  try { ({ orden, resultado } = await api(`/api/conector/${equipo.id}/fs`, { accion, ...datos })); }
+  try { ({ orden, resultado } = await api(`/api/conector/${equipo.id}/fs`, { accion, ...datos }, undefined, { signal: opciones.signal })); }
   catch (e) { throw new ErrorEquipo(e.message, { desconectado: /no está conectado|409/.test(e.message) || e.status === 409 }); }
   // El servidor ya suele traer la respuesta en la misma petición; si tardó más, se espera como antes
-  const r = resultado ? { texto: resultado.texto || "", codigo: resultado.codigo, datos: resultado.datos } : await esperarOrden(orden);
+  const r = resultado ? { texto: resultado.texto || "", codigo: resultado.codigo, datos: resultado.datos } : await esperarOrden(orden, opciones.signal);
   if (r.codigo === 255) throw new ErrorEquipo(`«${equipo.equipo}» se desconectó. Abre el Conector otra vez.`, { desconectado: true });
   if (r.codigo !== 0) throw new ErrorEquipo(r.datos?.error || r.texto.trim() || "El equipo no pudo hacerlo.", r.datos || {});
   return r.datos || {};
+}
+
+/** WebSocket de texto/binario por el Conector; el navegador recibe una API compatible con WebSocket. */
+export async function abrirWebSocketEquipo(equipo, url, protocolos = []) {
+  const stream_id = crypto.randomUUID?.().replace(/-/g, "") || `${Date.now()}${Math.random().toString(36).slice(2)}`;
+  const inicio = await fsEquipo(equipo, "websocket", { stream_action: "start", stream_id, url, protocolos });
+  const socket = new EventTarget();
+  socket.readyState = 1;
+  socket.protocol = inicio.subprotocolo || "";
+  socket.__ccVia = `Conexión WebSocket desde ${equipo.equipo || "tu equipo (Conector)"}`;
+  socket.send = (texto) => {
+    if (socket.readyState !== 1) throw new Error("La conexión WebSocket está cerrada.");
+    fsEquipo(equipo, "websocket", { stream_action: "send", stream_id, texto: String(texto) }).catch((e) => {
+      socket.dispatchEvent(new Event("error"));
+      cerrar(e.message);
+    });
+  };
+  let cursor = 0, cerrando = false;
+  const cerrar = (razon = "") => {
+    if (cerrando) return;
+    cerrando = true;
+    socket.readyState = 3;
+    fsEquipo(equipo, "websocket", { stream_action: "close", stream_id }).catch(() => {});
+    const evento = new CloseEvent("close", { code: razon ? 1006 : 1000, reason: razon, wasClean: !razon });
+    socket.dispatchEvent(evento);
+  };
+  socket.close = (_codigo = 1000, razon = "") => cerrar(razon);
+  setTimeout(() => { if (!cerrando) socket.dispatchEvent(new Event("open")); }, 0);
+  void (async () => {
+    try {
+      while (!cerrando) {
+        const lote = await fsEquipo(equipo, "websocket", { stream_action: "poll", stream_id, desde: cursor });
+        cursor = lote.desde;
+        for (const mensaje of lote.mensajes || []) {
+          const bytes = base64ABytes(mensaje.datos_b64 || "");
+          const data = mensaje.tipo === "texto" ? new TextDecoder().decode(bytes) : new Blob([bytes]);
+          socket.dispatchEvent(new MessageEvent("message", { data }));
+        }
+        if (lote.error) socket.dispatchEvent(new Event("error"));
+        if (lote.fin) { cerrar(lote.error || ""); break; }
+      }
+    } catch (e) {
+      if (!cerrando) {
+        socket.dispatchEvent(new Event("error"));
+        cerrar(e.message);
+      }
+    }
+  })();
+  return socket;
+}
+
+export async function adaptadoresDAP(equipo) {
+  const respuesta = await fsEquipo(equipo, "dap", { stream_action: "list" });
+  return respuesta.adaptadores || [];
+}
+
+export function transporteDAP(equipo) {
+  const stream_id = crypto.randomUUID?.().replace(/-/g, "") || `${Date.now()}${Math.random().toString(36).slice(2)}`;
+  return {
+    iniciar: (datos) => fsEquipo(equipo, "dap", { stream_action: "start", stream_id, ...datos }),
+    enviar: (bytes) => fsEquipo(equipo, "dap", { stream_action: "send", stream_id, datos_b64: bytesABase64(bytes) }),
+    leer: () => fsEquipo(equipo, "dap", { stream_action: "poll", stream_id }),
+    cerrar: () => fsEquipo(equipo, "dap", { stream_action: "close", stream_id }),
+  };
 }
 
 /** Git real del equipo (sin pasar por una shell). Devuelve { codigo, salida, error }. */

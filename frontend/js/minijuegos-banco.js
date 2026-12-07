@@ -157,3 +157,49 @@ export const VERDADERO = [
   ["General", "1 byte son 8 bits.", true, "Así es: 8 bits = 1 byte."],
   ["General", "JSON solo funciona con JavaScript.", false, "JSON es un formato de texto que usan casi todos los lenguajes."],
 ].map(([lang, codigo, v, por]) => ({ lang, codigo, opciones: v ? ["Verdadero", "Falso"] : ["Falso", "Verdadero"], fijas: true, por }));
+
+// 🏁 Carreras por dificultad. Fácil: frases cortas con palabras sencillas. Difícil: textos largos con signos, números y mayúsculas.
+export const TEXTOS_FACIL = [
+  "el gato duerme en la silla al lado de la ventana",
+  "me gusta aprender algo nuevo cada dia",
+  "la casa tiene una puerta roja y dos ventanas",
+  "hoy vamos a escribir rapido y sin mirar las teclas",
+  "un buen programa empieza con una buena idea",
+  "mi perro corre en el parque todas las tardes",
+  "el agua del rio esta fria en la manana",
+  "las manos van en la fila del medio del teclado",
+  "escribe despacio primero y luego mas rapido",
+  "el computador guarda los datos en la memoria",
+  "la luna sale de noche y el sol de dia",
+  "practicar un poco cada dia es la clave",
+  "ana lee un libro mientras toma cafe",
+  "un error no es malo si aprendes de el",
+];
+export const TEXTOS_DIFICIL = [
+  "En 1969, el software del Apolo 11 evitó que se cancelara el alunizaje: el computador se sobrecargó, pero priorizó las tareas críticas. ¿Sabías que ese código se escribió en papel antes de llegar a la nave? Hoy, un celular tiene millones de veces más memoria.",
+  "«Primero resuelve el problema; después, escribe el código». Esa frase resume una idea clave: pensar antes de teclear ahorra horas de depuración. Divide el reto en pasos pequeños (entrada, proceso y salida) y prueba cada uno por separado.",
+  "Un buen commit dice QUÉ cambió y POR QUÉ: «Corrige el cálculo del IVA (19 %) en facturas con descuento». Evita mensajes como «cambios» o «arreglos varios»; dentro de seis meses no recordarás qué hiciste el martes 14 de marzo.",
+  "La contraseña «123456» sigue apareciendo entre las más usadas del mundo. Una buena clave combina mayúsculas, minúsculas, números y símbolos (#, %, &), tiene más de 12 caracteres y no se repite en otros sitios. ¡Usa un gestor de contraseñas!",
+  "Los algoritmos de ordenamiento no son iguales: burbuja compara pares vecinos una y otra vez, mientras que «quicksort» elige un pivote y divide la lista. Con 1.000.000 de datos, la diferencia puede ser de horas contra segundos.",
+  "HTTP responde con códigos: 200 significa «todo bien», 301 «me mudé», 404 «no existe» y 500 «algo falló en el servidor». Cuando una página no carga, abrir la consola (F12) y revisar la pestaña de red te dice cuál de ellos recibiste.",
+  "Ada Lovelace escribió en 1843 que la máquina analítica podría componer música si se le daban las reglas correctas. Casi doscientos años después, los modelos de IA generan canciones, imágenes y código: ¿qué habría pensado ella?",
+  "Antes de entregar un proyecto, revisa: ¿funciona con datos vacíos? ¿Qué pasa si el usuario escribe letras donde van números? ¿Se ve bien en un celular de 360 px? Probar los casos raros es lo que separa un trabajo «normal» de uno profesional.",
+];
+export const CODIGOS_FACIL = [
+  { lang: "Python", codigo: "print(\"hola mundo\")" },
+  { lang: "Python", codigo: "edad = 17\nprint(edad)" },
+  { lang: "Python", codigo: "for i in range(3):\n    print(i)" },
+  { lang: "JavaScript", codigo: "let nombre = \"Ana\";\nconsole.log(nombre);" },
+  { lang: "JavaScript", codigo: "const total = 5 + 3;" },
+  { lang: "HTML", codigo: "<h1>Hola</h1>\n<p>Bienvenido</p>" },
+  { lang: "CSS", codigo: "body {\n  color: blue;\n}" },
+  { lang: "SQL", codigo: "SELECT nombre FROM alumnos;" },
+];
+export const CODIGOS_DIFICIL = [
+  { lang: "Python", codigo: "def promedio(notas):\n    if not notas:\n        return 0\n    return round(sum(notas) / len(notas), 2)\n\nprint(promedio([4.5, 3.8, 5.0]))" },
+  { lang: "JavaScript", codigo: "const pares = [1, 2, 3, 4, 5, 6]\n  .filter((n) => n % 2 === 0)\n  .map((n) => n * 10);\nconsole.log(`Pares: ${pares.join(\", \")}`);" },
+  { lang: "JavaScript", codigo: "async function cargar(url) {\n  const r = await fetch(url);\n  if (!r.ok) throw new Error(`HTTP ${r.status}`);\n  return r.json();\n}" },
+  { lang: "Python", codigo: "precios = {\"pan\": 2500, \"leche\": 4200}\nfor producto, valor in precios.items():\n    print(f\"{producto}: ${valor:,}\")" },
+  { lang: "SQL", codigo: "SELECT curso, COUNT(*) AS total\nFROM inscripciones\nWHERE anio = 2026\nGROUP BY curso\nHAVING COUNT(*) > 10;" },
+  { lang: "CSS", codigo: ".tarjeta:hover {\n  transform: translateY(-4px);\n  box-shadow: 0 8px 20px rgba(0, 0, 0, .2);\n}" },
+];

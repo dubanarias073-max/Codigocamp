@@ -1233,3 +1233,33 @@ class ReporteUsuario(db.Model):
     nota = db.Column(db.String(300), nullable=True)
     creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     revisado_en = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class CiudadPresencia(db.Model):
+    """Dónde está cada persona en la Ciudad del Código en línea (se actualiza cada segundo mientras juega)."""
+    __tablename__ = "ciudad_presencia"
+
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_ciudadpres_usuario"), primary_key=True)
+    x = db.Column(db.Float, nullable=False, default=0)
+    y = db.Column(db.Float, nullable=False, default=0)
+    dir = db.Column(db.SmallInteger, nullable=False, default=1)
+    ang = db.Column(db.Float, nullable=False, default=0)
+    barrio = db.Column(db.String(30), nullable=False, default="")
+    en_auto = db.Column(db.Boolean, nullable=False, default=False)
+    vehiculo = db.Column(db.String(20), nullable=False, default="")
+    color = db.Column(db.String(9), nullable=False, default="")
+    emote = db.Column(db.String(16), nullable=False, default="")
+    emote_en = db.Column(db.DateTime(timezone=True), nullable=True)
+    actualizado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+
+
+class CiudadMensaje(db.Model):
+    """Lo que se dice en el chat de la ciudad (queda para revisar reportes)."""
+    __tablename__ = "ciudad_mensajes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("usuarios.id", ondelete="CASCADE", name="fk_ciudadmsj_usuario"), nullable=False, index=True)
+    texto = db.Column(db.String(120), nullable=False)
+    frase = db.Column(db.Boolean, nullable=False, default=False)
+    creado_en = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+

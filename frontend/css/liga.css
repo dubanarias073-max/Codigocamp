@@ -10,6 +10,12 @@
 .lg-divs > span { display: grid; justify-items: center; gap: 6px; min-width: 56px; opacity: .8; }
 .lg-divs > span.on { opacity: 1; transform: scale(1.12); }
 .lg-divs small { font-size: 11px; font-weight: 700; }
+/* celular: todas las divisiones caben en una fila (antes había que deslizar y no se veían las últimas) */
+@media (max-width: 640px) {
+  .lg-divs { justify-content: space-between; gap: 2px; padding-inline: 0; }
+  .lg-divs > span { min-width: 0; flex: 1 1 0; }
+  .lg-divs small { font-size: 10px; line-height: 1.15; text-align: center; }
+}
 .lg-tabla { display: grid; gap: 6px; }
 .lg-fila { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: var(--tarjeta, rgba(255,255,255,.04)); border: 2px solid transparent; }
 .lg-fila.yo { border-color: var(--liga, #58cc02); background: color-mix(in srgb, var(--liga, #58cc02) 12%, var(--tarjeta, transparent)); }
@@ -47,3 +53,5 @@
 .lg-fila.movio { animation: lgMovio .8s ease; }
 @keyframes lgMovio { 30% { transform: scale(1.03); box-shadow: 0 0 0 3px color-mix(in srgb, var(--liga, #58cc02) 40%, transparent); } }
 .lg-compa{display:inline-grid;place-items:center;margin-right:6px}
+
+.lg-vivo{white-space:nowrap}

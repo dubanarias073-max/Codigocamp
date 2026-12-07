@@ -35,3 +35,9 @@
 .pe-compa small{font-size:11px;color:var(--sub)}
 .pe-compa.on{border-color:var(--acc,#22d3ee);background:color-mix(in srgb,var(--acc,#22d3ee) 12%,transparent)}
 .pe-compa:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.8)}
+
+/* Evolución de tu mascota */
+.pe-etapa{position:relative}.pe-etapa.bloq svg{filter:grayscale(1) brightness(.75);opacity:.55}
+.pe-candado{position:absolute;top:6px;right:8px;font-style:normal;font-size:13px}
+.pe-etapa.on{animation:peEtapa 2.4s ease-in-out infinite}@keyframes peEtapa{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent)}}
+.pe-evo-actual{filter:drop-shadow(0 8px 14px rgba(0,0,0,.18))}

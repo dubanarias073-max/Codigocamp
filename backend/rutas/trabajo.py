@@ -10,10 +10,11 @@ import json
 import os
 import re
 import secrets
+import threading
 from pathlib import Path
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from models import User, UserWorkspace, db
@@ -21,6 +22,10 @@ from rutas.archivos import limpiar_huerfanas
 from utilidades import api_error
 
 bp = Blueprint("trabajo", __name__)
+_HTTP_STREAM_LOCK = threading.Lock()
+_HTTP_STREAMS = {}
+_MAX_HTTP_STREAMS_POR_USUARIO = 3
+_MAX_HTTP_STREAMS_TOTAL = 100
 
 # Igual que en el navegador (fs.js): todo menos  \ / : * ? " < > |, caracteres de control y espacio/punto al final.
 _COMPONENTE = re.compile(r'^(?!\s)[^\\/:*?"<>|\x00-\x1f]{1,120}(?<![\s.])$|^\.[^\\/:*?"<>|\x00-\x1f]{1,119}$')
@@ -326,6 +331,8 @@ def cliente_http():
     if too_many(f"http:{current_user.id}", 40, 60):
         return api_error("Muchas peticiones seguidas: espera un minuto.", 429)
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return api_error("La petición debe ser un objeto JSON.")
     try:
         cuerpo = base64.b64decode(str(data.get("cuerpo_b64") or ""), validate=True) if data.get("cuerpo_b64") else str(data.get("cuerpo") or "").encode()
     except (ValueError, TypeError):
@@ -338,6 +345,85 @@ def cliente_http():
         return api_error(str(e), 422)
     return jsonify(status=r["status"], razon=r["razon"], cabeceras=r["cabeceras"], cuerpo_b64=base64.b64encode(r["cuerpo"]).decode(),
                    truncado=r["truncado"], ms=r["ms"], url=r["url"])
+
+
+@bp.post("/api/trabajo/cliente-http/stream")
+@login_required
+def cliente_http_stream():
+    """Flujo SSE público de Trabajo; la conexión se cierra al cancelar el fetch del navegador."""
+    from servicios.proxy_http import ErrorProxy, abrir_sse, leer_sse
+    from utilidades import too_many
+    from rutas.trabajored import _activo, _enlace_peligroso
+    if not _activo():
+        return api_error("Este servidor no permite peticiones a internet desde Trabajo (TRABAJO_RED=0).", 403)
+    if too_many(f"http:{current_user.id}", 40, 60):
+        return api_error("Muchas peticiones seguidas: espera un minuto.", 429)
+    if request.content_length and request.content_length > 1_000_000:
+        return api_error("La configuración del flujo SSE supera 1 MB.", 413)
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return api_error("La petición debe ser un objeto JSON.")
+    if str(data.get("metodo") or "GET").upper() != "GET" or data.get("cuerpo_b64") or data.get("cuerpo"):
+        return api_error("SSE solo admite GET sin cuerpo.", 422)
+    cabeceras = data.get("cabeceras") or []
+    if not isinstance(cabeceras, list) or len(cabeceras) > 100 or any(
+        not isinstance(c, (list, tuple)) or len(c) != 2 for c in cabeceras
+    ):
+        return api_error("Encabezados no válidos.")
+    usuario_id = current_user.id
+    with _HTTP_STREAM_LOCK:
+        if (_HTTP_STREAMS.get(usuario_id, 0) >= _MAX_HTTP_STREAMS_POR_USUARIO
+                or sum(_HTTP_STREAMS.values()) >= _MAX_HTTP_STREAMS_TOTAL):
+            return api_error("Se alcanzó el límite de flujos SSE abiertos. Cierra uno antes de iniciar otro.", 429)
+        _HTTP_STREAMS[usuario_id] = _HTTP_STREAMS.get(usuario_id, 0) + 1
+
+    liberado = threading.Event()
+    def liberar():
+        if liberado.is_set():
+            return
+        with _HTTP_STREAM_LOCK:
+            if liberado.is_set():
+                return
+            liberado.set()
+            cantidad = _HTTP_STREAMS.get(usuario_id, 0) - 1
+            if cantidad > 0:
+                _HTTP_STREAMS[usuario_id] = cantidad
+            else:
+                _HTTP_STREAMS.pop(usuario_id, None)
+
+    try:
+        con, respuesta, url = abrir_sse(
+            str(data.get("url") or "").strip(),
+            cabeceras,
+            verificar_tls=data.get("verificar", True) is not False,
+            revisar=_enlace_peligroso,
+        )
+    except ErrorProxy as e:
+        liberar()
+        return api_error(str(e), 422)
+    except Exception:
+        liberar()
+        raise
+
+    def emitir():
+        try:
+            yield from leer_sse(con, respuesta)
+        finally:
+            liberar()
+
+    salida = Response(
+        emitir(),
+        status=respuesta.status,
+        headers={
+            "Content-Type": respuesta.getheader("Content-Type", "text/event-stream"),
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "X-CodigoCamp-URL": url,
+        },
+    )
+    salida.call_on_close(con.close)
+    salida.call_on_close(liberar)
+    return salida
 
 
 # ------------------------------------------------------------------------------------ historial de versiones ----

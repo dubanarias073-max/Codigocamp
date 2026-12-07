@@ -22,15 +22,18 @@ Las órdenes esperan en memoria del servidor (Flask con hilos; con varios proces
   POST   /api/conector/<id>/traer       → pide la lista de archivos de la carpeta (para importarlos al proyecto)
   POST   /api/conector/<id>/fs          {accion, …} → la carpeta del equipo abierta en Trabajo como proyecto:
          listar · leer · escribir · carpeta · borrar (dentro de la carpeta abierta), explorar · nueva · raiz (elegir otra
-         carpeta, nunca del sistema), git (Git real del equipo, sin shell) y antivirus (estado del antivirus del equipo)
+         carpeta, nunca del sistema), git (Git real del equipo, sin shell), http, websocket y antivirus
+         (estado del antivirus del equipo)
                                                                     POST /api/conector/agente/estado  {antivirus, carpeta}
 """
 import hashlib
+import re
 import secrets
 import threading
 import json
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
@@ -51,9 +54,9 @@ _colas = {}             # conector_id → [orden, …] pendientes para el equipo
 _ordenes = {}           # orden_id → {conector_id, usuario_id, texto, fin, codigo, creada}
 _visto = {}             # conector_id → time.monotonic() de la última pregunta del equipo
 _estado = {}            # conector_id → {antivirus: {...}, version, capacidades} que informa el equipo al conectarse
-VERSION_CONECTOR = 14    # la del programa frontend/descargas/codigocamp-conector.py (Trabajo avisa si el del equipo es más viejo)
+VERSION_CONECTOR = 17    # la del programa frontend/descargas/codigocamp-conector.py (Trabajo avisa si el del equipo es más viejo)
 ACCIONES_FS = {"listar", "leer", "leer_parte", "escribir_parte", "leer_varios", "servicios", "escribir", "carpeta", "borrar", "explorar", "nueva", "raiz", "git", "antivirus",
-               "elegir_nativo", "mostrar", "http"}
+               "elegir_nativo", "mostrar", "http", "websocket", "dap"}
 METODOS_HTTP = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 MAX_ESCRIBIR = 42_000_000   # caracteres base64 por pedido (unos 30 MB); los archivos grandes van por partes de 8 MB
 
@@ -328,23 +331,102 @@ def sistema_archivos(cid):
             return api_error("Comando de Git no válido.")
         datos["args"] = args
     if accion == "http":
-        # Cliente HTTP de Trabajo → una API que corre EN el equipo (localhost, red de la casa). La hace el Conector,
-        # no este servidor: así nunca se toca la red interna del servidor de CódigoCamp.
-        metodo = str(data.get("metodo") or "GET").upper()
-        url = str(data.get("url") or "")
-        cab = data.get("cabeceras") or []
-        cuerpo = data.get("cuerpo_b64") or ""
-        if metodo not in METODOS_HTTP or not url.lower().startswith(("http://", "https://")) or len(url) > 8000:
-            return api_error("Petición no válida.")
-        if not isinstance(cab, list) or len(cab) > 100 or not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and len(y) < 8000 for y in x) for x in cab):
-            return api_error("Encabezados no válidos.")
-        if not isinstance(cuerpo, str) or len(cuerpo) > 3_000_000:
-            return api_error("El cuerpo es demasiado grande (máximo 2 MB).", 413)
-        datos.update(metodo=metodo, url=url, cabeceras=cab, cuerpo_b64=cuerpo, verificar=data.get("verificar", True) is not False)
+        accion_stream = data.get("stream_action")
+        if accion_stream:
+            stream_id = str(data.get("stream_id") or "")
+            if accion_stream not in {"start", "poll", "close"} or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+                return api_error("Flujo HTTP no válido.")
+            datos.update(stream_action=accion_stream, stream_id=stream_id)
+            if accion_stream == "start":
+                url = str(data.get("url") or "")
+                cab = data.get("cabeceras") or []
+                if str(data.get("metodo") or "GET").upper() != "GET" or not url.lower().startswith(("http://", "https://")) or len(url) > 8000:
+                    return api_error("Un flujo SSE requiere GET y una dirección HTTP válida.")
+                if not isinstance(cab, list) or len(cab) > 100 or not all(
+                    isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and len(y) < 8000 for y in x) for x in cab
+                ):
+                    return api_error("Encabezados no válidos.")
+                datos.update(metodo="GET", url=url, cabeceras=cab, verificar=data.get("verificar", True) is not False)
+            elif accion_stream == "poll":
+                desde = data.get("desde", 0)
+                if not isinstance(desde, int) or desde < 0:
+                    return api_error("Posición del flujo HTTP no válida.")
+                datos["desde"] = desde
+        else:
+            # Cliente HTTP de Trabajo → una API del equipo. La hace el Conector, no el servidor.
+            metodo = str(data.get("metodo") or "GET").upper()
+            url = str(data.get("url") or "")
+            cab = data.get("cabeceras") or []
+            cuerpo = data.get("cuerpo_b64") or ""
+            if metodo not in METODOS_HTTP or not url.lower().startswith(("http://", "https://")) or len(url) > 8000:
+                return api_error("Petición no válida.")
+            if not isinstance(cab, list) or len(cab) > 100 or not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and len(y) < 8000 for y in x) for x in cab):
+                return api_error("Encabezados no válidos.")
+            if not isinstance(cuerpo, str) or len(cuerpo) > 3_000_000:
+                return api_error("El cuerpo es demasiado grande (máximo 2 MB).", 413)
+            datos.update(metodo=metodo, url=url, cabeceras=cab, cuerpo_b64=cuerpo, verificar=data.get("verificar", True) is not False)
+    if accion == "websocket":
+        stream_action = data.get("stream_action")
+        stream_id = str(data.get("stream_id") or "")
+        if stream_action not in {"start", "poll", "send", "close"} or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+            return api_error("Conexión WebSocket no válida.")
+        datos.update(stream_action=stream_action, stream_id=stream_id)
+        if stream_action == "start":
+            url = str(data.get("url") or "")
+            try:
+                destino = urlsplit(url)
+                host = destino.hostname
+            except ValueError:
+                return api_error("La dirección WebSocket no es válida.")
+            protocolos = data.get("protocolos") or []
+            if destino.scheme not in {"ws", "wss"} or not host or destino.username or destino.password or destino.fragment or len(url) > 8000:
+                return api_error("La dirección WebSocket debe usar ws:// o wss:// y no incluir credenciales ni fragmentos.")
+            if not isinstance(protocolos, list) or len(protocolos) > 20 or not all(
+                isinstance(p, str) and len(p) <= 128 and re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", p) for p in protocolos
+            ):
+                return api_error("Subprotocolos WebSocket no válidos.")
+            datos.update(url=url, protocolos=protocolos)
+        elif stream_action == "poll":
+            desde = data.get("desde", 0)
+            if not isinstance(desde, int) or desde < 0:
+                return api_error("Cursor WebSocket no válido.")
+            datos["desde"] = desde
+        elif stream_action == "send":
+            texto = data.get("texto")
+            if not isinstance(texto, str) or len(texto.encode("utf-8")) > 64 * 1024:
+                return api_error("Mensaje WebSocket no válido o supera 64 KB.")
+            datos["texto"] = texto
+    if accion == "dap":
+        stream_action = data.get("stream_action")
+        if stream_action == "list":
+            datos["stream_action"] = "list"
+        elif stream_action in {"start", "poll", "send", "close"}:
+            stream_id = str(data.get("stream_id") or "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+                return api_error("Identificador de sesión DAP no válido.")
+            datos.update(stream_action=stream_action, stream_id=stream_id)
+            if stream_action == "start":
+                lenguaje = data.get("lenguaje")
+                ruta = str(data.get("ruta") or "")
+                cwd = str(data.get("cwd") or "")
+                args = data.get("args") or []
+                relativo = lambda p: len(p) <= 1000 and not p.startswith(("/", "\\")) and not re.match(r"^[A-Za-z]:", p) and ".." not in p.replace("\\", "/").split("/")
+                if lenguaje not in {"python", "node", "java", "cpp", "go", "rust"} or not ruta or not relativo(ruta) or not relativo(cwd):
+                    return api_error("El lenguaje o la ruta de depuración no son válidos.")
+                if not isinstance(args, list) or len(args) > 80 or not all(isinstance(a, str) and len(a) <= 2000 for a in args):
+                    return api_error("Los argumentos DAP no son válidos.")
+                datos.update(lenguaje=lenguaje, ruta=ruta, cwd=cwd, args=args)
+            elif stream_action == "send":
+                paquete = data.get("datos_b64")
+                if not isinstance(paquete, str) or not paquete or len(paquete) > 2_800_000 or not re.fullmatch(r"[A-Za-z0-9+/]*={0,2}", paquete):
+                    return api_error("El mensaje DAP no es válido o supera 2 MB.")
+                datos["datos_b64"] = paquete
+        else:
+            return api_error("Acción DAP no válida.")
     oid = _encolar(c, "fs", **datos)
     # Rápido: casi todas las operaciones de archivos tardan milisegundos en el equipo, así que se espera aquí mismo
     # y se responde en UNA sola petición (antes eran dos: encolar y luego preguntar por el resultado).
-    hecho = None if accion == "elegir_nativo" else _esperar_fin(oid, 6 if accion not in {"git", "servicios", "http"} else 12)
+    hecho = None if accion == "elegir_nativo" else _esperar_fin(oid, 6 if accion not in {"git", "servicios", "http", "dap"} else 12)
     return jsonify(orden=oid, resultado=hecho) if hecho else jsonify(orden=oid)
 
 

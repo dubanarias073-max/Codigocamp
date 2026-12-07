@@ -21,7 +21,7 @@ const AYUDA = {
   marco: "Un aro alrededor de tu foto de perfil: se ve en tu perfil, en los chats y en la barra lateral.",
   efecto: "Haz clic en la vista previa para ver el efecto.",
   dedo: "Rastros: siguen tu mouse en el computador y tu dedo en el celular (también mientras desplazas la pantalla). Pruébalos moviendo el mouse o deslizando el dedo sobre cada tarjeta.",
-  codi: "Viste a Codi, la mascota: el accesorio que te pongas lo lleva en el menú, en los retos, en el ícono de IA y en toda la página. Pulsa «Probar» para verlo en vivo.",
+  codi: "Viste a tu mascota (la que elegiste en tu perfil: Codi, Bit, Chip…): el accesorio que te pongas lo lleva en el menú, en las lecciones, en los widgets y en toda la página. Pulsa «Probar» para verlo en vivo.",
   teclado: "Diseños para el teclado del celular: actívalo en Configuración → «Teclado de CódigoCamp» y se pone en toda la página (IA, Aprende, Retos, Trabajo y la terminal). Cada diseño tiene su fondo y su propio sonido al teclear; los épicos y legendarios se mueven y sueltan chispas. Toca la vista previa para escucharlo.",
   potenciador: "Vidas, salvarrachas, XP y cofres sorpresa.",
   coleccion: "Todo lo que tienes. Ponte o quítate cada cosmético cuando quieras. Los exclusivos salen de los cofres de Recompensas.",
@@ -61,7 +61,7 @@ function tarjeta(i) {
     ${cos ? `<div class="vista vista-${i.tipo}" data-prev="${esc(i.clave)}"></div>` : i.imagen && /^\/api\/admin-img\/[a-f0-9]+\.(png|jpe?g|webp|gif)$/.test(i.imagen) ? `<div class="vista vista-img"><img class="producto-img" src="${esc(i.imagen)}" alt="" loading="lazy" decoding="async"></div>` : (i.especial ? `<span class="ic ic-${esc(i.rareza)}" style="font-size:44px;line-height:1">${esc(i.icono)}</span>` : escenaArticulo(i.clave, "potenciador") ? `<div class="vista vista-potenciador cc-prev-escena">${escenaArticulo(i.clave, "potenciador")}</div>` : `<span class="ic ic-${esc(i.rareza)}">${iconoSVG(i.clave, "producto-icon")}</span>`)}
     <h3>${esc(i.nombre)}</h3><small>${esc(i.descripcion)}</small>
     ${cos && !["cursor", "efecto", "dedo", "teclado"].includes(i.tipo) ? `<button type="button" class="probar" data-probar="${esc(i.clave)}" data-tipo="${i.tipo}">${probando?.clave === i.clave ? "Dejar de probar" : "Probar"}</button>` : ""}
-    ${boton(i)}${cos && !i.exclusivo && i.precio ? `<button type="button" class="regalar" data-regalar="${esc(i.clave)}" title="Regalárselo a un amigo">🎁 Regalar</button>` : ""}</div>`;
+    ${boton(i)}${cos && !i.exclusivo && i.precio ? `<button type="button" class="regalar" data-regalar="${esc(i.clave)}" title="Regalárselo a un amigo">Regalar</button>` : ""}</div>`;
 }
 
 document.querySelectorAll("#tabs [data-ic]").forEach((el) => { el.innerHTML = iconoSVG(el.dataset.ic, "tab-svg"); });
@@ -183,7 +183,7 @@ function pintarOfertas() {
   const lista = items.filter((i) => i.descuento);
   caja.hidden = !lista.length;
   if (!lista.length) return;
-  caja.innerHTML = `<div class="ofertas-cab"><h2>🔥 Ofertas del día</h2><span class="ofertas-reloj" id="ofertasReloj"></span></div>
+  caja.innerHTML = `<div class="ofertas-cab"><h2>Ofertas del día</h2><span class="ofertas-reloj" id="ofertasReloj"></span></div>
     <div class="rejilla ofertas-rejilla">${lista.map(tarjeta).join("")}</div>`;
   caja.querySelectorAll("[data-prev]").forEach(armarVista);
   const tic = () => {

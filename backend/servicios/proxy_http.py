@@ -20,6 +20,9 @@ from urllib.parse import urljoin, urlsplit
 METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 MAX_CUERPO = 2 * 1024 * 1024
 MAX_RESPUESTA = 10 * 1024 * 1024
+MAX_STREAM = 10 * 1024 * 1024
+MAX_SEGUNDOS_STREAM = 300
+ESPERA_STREAM = 15
 ESPERA = 25
 MAX_SALTOS = 5
 # Cabeceras que no se reenvían (de salto o que el servidor pone solo)
@@ -150,3 +153,85 @@ def pedir(metodo, url, cabeceras=(), cuerpo=b"", verificar_tls=True, revisar=Non
         return {"status": r.status, "razon": r.reason, "cabeceras": [[k, v] for k, v in r.getheaders()][:200],
                 "cuerpo": leido[:MAX_RESPUESTA], "truncado": len(leido) > MAX_RESPUESTA, "ms": round((time.monotonic() - inicio) * 1000), "url": actual}
     raise ErrorProxy("Demasiadas redirecciones.")
+
+
+def abrir_sse(url, cabeceras=(), verificar_tls=True, revisar=None):
+    """Abre un GET SSE tras validar cada destino; devuelve conexión y respuesta para lectura incremental."""
+    limpias = [(str(k).strip()[:200], str(v)[:8000]) for k, v in cabeceras if str(k).strip()
+               and str(k).strip().lower() not in (QUITAR | {"accept", "accept-encoding"})
+               and "\n" not in str(k) + str(v) and "\r" not in str(k) + str(v)][:100]
+    actual = str(url)
+    for _ in range(MAX_SALTOS + 1):
+        partes = _validar_url(actual)
+        if revisar and (motivo := revisar(actual)):
+            raise ErrorProxy(motivo)
+        puerto = partes.port or (443 if partes.scheme == "https" else 80)
+        ip = resolver(partes.hostname, puerto)
+        if partes.scheme == "https":
+            ctx = ssl.create_default_context()
+            if not verificar_tls:
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+            con = _HTTPS(ip, partes.hostname, puerto, ctx)
+        else:
+            con = _HTTP(ip, partes.hostname, puerto)
+        ruta = (partes.path or "/") + (f"?{partes.query}" if partes.query else "")
+        try:
+            con.putrequest("GET", ruta, skip_accept_encoding=True)
+            con.putheader("User-Agent", "CodigoCamp-Trabajo/1.0")
+            con.putheader("Accept", "text/event-stream")
+            con.putheader("Accept-Encoding", "identity")
+            for k, v in limpias:
+                con.putheader(k, v)
+            con.endheaders()
+            respuesta = con.getresponse()
+        except ssl.SSLError as e:
+            con.close()
+            raise ErrorProxy(f"Falló la conexión segura (TLS): {e.reason or e}.")
+        except (socket.timeout, TimeoutError):
+            con.close()
+            raise ErrorProxy(f"El sitio no respondió en {ESPERA} segundos.")
+        except (ConnectionError, OSError, http.client.HTTPException) as e:
+            con.close()
+            raise ErrorProxy(f"No se pudo conectar con {partes.hostname}: {e}")
+
+        destino = respuesta.getheader("Location")
+        if respuesta.status in (301, 302, 303, 307, 308) and destino:
+            anterior = partes.hostname.lower()
+            con.close()
+            actual = urljoin(actual, destino)
+            nuevo_host = urlsplit(actual).hostname or ""
+            if nuevo_host.lower() != anterior:
+                limpias = [(k, v) for k, v in limpias if k.lower() not in {"authorization", "cookie"}]
+            continue
+        tipo = respuesta.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+        if tipo != "text/event-stream":
+            con.close()
+            raise ErrorProxy("El servidor no respondió con Content-Type: text/event-stream.")
+        if con.sock:
+            con.sock.settimeout(ESPERA_STREAM)
+        return con, respuesta, actual
+    raise ErrorProxy("Demasiadas redirecciones.")
+
+
+def leer_sse(con, respuesta):
+    """Emite bytes SSE con latidos, límite de salida/duración y cierre garantizado al cancelar."""
+    inicio = time.monotonic()
+    total = 0
+    try:
+        while total < MAX_STREAM and time.monotonic() - inicio < MAX_SEGUNDOS_STREAM:
+            try:
+                bloque = respuesta.read1(min(16 * 1024, MAX_STREAM - total))
+            except socket.timeout:
+                yield b": keep-alive\n\n"
+                continue
+            if not bloque:
+                return
+            total += len(bloque)
+            yield bloque
+        if total >= MAX_STREAM:
+            yield b"\n: salida SSE recortada por el limite de 10 MB\n\n"
+        else:
+            yield b"\n: flujo SSE cerrado por el limite de 5 minutos\n\n"
+    finally:
+        con.close()

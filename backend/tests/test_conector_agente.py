@@ -90,6 +90,107 @@ class AgenteTest(unittest.TestCase):
         with self.assertRaises(self.m.ErrorFs):
             self.a.fs_http({"metodo": "GET", "url": "http://127.0.0.1:1/"})   # nada escuchando: mensaje claro
 
+    def test_sse_del_equipo_se_puede_leer_y_cerrar_por_partes(self):
+        import http.server
+        import threading
+        import time
+
+        class Eventos(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *x):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(b"data: uno\n\n")
+                self.wfile.flush()
+                time.sleep(0.05)
+                self.wfile.write(b"data: dos\n\n")
+                self.wfile.flush()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Eventos)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        stream_id = "pruebaSSE0123456789"
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/"
+            meta = self.a.fs_http({"stream_action": "start", "stream_id": stream_id, "metodo": "GET", "url": url})
+            self.assertEqual(meta["status"], 200)
+            cuerpo, desde, fin = bytearray(), 0, False
+            limite = time.monotonic() + 5
+            while not fin and time.monotonic() < limite:
+                r = self.a.fs_http({"stream_action": "poll", "stream_id": stream_id, "desde": desde})
+                cuerpo.extend(base64.b64decode(r["datos_b64"]))
+                desde, fin = r["desde"], r["fin"]
+            self.assertTrue(fin)
+            self.assertIn(b"data: uno\n\n", cuerpo)
+            self.assertIn(b"data: dos\n\n", cuerpo)
+            self.assertTrue(self.a.fs_http({"stream_action": "close", "stream_id": stream_id})["cerrado"])
+        finally:
+            srv.shutdown()
+
+    def test_websocket_del_equipo_envia_y_recibe_mensajes(self):
+        import hashlib
+        import socketserver
+        import struct
+        import threading
+        import time
+
+        class WsHandler(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.settimeout(5)
+                peticion = b""
+                while b"\r\n\r\n" not in peticion:
+                    peticion += self.request.recv(4096)
+                cab = peticion.decode("latin-1")
+                clave = next(x.split(":", 1)[1].strip() for x in cab.split("\r\n") if x.lower().startswith("sec-websocket-key:"))
+                acepta = base64.b64encode(hashlib.sha1((clave + self.server.guid).encode()).digest()).decode()
+                self.request.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                      f"Sec-WebSocket-Accept: {acepta}\r\nSec-WebSocket-Protocol: json\r\n\r\n").encode())
+                inicial = b"hello from ws"
+                self.request.sendall(bytes([0x81, len(inicial)]) + inicial)
+                cabecera = self.request.recv(2)
+                if len(cabecera) != 2:
+                    return
+                largo = cabecera[1] & 0x7f
+                if largo == 126:
+                    largo = struct.unpack("!H", self.request.recv(2))[0]
+                mascara = self.request.recv(4)
+                carga = bytearray()
+                while len(carga) < largo:
+                    carga.extend(self.request.recv(largo - len(carga)))
+                texto = bytes(b ^ mascara[i % 4] for i, b in enumerate(carga)).decode()
+                respuesta = ("echo: " + texto).encode()
+                self.request.sendall(bytes([0x81, len(respuesta)]) + respuesta)
+
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), WsHandler)
+        srv.daemon_threads = True
+        srv.guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        stream_id = "pruebaWS0123456789"
+        try:
+            meta = self.a.fs_websocket_iniciar({"stream_id": stream_id, "url": f"ws://127.0.0.1:{srv.server_address[1]}/", "protocolos": ["json"]})
+            self.assertEqual((meta["conectado"], meta["subprotocolo"]), (True, "json"))
+            limite = time.monotonic() + 5
+            while time.monotonic() < limite:
+                lote = self.a.fs_websocket_leer({"stream_id": stream_id, "desde": 0})
+                if lote["mensajes"]:
+                    break
+            self.assertEqual(base64.b64decode(lote["mensajes"][0]["datos_b64"]), b"hello from ws")
+            self.a.fs_websocket_enviar({"stream_id": stream_id, "texto": "hola"})
+            limite = time.monotonic() + 5
+            recibido = False
+            while time.monotonic() < limite:
+                lote = self.a.fs_websocket_leer({"stream_id": stream_id, "desde": 1})
+                if lote["mensajes"]:
+                    recibido = True
+                    self.assertEqual(base64.b64decode(lote["mensajes"][0]["datos_b64"]), b"echo: hola")
+                    break
+            self.assertTrue(recibido)
+            self.assertTrue(self.a.fs_websocket_cerrar({"stream_id": stream_id})["cerrado"])
+        finally:
+            srv.shutdown()
+
     def test_archivos_de_la_carpeta(self):
         a = self.a
         r = a.fs_escribir({"ruta": "src/app.py", "b64": base64.b64encode(b"print(1)\n").decode()})

@@ -75,6 +75,40 @@ LEYENDAS = [
     ("bjarne_stroustrup", "Bjarne Stroustrup", "➕", "rara", "Creó C++, publicado en 1985."),
 ]
 
+# Los proyectos más importantes de cada leyenda (se ven al abrir su carta)
+PROYECTOS = {
+    "ada_lovelace": [("1843", "Notas sobre la máquina analítica de Babbage", "La «Nota G» trae el primer algoritmo pensado para una máquina: calcular los números de Bernoulli."),
+                     ("1843", "La idea de que las máquinas van más allá de los números", "Imaginó que podrían manejar símbolos y hasta componer música.")],
+    "alan_turing": [("1936", "La máquina de Turing", "Un modelo teórico que define qué se puede calcular: la base de la computación."),
+                    ("1939–1945", "Descifrar Enigma en Bletchley Park", "Diseñó la «Bombe», la máquina que ayudó a romper los mensajes cifrados alemanes."),
+                    ("1950", "El test de Turing", "Una prueba para saber si una máquina puede conversar como una persona.")],
+    "grace_hopper": [("1944", "Programar la Harvard Mark I", "Una de las primeras personas en programar un computador electromecánico."),
+                     ("1952", "El compilador A-0", "Uno de los primeros programas que traducen instrucciones a código de máquina."),
+                     ("1959", "COBOL", "Impulsó este lenguaje parecido al inglés, aún usado en bancos y gobiernos.")],
+    "margaret_hamilton": [("1969", "Software de vuelo del Apolo 11", "Su código evitó que se abortara el alunizaje cuando el computador se sobrecargó."),
+                          ("1960s", "«Ingeniería de software»", "Popularizó el término para que el software se tomara tan en serio como el hardware.")],
+    "katherine_johnson": [("1961", "Trayectoria del Freedom 7", "Calculó la ruta del primer vuelo espacial estadounidense con Alan Shepard."),
+                          ("1962", "Órbita de John Glenn", "Glenn pidió que ella verificara a mano los cálculos del computador antes de despegar."),
+                          ("1969", "Apolo 11", "Ayudó con los cálculos para sincronizar el módulo lunar con la nave.")],
+    "tim_berners_lee": [("1989", "La World Wide Web", "Propuso en el CERN un sistema de documentos enlazados."),
+                        ("1990", "HTML, HTTP, URL y el primer navegador", "Creó las piezas básicas de la web y el primer servidor web."),
+                        ("1994", "El W3C", "Fundó el consorcio que crea los estándares de la web.")],
+    "dennis_ritchie": [("1969–1971", "Unix", "Lo creó junto a Ken Thompson; de él vienen Linux y macOS."),
+                       ("1972", "El lenguaje C", "Rápido y cercano al hardware: base de sistemas operativos y de muchos lenguajes."),
+                       ("1978", "El libro «The C Programming Language»", "Con Brian Kernighan; de ahí viene el famoso «hello, world».")],
+    "linus_torvalds": [("1991", "El núcleo Linux", "Hoy funciona en servidores, supercomputadores y en Android."),
+                       ("2005", "Git", "El control de versiones que usa casi todo el mundo (y GitHub).")],
+    "guido_van_rossum": [("1991", "Python", "Un lenguaje fácil de leer, hoy clave en IA, datos y web."),
+                         ("1989–2018", "Guía de Python", "Dirigió el lenguaje durante casi 30 años como su «dictador benevolente».")],
+    "brendan_eich": [("1995", "JavaScript", "Lo creó en Netscape en unos 10 días; hoy corre en todos los navegadores."),
+                     ("1998", "Mozilla", "Cofundó el proyecto que dio origen a Firefox."),
+                     ("2016", "El navegador Brave", "Un navegador centrado en la privacidad.")],
+    "james_gosling": [("1995", "Java", "«Escríbelo una vez, ejecútalo en cualquier parte»: usado en Android y en empresas."),
+                      ("1981", "Gosling Emacs", "Una de las primeras versiones de Emacs para Unix.")],
+    "bjarne_stroustrup": [("1985", "C++", "C con clases: usado en videojuegos, navegadores y sistemas que necesitan velocidad."),
+                          ("1985", "El libro «The C++ Programming Language»", "La guía de referencia del lenguaje.")],
+}
+
 CODI = [
     ("feliz", "Codi feliz", "😊", "comun", "Así te recibe cuando entras."),
     ("saludo", "Codi saluda", "👋", "comun", "¡Hola! ¿Programamos un rato?"),
@@ -144,7 +178,8 @@ def _catalogo_base():
     for clave, nombre, emoji, rareza, texto in CONCEPTOS:
         out[f"concepto:{clave}"] = {"clave": f"concepto:{clave}", "pagina": "conceptos", "nombre": nombre, "emoji": emoji, "rareza": rareza, "texto": texto, "en_sobres": True}
     for clave, nombre, emoji, rareza, texto in LEYENDAS:
-        out[f"leyenda:{clave}"] = {"clave": f"leyenda:{clave}", "pagina": "leyendas", "nombre": nombre, "emoji": emoji, "rareza": rareza, "texto": texto, "en_sobres": True}
+        out[f"leyenda:{clave}"] = {"clave": f"leyenda:{clave}", "pagina": "leyendas", "nombre": nombre, "emoji": emoji, "rareza": rareza, "texto": texto, "en_sobres": True,
+                                   "proyectos": [{"anio": a, "nombre": n, "texto": t} for a, n, t in PROYECTOS.get(clave, [])]}
     for clave, nombre, emoji, rareza, texto in CODI:
         out[f"codi:{clave}"] = {"clave": f"codi:{clave}", "pagina": "codi", "nombre": nombre, "emoji": emoji, "rareza": rareza, "texto": texto,
                                 "animo": clave, "en_sobres": True}
@@ -342,7 +377,17 @@ def mazo(usuario_id, cat=None, tengo=None):
     cat = cat if cat is not None else catalogo()
     tengo = tengo if tengo is not None else mias(usuario_id)
     claves = [c for c in (leer(usuario_id, "mazo", []) or []) if c in cat and c in tengo]
-    return claves[: config_poderes()["mazo"]]
+    return claves[: tam_mazo(usuario_id)]
+
+
+def tam_mazo(usuario_id):
+    """Cartas que caben en tu mazo (Premium: una más)."""
+    from servicios.premium import premium_real
+    base = config_poderes()["mazo"]
+    try:
+        return min(6, base + (1 if premium_real(usuario_id) else 0))
+    except Exception:  # noqa: BLE001
+        return base
 
 
 def efectos(usuario_id, cat=None, tengo=None):

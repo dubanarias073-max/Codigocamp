@@ -279,7 +279,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     const carpetas = puente.carpetas();
     const dlg = document.createElement("dialog");
     dlg.className = "eq-mini";
-    dlg.innerHTML = `<form method="dialog" class="eq-form"><h3>⬆ Subir archivos a ${E(r.nombre)}</h3>
+    dlg.innerHTML = `<form method="dialog" class="eq-form"><h3>Subir archivos a ${E(r.nombre)}</h3>
       <p class="eq-sub">Como «Subir archivos» de GitHub: se hace un commit con los archivos de texto de esa carpeta de Trabajo.</p>
       <label>Carpeta de Trabajo<select name="carpeta">${carpetas.map((c) => `<option value="${E(c)}">📁 ${E(c || "Todo el proyecto")}</option>`).join("")}</select></label>
       <label>¿A qué rama?<input name="rama" value="${E(r.protegida && st.datos.mi_rol !== "dueno" ? "mi-cambio" : r.rama)}" maxlength="120"></label>
@@ -312,7 +312,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     st.rama = dat.rama; st.repo = { ...r, ...dat.repo }; st.ramasLista = dat.ramas;
     const migas = ruta ? ruta.split("/") : [];
     pag.innerHTML = `<div class="eq-repo-cab"><button type="button" class="eq-volver" data-atras>‹ Repositorios</button>
-        <h3>📦 ${E(st.repo.nombre)}</h3>${st.repo.protegida ? `<span class="eq-chip">🛡️ ${E(st.repo.rama)} protegida</span>` : ""}
+        <h3>${E(st.repo.nombre)}</h3>${st.repo.protegida ? `<span class="eq-chip">🛡️ ${E(st.repo.rama)} protegida</span>` : ""}
         <div class="eq-repo-acc derecha"><button type="button" class="eq-b pri sm" data-clonar="trabajo" title="Archivos, editor, terminal, ▶ y el chat del equipo">▶ Trabajar aquí</button><button type="button" class="eq-b sm" data-clonar="pc">🖥 En mi PC</button>
           <a class="eq-b sm ghost" href="${repoBase()}/zip?rama=${encodeURIComponent(st.rama)}" download>⬇ .zip</a></div></div>
       <div class="eq-clon"><code>${E(st.repo.url)}</code><button type="button" class="eq-b sm" data-copiar-url>📋 Copiar</button></div>
@@ -467,7 +467,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     let ramas = [];
     try { ramas = (await api(`${base()}/repos/${repo.id}`)).ramas; } catch (e) { return aviso(e.message, true); }
     const otras = ramas.filter((r) => r.nombre !== repo.rama);
-    p.innerHTML = `<div class="eq-estrecha"><button type="button" class="eq-volver" data-atras>‹ Volver</button><h3>🔀 Nueva solicitud de cambio</h3>
+    p.innerHTML = `<div class="eq-estrecha"><button type="button" class="eq-volver" data-atras>‹ Volver</button><h3>Nueva solicitud de cambio</h3>
       ${otras.length ? `<form class="eq-form">
         ${repos.length > 1 ? `<label>Repositorio<select name="repo">${repos.map((r) => `<option value="${r.id}" ${r.id === repo.id ? "selected" : ""}>${E(r.nombre)}</option>`).join("")}</select></label>` : ""}
         <div class="eq-dos"><label>Rama con los cambios<select name="origen">${otras.map((r) => `<option ${r.nombre === origen ? "selected" : ""}>${E(r.nombre)}</option>`).join("")}</select></label>
@@ -748,7 +748,7 @@ export async function abrirEquipos(puente, inicio = {}) {
     try { ({ claves, correo } = await api("/api/equipos/claves")); } catch (e) { main.innerHTML = `<p class="eq-error">${E(e.message)}</p>`; return; }
     const ejemplo = st.lista?.equipos?.length ? `${st.lista.base}/git/${st.lista.equipos[0].id}/mi-repo.git` : `${location.origin}/git/1/mi-repo.git`;
     main.innerHTML = `<div class="eq-pagina eq-estrecha"><button type="button" class="eq-volver solo-movil" data-volver-lado>‹ Equipo</button>
-      <h2>🔑 Git en tu computador</h2>
+      <h2>Git en tu computador</h2>
       <p class="eq-sub">Los repositorios del equipo funcionan con <b>cualquier Git</b>: el de tu PC con el <b>Conector</b>, tu editor, GitHub Desktop, la terminal… Igual que con GitHub.</p>
       <div class="eq-tarjetas3">
         <div class="eq-paso"><b>1. Clona</b><pre class="eq-cmd">git clone ${E(ejemplo)}</pre><small>Copia la dirección exacta en Código → 📋 Dirección.</small></div>

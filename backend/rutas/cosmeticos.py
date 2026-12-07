@@ -29,7 +29,15 @@ def propios_de(usuario_id):
 
 def foto_url(usuario_id):
     f = db.session.get(ProfilePhoto, usuario_id)
-    return f"/api/perfil/foto/{usuario_id}?v={f.hash[:12]}" if f else ""
+    if not f:
+        return ""
+    # si el archivo ya no está (p. ej. se borró del almacén), sale la inicial en vez de una imagen rota
+    try:
+        if not (_dir_fotos(usuario_id) / f"foto-{f.hash}").exists():
+            return ""
+    except Exception:  # noqa: BLE001
+        pass
+    return f"/api/perfil/foto/{usuario_id}?v={f.hash[:12]}"
 
 
 def dar_cosmetico(usuario_id, clave, origen):

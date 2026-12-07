@@ -2,6 +2,8 @@
 // Si el administrador tiene Premium apagado, todo es gratis para todos y esta página solo lo cuenta.
 import { iniciar, api, esc } from "/js/app.js";
 import { codiSVG } from "/js/codi.js";
+import { mascotaPrincipal } from "/js/mascotas.js";
+import { sonar } from "/js/sonidos.js";
 import { aplicarCosmeticos } from "/js/cosmeticos.js";
 
 await iniciar("premium");
@@ -15,6 +17,7 @@ async function cargar() {
   try { d = await api("/api/premium/"); } catch (e) { raiz.innerHTML = `<p class="pm-error">${esc(e.message)}</p>`; return; }
   elegido ??= d.planes[1]?.clave || d.planes[0]?.clave || null;
   try { fondo = (await api("/api/premium/fondo")).fondo; } catch { fondo = null; }
+  try { cofre = await api("/api/premium/cofre"); } catch { cofre = null; }
   pintar();
 }
 
@@ -38,12 +41,40 @@ function heroPremium(e) {
       <h1>${titulo}</h1><p>${texto}</p>${chips}</div><div class="pm-codi" aria-hidden="true"><span class="pm-corona">👑</span>${codiSVG(e.pagado || e.tiene ? "celebra" : "saludo", { tam: 120 })}</div></header>`;
 }
 
+// ---------------------------------------------------------------------------- 🎁 cofre premium diario ----
+let cofre = null;
+function seccionCofre(e) {
+  if (!e.tiene || !cofre?.es_premium) return "";
+  const listo = cofre.hoy || cofre.sobres;
+  return `<section class="pm-sec pm-cofre${listo ? " listo" : ""}" id="pmCofre"><div class="pm-cofre-arte" aria-hidden="true"><span class="pm-cofre-ic">🎁</span>${listo ? '<i class="pm-brillo"></i>' : ""}</div>
+    <div class="pm-cofre-txt"><h2>Cofre Premium ${listo ? "listo para abrir" : "abierto hoy"}</h2>
+      <p>${listo ? `Trae ${cofre.hoy ? `<b>+${cofre.diamantes} 💎</b> y <b>+${cofre.polvo} ✨ polvo</b>` : ""}${cofre.hoy && cofre.sobres ? " y " : ""}${cofre.sobres ? `<b>${cofre.n_sobres} sobres de cartas</b> de esta semana` : ""}.` : "Vuelve mañana por otro. Los sobres de cartas se renuevan cada semana."}</p>
+      <button type="button" class="bj" data-cofre ${listo ? "" : "disabled"}>${listo ? "Abrir cofre" : "Ya lo abriste hoy"}</button></div>
+    <div class="pm-cofre-pet">${mascotaPrincipal(listo ? "saludo" : "feliz", { tam: 84 })}</div></section>`;
+}
+function conectarCofre() {
+  const b = raiz.querySelector("[data-cofre]"); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await api("/api/premium/cofre", {});
+      sonar("premio");
+      import("/js/celebracion.js").then((m) => m.confeti(80)).catch(() => {});
+      const caja = raiz.querySelector("#pmCofre");
+      caja.classList.add("abierto");
+      caja.querySelector(".pm-cofre-txt p").innerHTML = [r.premio.diamantes && `+${r.premio.diamantes} 💎`, r.premio.polvo && `+${r.premio.polvo} ✨ polvo`, r.premio.sobres && `+${r.premio.sobres} 🃏 sobres`].filter(Boolean).join(" · ") + " — ya son tuyos.";
+      b.textContent = "Abierto";
+      api("/api/progreso/").then((p) => import("/js/app.js").then((m) => m.actualizarStats(p))).catch(() => {});
+    } catch (er) { b.disabled = false; alert(er.message); }
+  };
+}
+
 // ---------------------------------------------------------------------------- tu fondo de pantalla ----
 let fondo = null;
 function seccionFondo(e) {
   if (!e.tiene) return "";
   const f = fondo;
-  return `<section class="pm-sec pm-fondo" id="pmFondo"><h2 class="pm-h">🖼️ Tu fondo de pantalla</h2>
+  return `<section class="pm-sec pm-fondo" id="pmFondo"><h2 class="pm-h">Tu fondo de pantalla</h2>
     <div class="pm-fondo-caja">
       <div class="pm-fondo-vista" style="${f ? `--img:url('${esc(f.url)}');--osc:${f.oscurecer / 100}` : ""}">${f ? "" : '<span>Sin imagen todavía</span>'}<i class="pm-fv-tarjeta"></i><i class="pm-fv-tarjeta b"></i></div>
       <div class="pm-fondo-ctrl">
@@ -51,7 +82,7 @@ function seccionFondo(e) {
         <label class="bj pm-subir"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-fondo-archivo hidden>📤 ${f ? "Cambiar imagen" : "Subir imagen"}</label>
         ${f ? `<label class="pm-rango">Oscurecer para leer mejor <input type="range" min="0" max="80" step="5" value="${f.oscurecer}" data-fondo-osc><b data-fondo-osc-v>${f.oscurecer}%</b></label>
         <div class="pm-fondo-acc"><label class="pm-interruptor"><input type="checkbox" data-fondo-activo ${f.activo ? "checked" : ""}><span></span> Usar mi fondo</label>
-          <button type="button" class="btn sm" data-fondo-quitar>🗑️ Quitar</button></div>` : ""}
+          <button type="button" class="btn sm" data-fondo-quitar>Quitar</button></div>` : ""}
       </div></div></section>`;
 }
 async function aplicarFondoAhora() {
@@ -103,6 +134,10 @@ function comparacion() {
     ${fila("Duelos abiertos", "6", "Sin tope")}
     ${fila("Regalo al activar o renovar", "—", `+${d.diamantes_regalo.toLocaleString("es-CO")} 💎`)}
     ${fila("Tu propio fondo de pantalla", "—", "✓")}
+    ${fila("Cofre diario (+30 💎, +25 ✨, sobres)", "—", "✓")}
+    ${fila("XP los fines de semana", "Normal", "Doble ⚡")}
+    ${fila("Minijuegos con premio al día", "6", "12")}
+    ${fila("Cartas en tu mazo de poderes", "3", "4")}
     ${fila("Insignia 👑", "—", "✓")}</tbody></table></div></details>
     ${d.cupo_ia ? `<p class="pm-sub">🤖 Ahora te quedan <b>${d.cupo_ia.restantes}</b> de ${d.cupo_ia.total} preguntas a Codi${d.cupo_ia.renueva ? `; se renuevan a las ${new Date(d.cupo_ia.renueva).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" })}` : ""}.</p>` : ""}`;
 }
@@ -127,12 +162,12 @@ function pintar() {
   const e = d.estado;
   if (!e.activo) {
     raiz.innerHTML = `<header class="pm-hero gratis"><div class="pm-hero-txt"><p class="pm-eti">👑 Premium</p><h1>¡Ahora todo es gratis para todos!</h1>
-      <p>Mientras tanto tienes todos los beneficios sin pagar nada. Disfrútalos 🎉</p></div><div class="pm-codi" aria-hidden="true">${codiSVG("celebra", { tam: 120 })}</div></header>${seccionFondo(e)}${beneficios(true)}${pagos()}`;
-    conectarFondo();
+      <p>Mientras tanto tienes todos los beneficios sin pagar nada. Disfrútalos 🎉</p></div><div class="pm-codi" aria-hidden="true">${codiSVG("celebra", { tam: 120 })}</div></header>${seccionCofre(e)}${seccionFondo(e)}${beneficios(true)}${pagos()}`;
+    conectarFondo(); conectarCofre();
     return;
   }
   raiz.innerHTML = `${heroPremium(e)}
-    ${seccionFondo(e)}
+    ${seccionCofre(e)}${seccionFondo(e)}
     ${beneficios(e.tiene)}
     ${comparacion()}
     ${d.planes.length ? `<section class="pm-sec" id="planes"><h2>${e.pagado ? "Renovar" : "Elige tu plan"}</h2>
@@ -142,7 +177,7 @@ function pintar() {
       ${pago()}` : ""}
     ${siSeAcaba()}
     ${pagos()}`;
-  conectarFondo();
+  conectarFondo(); conectarCofre();
   raiz.querySelectorAll("[data-plan]").forEach((b) => { b.onclick = () => { elegido = b.dataset.plan; pintar(); document.getElementById("pmPagar")?.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
   raiz.querySelectorAll("[data-copiar]").forEach((b) => {
     b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "¡Copiado!"; setTimeout(() => { b.textContent = "Copiar"; }, 1500); } catch { /* sin portapapeles */ } };

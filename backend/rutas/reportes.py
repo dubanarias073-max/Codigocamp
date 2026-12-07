@@ -24,7 +24,7 @@ CATEGORIAS = {
     "datos": "Pide o publica datos personales",
     "otro": "Otro motivo",
 }
-DONDES = {"chat": "Chat", "comunidad": "Comunidad", "equipo": "Equipo", "duelo": "Duelo", "perfil": "Perfil", "liga": "Liga"}
+DONDES = {"chat": "Chat", "comunidad": "Comunidad", "equipo": "Equipo", "duelo": "Duelo", "perfil": "Perfil", "liga": "Liga", "ciudad": "Ciudad del Código"}
 
 
 def _avisar(uid, titulo, cuerpo, url):
@@ -66,6 +66,9 @@ def reportar_usuario():
         ultimos = Message.query.filter(Message.amistad_id == a.id, Message.borrado_en.is_(None)).order_by(Message.id.desc()).limit(20).all()
         evidencia = {"mensajes": [{"de": "reportado" if m.autor_id == uid else "reportante", "texto": m.texto,
                                    "fecha": m.creado_en.isoformat() if m.creado_en else None} for m in reversed(ultimos)]}
+    if data.get("donde") == "ciudad" and uid:
+        from rutas.ciudad_online import evidencia_ciudad
+        evidencia = evidencia_ciudad(uid)
     reportado = db.session.get(User, uid) if uid else None
     if not reportado or uid == current_user.id:
         return api_error("No puedes reportar a esa persona.")

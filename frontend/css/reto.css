@@ -166,3 +166,15 @@
 @keyframes finEstrella{0%{opacity:0;transform:scale(0) rotate(-40deg)}100%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.fin-estrellas span{animation:none}}
 .r-compa{margin:2px 0 6px;font-weight:800;font-style:italic;opacity:.9}
+
+/* ===== Preguntas de opción múltiple en el celular: nada se sale de la pantalla =====
+   Antes una opción con código sin espacios (lista.append(numero_actual_de_la_lista)) o un bloque de código
+   largo empujaba toda la página hacia un lado: el texto se cortaba y había que deslizar la pantalla. */
+.r-cuerpo{min-width:0;overflow-wrap:break-word}
+.r-cuerpo .opc{min-width:0;max-width:100%}
+.r-cuerpo .opc>span:not(.opc-n){min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.r-cuerpo pre.cod{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;max-width:100%;box-sizing:border-box}
+/* Encontrar el error: cada línea de código se parte dentro del ancho de la pantalla (no se estira con la línea más larga) */
+.r-cuerpo .lineas{grid-template-columns:minmax(0,1fr)}
+.r-cuerpo .linea{min-width:0;max-width:100%;box-sizing:border-box}
+.r-cuerpo .linea code{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}

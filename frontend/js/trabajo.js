@@ -2,7 +2,7 @@
 // Este archivo solo conecta las piezas (js/trabajo/*): guardado, explorador, editor, terminal, vista previa y asistente.
 import { api, aviso as avisoSimple, iniciar } from "/js/app.js";
 import { ventanaEscudo } from "/js/escudo-ventana.js";
-import { apiEnVivo } from "/js/auth.js";
+import { apiEnVivo, csrfToken } from "/js/auth.js";
 import { sonar } from "/js/sonidos.js";
 import { Almacen } from "/js/trabajo/almacen.js";
 import { crearAlmacenamiento } from "/js/trabajo/almacenamiento.js";
@@ -11,6 +11,8 @@ import { abrirChatEnLinea } from "/js/trabajo/chatlinea.js";
 import { TEMAS, temaElegido } from "/js/trabajo/temas.js";
 import { Editor, unidadDeIndentacion } from "/js/trabajo/editor.js";
 import { cargarPyodide, crearEjecutores, escribirEnPyodide, transpilarModulo } from "/js/trabajo/ejecucion.js";
+import { abrirPanel as abrirPanelDepurador, abrirPanelDAP, conectarEditor as conectarEditorDepurador, puntosDe } from "/js/trabajo/depurador.js";
+import { ClienteDAP } from "/js/trabajo/depurador-dap.js";
 import { modulosDePagina, proxyDeVite, usaModulos } from "/js/trabajo/modulos.js";
 import { Explorador } from "/js/trabajo/explorador.js";
 import * as FS from "/js/trabajo/fs.js";
@@ -52,6 +54,7 @@ import { PanelInferior, iconoPanel } from "/js/trabajo/terminal.js";
 import { construirVistaPrevia, paginaPrincipal, paginaQueUsa, paginaRemotaConPuente, resolverEnlace, vistaDeRespuesta } from "/js/trabajo/vista.js";
 import { incrustarRecursos, resolverDestino, urlDeArchivo, ORIGEN_VIRTUAL } from "/js/trabajo/virtual.js";
 import { alCambiarServidores, marcarCambio, servidores } from "/js/trabajo/servidorpy.js";
+import { normalizarWorkspace, plantillaLaunch, plantillaTasks, lanzarConfiguracion, ejecutarTarea } from "/js/trabajo/workbench.js";
 
 // El el editor Monaco empieza a cargar ya, en paralelo con el resto (está en /vendor, sin CDN).
 const monacoListo = cargarMonaco().then(() => true, (e) => { console.warn("Se usa el editor simple:", e); return false; });
@@ -287,6 +290,14 @@ $("ide").style.setProperty("--alto-panel", `${ui.altoPanel}px`);
 // -------------------------------------------------------------------------------- editores ----
 const editores = new Map();
 const usarMonaco = await monacoListo;
+const dibujarDepurador = new WeakMap();
+const cajaDepurador = document.createElement("section");
+cajaDepurador.className = "dbg-capa";
+cajaDepurador.hidden = true;
+cajaDepurador.setAttribute("aria-label", "Depurador");
+document.body.appendChild(cajaDepurador);
+let sesionDAP = null;
+let cerrarPanelDAP = null;
 // Sugerencias mientras escribes (Python, Java, SQL, PHP, C…, fragmentos y Emmet), con lo que hay en tu proyecto.
 if (usarMonaco) registrarEnMonaco(monacoVivo, () => proyecto().files);
 // 💡 «Arreglar con IA» en cada error subrayado (Ctrl+. o la bombilla), como el arreglo rápido de Copilot
@@ -367,7 +378,7 @@ function editorPara(ruta) {
   editores.set(ruta, ed);
   $("editores").appendChild(ed.raiz);
   ed.editor?.updateOptions?.(opcionesMonaco(ajustes, ed.ext));
-  if (/\.py$/i.test(ruta) && ed.editor && monacoVivo) import("/js/trabajo/depurador.js").then((D) => { estilosDepurador(D); ed.redibujarPuntos = D.conectarEditor(monacoVivo, ed.editor, ruta); }).catch(() => {});
+  if (usarMonaco && ed.ext === "py" && ed.editor) dibujarDepurador.set(ed.editor, conectarEditorDepurador(monacoVivo, ed.editor, ruta));
   return ed;
 }
 
@@ -470,6 +481,8 @@ function pintarMigas() {
   const r = ui.activo;
   if (!r) { $("migas").innerHTML = ""; return; }
   const raizMigas = equipoAbierto || nombreCompartido ? nombreProyectoVisible() : "mi-proyecto";
+  const nombreComando = equipoAbierto ? nombreProyectoVisible() : nombreCompartido || "Mi proyecto";
+  if ($("comandoProyecto")) $("comandoProyecto").textContent = nombreComando;
   const partes = r === VISTA ? [raizMigas, paginaVista || "Vista previa"] : [raizMigas, ...r.split("/")];
   if (r === VISTA) { $("migas").innerHTML = partes.map((p, i) => `<span class="${i === partes.length - 1 ? "ultima" : ""}">${escH(p)}</span>`).join(""); return; }
   // Como un editor profesional: cada parte de la ruta es un botón que abre la lista de esa carpeta para navegar o abrir archivos
@@ -611,6 +624,14 @@ async function cerrarPestana(ruta) {
   }
   const j = ui.abiertos.indexOf(ruta);
   if (j < 0) return;
+  if (cajaDepurador.dataset.ruta === ruta) {
+    if (cerrarPanelDAP && cajaDepurador.classList.contains("dap-activo")) cerrarPanelDAP();
+    else {
+      cajaDepurador.querySelector('[data-d="cerrar"]')?.click();
+      cajaDepurador.hidden = true;
+      delete cajaDepurador.dataset.ruta;
+    }
+  }
   ui.abiertos.splice(j, 1);
   cerradas.push(ruta);
   if (cerradas.length > 20) cerradas.shift();
@@ -661,26 +682,75 @@ async function equipoParaHttp() {
   const vivos = (await Conector.listarEquipos().catch(() => [])).filter((e) => e.en_linea);
   return vivos[0] || null;
 }
-async function httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar }) {
+async function httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar, signal }) {
   let r;
-  try { r = await Conector.fsEquipo(equipo, "http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar }); }
+  try { r = await Conector.fsEquipo(equipo, "http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar }, { signal }); }
   catch (e) { throw new Error(/Acción no válida/i.test(e.message) ? "Actualiza el Conector de tu equipo (versión 13 o más nueva) para hacer peticiones desde tu equipo: descárgalo otra vez desde Trabajo → Conectar mi equipo." : e.message); }
   return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: `Tu equipo (${equipo.equipo || "Conector"})` };
 }
-async function enviarHttp({ metodo, url, cabeceras = [], cuerpo, verificar = true }, saltos = 0) {
+async function httpSSEDesdeEquipo(equipo, { url, cabeceras, verificar, signal }) {
+  const stream_id = crypto.randomUUID?.().replace(/-/g, "") || `${Date.now()}${Math.random().toString(36).slice(2)}`;
+  const inicio = await Conector.fsEquipo(equipo, "http", { stream_action: "start", stream_id, metodo: "GET", url, cabeceras, verificar }, { signal });
+  let desde = 0, cerrada = false;
+  const cerrar = () => {
+    if (cerrada) return;
+    cerrada = true;
+    Conector.fsEquipo(equipo, "http", { stream_action: "close", stream_id }).catch(() => {});
+  };
+  signal?.addEventListener("abort", cerrar, { once: true });
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        if (signal?.aborted) throw new DOMException("La petición fue cancelada.", "AbortError");
+        const r = await Conector.fsEquipo(equipo, "http", { stream_action: "poll", stream_id, desde }, { signal });
+        if (r.error) throw new Error(r.error);
+        const parte = base64ABytes(r.datos_b64 || "");
+        desde = r.desde;
+        if (parte.length) controller.enqueue(parte);
+        if (r.fin) { controller.close(); cerrar(); }
+      } catch (e) {
+        cerrar();
+        controller.error(e);
+      }
+    },
+    cancel: cerrar,
+  });
+  return { status: inicio.status, razon: inicio.razon, cabeceras: inicio.cabeceras || [], stream, url: inicio.url,
+    via: `Tu equipo (${equipo.equipo || "Conector"})` };
+}
+async function httpSSEDesdeNube({ url, cabeceras, verificar, signal }) {
+  const r = await fetch("/api/trabajo/cliente-http/stream", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
+    body: JSON.stringify({ metodo: "GET", url, cabeceras, verificar }),
+    signal,
+  });
+  const tipo = (r.headers.get("content-type") || "").toLowerCase();
+  if (!tipo.startsWith("text/event-stream") || !r.body) {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || "No se pudo abrir el flujo SSE."), { estado: r.status });
+    throw new Error("El servidor no devolvió un flujo SSE válido.");
+  }
+  return { status: r.status, razon: r.statusText, cabeceras: [...r.headers.entries()], stream: r.body,
+    url: r.headers.get("X-CodigoCamp-URL") || url, via: "Internet (servidor de CódigoCamp)" };
+}
+async function enviarHttp({ metodo, url, cabeceras = [], cuerpo, verificar = true, signal }, saltos = 0) {
   let u;
   try { u = new URL(url); } catch { throw new Error("La dirección no es válida. Escríbela completa, por ejemplo http://localhost:8000/api o https://api.github.com"); }
   if (!/^https?:$/.test(u.protocol)) throw new Error("Solo se pueden hacer peticiones http:// o https://");
   const host = u.hostname.replace(/^\[|\]$/g, "");
   const local = /^(localhost|127(\.\d+){3}|0\.0\.0\.0|::1)$/i.test(host) || host.endsWith(".localhost");
   const privada = local || /^(10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(host) || host.endsWith(".local");
+  const sse = metodo === "GET" && cabeceras.some(([k, v]) => k.toLowerCase() === "accept" && /text\/event-stream/i.test(v));
   const bytes = cuerpo ? new TextEncoder().encode(cuerpo) : null;
   const puerto = Number(u.port || (u.protocol === "https:" ? 443 : 80));
   const srv = local ? servidores.get(puerto) : null;
   const inicio = performance.now();
   const ms = () => Math.round(performance.now() - inicio);
   // 1) Un servidor encendido en Trabajo (en el navegador)
-  if (srv && srv.pedir && viaHttp !== "equipo") {
+  if (srv && srv.pedir && viaHttp !== "equipo" && !(sse && srv.externo)) {
+    if (sse && !srv.externo) throw new Error("Los flujos SSE necesitan una API pública o el Conector del equipo.");
     const r = await srv.pedir({ method: metodo, url: u.pathname + u.search, headers: cabeceras, body: bytes });
     const b = r.body instanceof Uint8Array ? r.body : new Uint8Array(r.body || []);
     return { status: r.status, razon: r.statusText || "", cabeceras: r.headers || [], cuerpo: b, ms: ms(), via: `Tu servidor de Trabajo (puerto ${puerto})` };
@@ -688,15 +758,21 @@ async function enviarHttp({ metodo, url, cabeceras = [], cuerpo, verificar = tru
   // 2) Un servidor de desarrollo en un contenedor (npm run dev, Docker…): tiene su dirección pública en CódigoCamp
   if (srv && srv.externo && viaHttp !== "equipo") {
     const destino = new URL(u.pathname + u.search, srv.externo.endsWith("/") ? srv.externo : srv.externo + "/").href;
-    const r = await fetch(destino, { method: metodo, headers: cabeceras.filter(([k]) => !/^(host|content-length|cookie)$/i.test(k)), body: bytes && !/^(GET|HEAD)$/.test(metodo) ? bytes : undefined, credentials: "include", redirect: "follow" });
+    const r = await fetch(destino, { method: metodo, headers: cabeceras.filter(([k]) => !/^(host|content-length|cookie)$/i.test(k)), body: bytes && !/^(GET|HEAD)$/.test(metodo) ? bytes : undefined, credentials: "include", redirect: "follow", signal });
+    if (sse) {
+      if (!(r.headers.get("content-type") || "").toLowerCase().startsWith("text/event-stream") || !r.body) throw new Error("El servidor no devolvió un flujo SSE válido.");
+      return { status: r.status, razon: r.statusText, cabeceras: [...r.headers.entries()], stream: r.body, url: r.url,
+        via: `Tu servidor de desarrollo (puerto ${puerto})` };
+    }
     const b = new Uint8Array(await r.arrayBuffer());
     return { status: r.status, razon: r.statusText, cabeceras: [...r.headers.entries()], cuerpo: b, ms: ms(), via: `Tu servidor de desarrollo (puerto ${puerto})` };
   }
   // 3) La vista previa de Trabajo (http://localhost:5173): los archivos del proyecto, como el servidor de Vite
   if (local && `${u.protocol}//${u.host}` === ORIGEN_VIRTUAL && viaHttp !== "equipo") {
+    if (sse) throw new Error("La vista previa de archivos no puede mantener un flujo SSE; conecta el Conector o usa una API pública.");
     const py = proyecto(), raiz = raizVista(py);
     const d = resolverDestino(py, raiz, url, proxyDeVite(py, raiz));
-    if (d.tipo === "remoto" && saltos < 3) { const r = await enviarHttp({ metodo, url: d.url, cabeceras, cuerpo, verificar }, saltos + 1); return { ...r, via: `${r.via} · por el proxy de vite.config.js` }; }
+    if (d.tipo === "remoto" && saltos < 3) { const r = await enviarHttp({ metodo, url: d.url, cabeceras, cuerpo, verificar, signal }, saltos + 1); return { ...r, via: `${r.via} · por el proxy de vite.config.js` }; }
     if (d.tipo === "archivo") {
       const t = py.files[d.ruta];
       const m = leerMarcador(t);
@@ -713,19 +789,22 @@ async function enviarHttp({ metodo, url, cabeceras = [], cuerpo, verificar = tru
   const quiereEquipo = viaHttp === "equipo" || (viaHttp === "auto" && (privada || entradas?.disco?.esEquipo));
   if (quiereEquipo) {
     const equipo = await equipoParaHttp();
-    if (equipo) return httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar });
+    if (equipo) return sse ? httpSSEDesdeEquipo(equipo, { url, cabeceras, verificar, signal })
+      : httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar, signal });
     if (viaHttp === "equipo") throw new Error("No hay ningún equipo conectado. Abre el Conector en tu computador (Trabajo → Conectar mi equipo) o cambia «Enviar desde» a Automático.");
   }
   if (local) throw new Error(`No hay ningún servidor encendido en el puerto ${puerto}. Enciéndelo en la terminal (por ejemplo: fastapi dev main.py, flask --app app run o node server.js), o conecta tu equipo para llegar a los servidores de tu computador.`);
   if (privada) throw new Error(`${host} es una dirección de tu red local: para llegar a ella conecta tu equipo (Trabajo → Conectar mi equipo).`);
   // 5) Internet: el puente seguro del servidor de CódigoCamp
   try {
-    const r = await api("/api/trabajo/cliente-http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar });
+    if (sse) return await httpSSEDesdeNube({ url, cabeceras, verificar, signal });
+    const r = await api("/api/trabajo/cliente-http", { metodo, url, cabeceras, cuerpo_b64: bytes ? bytesABase64(bytes) : "", verificar }, undefined, { signal });
     return { status: r.status, razon: r.razon, cabeceras: r.cabeceras || [], cuerpo: base64ABytes(r.cuerpo_b64 || ""), ms: r.ms, truncado: r.truncado, via: "Internet (servidor de CódigoCamp)" };
   } catch (e) {
     if (viaHttp !== "servidor" && (e.estado === 403 || e.status === 403 || /no permite peticiones a internet/i.test(e.message))) {
       const equipo = await equipoParaHttp();
-      if (equipo) return httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar });
+      if (equipo) return sse ? httpSSEDesdeEquipo(equipo, { url, cabeceras, verificar, signal })
+        : httpDesdeEquipo(equipo, { metodo, url, cabeceras, bytes, verificar, signal });
     }
     throw e;
   }
@@ -754,6 +833,27 @@ function abrirClienteHttp() {
     clienteHttp = new VisorHTTP({ titulo: "Cliente HTTP", texto: leerColeccionHttp() ?? plantillaHttp(),
       guardar: guardarColeccionHttp,
       enviar: (pet) => enviarHttp(pet),
+      abrirWebSocket: async ({ url, protocolos }) => {
+        const destino = new URL(url);
+        if (!["ws:", "wss:"].includes(destino.protocol)) throw new Error("La dirección WebSocket debe usar ws:// o wss://.");
+        if (destino.username || destino.password) throw new Error("No pongas credenciales en la dirección WebSocket.");
+        if (viaHttp === "servidor") throw new Error("WebSocket se conecta desde el navegador o desde tu Conector, no desde el proxy de nube. Elige Automático o Mi equipo.");
+        const host = destino.hostname.replace(/^\[|\]$/g, "");
+        const local = /^(localhost|127(?:\.\d+){3}|0\.0\.0\.0|::1)$/i.test(host) || host.endsWith(".localhost") || host.endsWith(".local")
+          || /^(10(?:\.\d+){3}|192\.168(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2})$/.test(host);
+        const usarEquipo = viaHttp === "equipo" || (viaHttp === "auto" && (local || entradas?.disco?.esEquipo));
+        if (usarEquipo) {
+          const equipo = await equipoParaHttp();
+          if (equipo) return Conector.abrirWebSocketEquipo(equipo, destino.href, protocolos);
+          if (viaHttp === "equipo") throw new Error("No hay un equipo conectado. Abre el Conector en tu computador o celular.");
+        }
+        if (location.protocol === "https:" && destino.protocol === "ws:") {
+          throw new Error("Esta página usa HTTPS y el navegador bloquea ws://. Usa wss:// o conecta tu equipo con el Conector.");
+        }
+        const ws = new WebSocket(destino.href, protocolos);
+        ws.__ccVia = "Conexión directa desde este navegador";
+        return ws;
+      },
       via: { valor: () => viaHttp, cambiar: elegirViaHttp },
       botones: [
         { texto: "⇩", titulo: "Importar peticiones de un archivo .http", fn: () => $("importarHttp").click() },
@@ -1430,41 +1530,6 @@ function abrirExterno(href) {
   });
 }
 
-// ------------------------------------------------------------------------------------------ 🐞 depurador ----
-let cssDepurador = false;
-function estilosDepurador(D) {
-  if (cssDepurador) return;
-  cssDepurador = true;
-  const st = document.createElement("style"); st.textContent = D.CSS_DEPURADOR; document.head.append(st);
-}
-async function depurarActual() {
-  guardarArchivos();
-  const ruta = ui.activo;
-  if (!ruta || !/\.py$/i.test(ruta)) { aviso("El depurador funciona con archivos de Python (.py). Abre uno y vuelve a intentarlo.", { tipo: "info" }); return; }
-  const D = await import("/js/trabajo/depurador.js");
-  estilosDepurador(D);
-  const ed = editores.get(ruta);
-  const codigo = proyecto().files[ruta] ?? "";
-  let entradas = [];
-  if (/\binput\s*\(/.test(codigo)) {
-    const t = prompt("Tu programa usa input(). Escribe lo que vas a teclear, separado por | (ej.: Ana|20):", "");
-    if (t === null) return;
-    entradas = t.split("|");
-  }
-  aviso("🐞 Preparando el depurador…", { tipo: "info", ms: 1800 });
-  let t;
-  try {
-    const pyo = await cargarPyodide();
-    escribirEnPyodide(pyo, proyecto());
-    pyo.runPython(`import os, sys\nos.chdir("/workspace/${FS.carpetaDe(ruta).replace(/"/g, "")}" or "/workspace")\nsys.path.insert(0, os.getcwd()) if os.getcwd() not in sys.path else None`);
-    t = await D.trazarPython(pyo, codigo, ruta, entradas);
-  } catch (e) { aviso(`No se pudo depurar: ${e.message || e}`, { tipo: "error" }); return; }
-  let capa = document.getElementById("dbgCapa");
-  if (!capa) { capa = document.createElement("div"); capa.id = "dbgCapa"; capa.className = "dbg-capa"; capa.hidden = true; document.body.append(capa); }
-  const dibujar = (l) => (ed?.redibujarPuntos ? ed.redibujarPuntos(l) : null);
-  D.abrirPanel(capa, t, { ruta, dibujar, editor: ed?.editor, alCerrar: () => {} });
-}
-
 function ejecutarActual() {
   guardarArchivos(); // ejecutar siempre usa lo último que escribiste
   // Cuenta para los encargos de hoy («Ejecuta tu código en Trabajo»)
@@ -1656,6 +1721,282 @@ async function guardarAhora() {
   if (ok) { aviso("Proyecto guardado en tu cuenta.", { ms: 2200 }); sonar("guardar"); }
 }
 
+function variablesWorkbench() {
+  const ruta = ui.activo && ui.activo !== VISTA ? ui.activo : "";
+  return {
+    file: ruta,
+    workspaceFolder: "",
+    fileBasenameNoExtension: ruta ? FS.nombreBase(ruta).replace(/\.[^.]+$/, "") : "",
+  };
+}
+
+async function abrirConfiguracionWorkbench(tipo) {
+  guardarArchivos();
+  const py = proyecto();
+  const ruta = `.vscode/${tipo}.json`;
+  if (!FS.tieneArchivo(py, ruta)) FS.crearArchivo(py, ruta, JSON.stringify(tipo === "launch" ? plantillaLaunch(ui.activo || "") : tipo === "tasks" ? plantillaTasks(ui.activo || "") : {}, null, 2), { padres: true });
+  proyectoCambio({ origen: "editor", ruta });
+  abrir(ruta);
+}
+
+async function ejecutarTareaWorkbench() {
+  guardarArchivos();
+  const cfg = normalizarWorkspace(proyecto().files).tasks;
+  const tareas = Array.isArray(cfg.tasks) ? cfg.tasks : [];
+  if (!tareas.length) {
+    await abrirConfiguracionWorkbench("tasks");
+    aviso("Se creó .vscode/tasks.json. Edita las tareas y vuelve a ejecutarlas.", { ms: 5000 });
+    return;
+  }
+  let tarea = tareas[0];
+  if (tareas.length > 1) {
+    const seleccion = await dialogo({
+      titulo: "Ejecutar tarea",
+      mensaje: "Elige una tarea de .vscode/tasks.json.",
+      botones: [...tareas.map((t) => ({ texto: t.label || t.command, valor: t.label })), { texto: "Cancelar", valor: "", cancelar: true }],
+    });
+    if (!seleccion) return;
+    tarea = tareas.find((t) => t.label === seleccion) || tarea;
+  }
+  const comando = ejecutarTarea(tarea, variablesWorkbench());
+  panel.abrir();
+  panel.mostrarPestana("terminal");
+  panel.activar(panel.activa);
+  void panel.activa?.lanzar(comando);
+}
+
+async function ejecutarLaunchWorkbench() {
+  guardarArchivos();
+  const cfg = normalizarWorkspace(proyecto().files).launch;
+  const configs = Array.isArray(cfg.configurations) ? cfg.configurations : [];
+  if (!configs.length) {
+    await abrirConfiguracionWorkbench("launch");
+    aviso("Se creó .vscode/launch.json. Elige una configuración y ejecútala.", { ms: 5000 });
+    return;
+  }
+  let config = configs[0];
+  if (configs.length > 1) {
+    const seleccion = await dialogo({
+      titulo: "Ejecutar configuración",
+      mensaje: "Elige una configuración de .vscode/launch.json.",
+      botones: [...configs.map((c) => ({ texto: c.name || c.type, valor: c.name })), { texto: "Cancelar", valor: "", cancelar: true }],
+    });
+    if (!seleccion) return;
+    config = configs.find((c) => c.name === seleccion) || config;
+  }
+  let comando;
+  try { comando = lanzarConfiguracion(config, variablesWorkbench()); }
+  catch (error) { aviso(error.message, { tipo: "error" }); return; }
+  panel.abrir();
+  panel.mostrarPestana("terminal");
+  void panel.activa?.lanzar(comando);
+}
+
+let depuracionPythonEnCurso = false;
+let depuracionDapEnCurso = false;
+async function depurarPythonActual() {
+  if (sesionDAP) { aviso("Cierra la sesión DAP antes de iniciar la traza Python.", { tipo: "info" }); return; }
+  const ruta = ui.activo;
+  if (!usarMonaco) { aviso("El depurador necesita Monaco; vuelve a cargar Trabajo cuando haya conexión.", { tipo: "error" }); return; }
+  if (!ruta || !/\.py$/i.test(ruta) || !FS.tieneArchivo(proyecto(), ruta)) {
+    aviso("Abre un archivo .py para recorrerlo con el depurador.", { tipo: "info" });
+    return;
+  }
+  if (depuracionPythonEnCurso) { aviso("Ya hay una sesión de depuración de Python en curso.", { tipo: "info" }); return; }
+  guardarArchivos();
+  const ed = editores.get(ruta);
+  if (!ed) return;
+  const dibujo = dibujarDepurador.get(ed.editor);
+  if (!dibujo) { aviso("No se pudo conectar el depurador a este editor.", { tipo: "error" }); return; }
+  const codigoFuente = ed.leer();
+  let entradasDepuracion = [];
+  if (/\binput\s*\(/.test(codigoFuente)) {
+    const textoEntrada = prompt("Entradas para input() (una por línea). Déjalo vacío para enviar una línea vacía:", "");
+    if (textoEntrada === null) return;
+    entradasDepuracion = textoEntrada.split(/\r?\n/);
+  }
+  depuracionPythonEnCurso = true;
+  cajaDepurador.hidden = false;
+  cajaDepurador.dataset.ruta = ruta;
+  cajaDepurador.textContent = "Preparando el entorno Python…";
+  let resultadoMostrado = false;
+  let error = "";
+  if (equipoAbierto) aviso("La traza se ejecuta en el Python del navegador (Pyodide), no en el Python nativo del Conector.", { tipo: "info", ms: 7000 });
+  try {
+    const codigo = await ejecutores.depurarPython({
+      proyecto: proyecto(),
+      ruta,
+      codigo: codigoFuente,
+      cwd: FS.carpetaDe(ruta),
+      args: [],
+      entradasDepuracion,
+      out: () => {},
+      err: (texto) => { error += texto; },
+      cambio: () => proyectoCambio({ origen: "ejecucion" }),
+      alDepurar: (traza) => {
+        if (editores.get(ruta) !== ed) return;
+        resultadoMostrado = true;
+        abrirPanelDepurador(cajaDepurador, traza, { ruta, dibujar: dibujo, editor: ed.editor });
+      },
+    });
+    if (editores.get(ruta) !== ed) return;
+    if (!resultadoMostrado) {
+      cajaDepurador.replaceChildren();
+      const mensaje = document.createElement("p");
+      mensaje.className = "dbg-error";
+      mensaje.textContent = error || `No se pudo iniciar el depurador (código ${codigo}).`;
+      cajaDepurador.appendChild(mensaje);
+    }
+  } catch (e) {
+    if (editores.get(ruta) !== ed) return;
+    cajaDepurador.replaceChildren();
+    const mensaje = document.createElement("p");
+    mensaje.className = "dbg-error";
+    mensaje.textContent = error || e.message || String(e);
+    cajaDepurador.appendChild(mensaje);
+  } finally {
+    depuracionPythonEnCurso = false;
+  }
+}
+
+function mostrarEstadoDAP(ruta, titulo, mensaje, adaptadores = []) {
+  cajaDepurador.classList.remove("dap-activo");
+  cajaDepurador.hidden = false;
+  cajaDepurador.dataset.ruta = ruta;
+  const raiz = document.createElement("div");
+  raiz.className = "dbg";
+  const cab = document.createElement("div");
+  cab.className = "dbg-cab";
+  const negrita = document.createElement("b");
+  negrita.textContent = titulo;
+  const cerrar = document.createElement("button");
+  cerrar.type = "button";
+  cerrar.textContent = "✕";
+  cerrar.title = "Cerrar";
+  cerrar.onclick = () => { cajaDepurador.hidden = true; delete cajaDepurador.dataset.ruta; };
+  cab.append(negrita, cerrar);
+  const texto = document.createElement("p");
+  texto.className = "dbg-error";
+  texto.textContent = mensaje;
+  raiz.append(cab, texto);
+  if (adaptadores.length) {
+    const lista = document.createElement("ul");
+    for (const adaptador of adaptadores) {
+      const item = document.createElement("li");
+      item.textContent = `${adaptador.lenguaje}: ${adaptador.disponible ? adaptador.adaptador : adaptador.detalle || "no disponible"}`;
+      lista.appendChild(item);
+    }
+    raiz.appendChild(lista);
+  }
+  cajaDepurador.replaceChildren(raiz);
+}
+
+async function depurarDapActual() {
+  if (depuracionDapEnCurso || sesionDAP) { aviso("Ya hay una sesión DAP activa en este equipo.", { tipo: "info" }); return; }
+  const ruta = ui.activo;
+  if (!ruta || !FS.tieneArchivo(proyecto(), ruta)) { aviso("Abre el archivo que quieres depurar.", { tipo: "info" }); return; }
+  if (!equipoAbierto) {
+    mostrarEstadoDAP(ruta, "Depurador DAP", "Abre primero la carpeta del computador o celular con «Mi equipo». DAP ejecuta el adaptador y el programa en ese equipo; no en el servidor de CódigoCamp.");
+    return;
+  }
+  if (!usarMonaco) { aviso("El depurador necesita Monaco; vuelve a cargar Trabajo cuando haya conexión.", { tipo: "error" }); return; }
+  const ext = FS.extension(ruta).toLowerCase();
+  const lenguaje = ext === "py" ? "python"
+    : ["js", "mjs", "cjs", "ts", "tsx"].includes(ext) ? "node"
+      : ext === "java" ? "java"
+        : ["c", "cc", "cpp", "cxx", "h", "hpp"].includes(ext) ? "cpp"
+          : ext === "go" ? "go" : ext === "rs" ? "rust" : "";
+  const ed = editores.get(ruta);
+  if (!ed?.editor) { aviso("No se pudo conectar el depurador a este editor.", { tipo: "error" }); return; }
+  let adaptadores = [];
+  try { adaptadores = await Conector.adaptadoresDAP(equipoAbierto); }
+  catch (error) {
+    mostrarEstadoDAP(ruta, "Depurador DAP", error.message || "Actualiza el Conector del equipo para habilitar DAP.");
+    return;
+  }
+  if (editores.get(ruta) !== ed) return;
+  const adaptador = adaptadores.find((x) => x.lenguaje === lenguaje);
+  if (!lenguaje || !adaptador?.disponible) {
+    mostrarEstadoDAP(ruta, "Adaptador DAP no disponible",
+      adaptador?.detalle || `No hay un adaptador DAP instalado para ${ext || "este tipo de archivo"}. No se instalará nada automáticamente.`,
+      adaptadores);
+    return;
+  }
+  if (cajaDepurador.dataset.ruta && !cajaDepurador.hidden) cajaDepurador.querySelector('[data-d="cerrar"]')?.click();
+  try { await guardarArchivos([ruta]); }
+  catch (error) { mostrarEstadoDAP(ruta, "No se pudo guardar el archivo", error.message || String(error), adaptadores); return; }
+  const cliente = new ClienteDAP(Conector.transporteDAP(equipoAbierto));
+  const dibujar = dibujarDepurador.get(ed.editor);
+  if (!dibujar) { aviso("No se pudo conectar el depurador a este editor.", { tipo: "error" }); return; }
+  const configuraciones = normalizarWorkspace(proyecto().files).launch?.configurations;
+  const cfg = Array.isArray(configuraciones) ? configuraciones.find((x) =>
+    ["python", "debugpy"].includes(x.type) && x.request === "launch" && (!x.program || ["${file}", ruta].includes(x.program))) : null;
+  const args = Array.isArray(cfg?.args) && cfg.args.every((x) => typeof x === "string") ? cfg.args : [];
+  sesionDAP = cliente;
+  depuracionDapEnCurso = true;
+  cajaDepurador.hidden = false;
+  cajaDepurador.dataset.ruta = ruta;
+  cerrarPanelDAP = abrirPanelDAP(cajaDepurador, cliente, {
+    ruta, dibujar, editor: ed.editor,
+    alCerrar: () => { sesionDAP = null; cerrarPanelDAP = null; depuracionDapEnCurso = false; delete cajaDepurador.dataset.ruta; },
+  });
+  try {
+    await cliente.iniciar({
+      lenguaje, ruta, cwd: FS.carpetaDe(ruta), args,
+      puntos: [...puntosDe(ruta)],
+      stopOnEntry: Boolean(cfg?.stopOnEntry),
+      justMyCode: cfg?.justMyCode !== false,
+    });
+  } catch (error) {
+    if (sesionDAP !== cliente) return;
+    cerrarPanelDAP?.();
+    mostrarEstadoDAP(ruta, "No se pudo iniciar DAP", error.message || String(error), adaptadores);
+  }
+}
+
+async function guardarTodo() {
+  if (ajustes.formatOnSave) {
+    for (const ed of editores.values()) {
+      if (ed.editor && /^(js|mjs|cjs|jsx|ts|tsx|html|htm|css|scss|less|json)$/.test(ed.ext)) {
+        try { await ed.editor.getAction("editor.action.formatDocument")?.run(); } catch { /* sin formateador */ }
+      }
+    }
+  }
+  guardarArchivos();
+  const ok = await almacen.guardarAhora();
+  if (ok) { aviso("Todos los editores guardados.", { ms: 2200 }); sonar("guardar"); }
+  return ok;
+}
+
+async function cerrarTodos() {
+  for (const ruta of [...ui.abiertos]) {
+    if (ruta === VISTA) continue;
+    if (sucios.has(ruta)) {
+      const eleccion = await dialogo({
+        titulo: "¿Guardar los cambios sin guardar?",
+        mensaje: "Puedes guardar todos los archivos o descartarlos antes de cerrar los editores.",
+        botones: [
+          { texto: "Guardar todo", valor: "guardar" },
+          { texto: "No guardar", valor: "descartar", peligro: true },
+          { texto: "Cancelar", valor: "cancelar", cancelar: true },
+        ],
+      });
+      if (eleccion === "cancelar") return;
+      if (eleccion === "guardar") {
+        await guardarTodo();
+      } else {
+        for (const r of [...sucios]) sucios.delete(r);
+      }
+      break;
+    }
+  }
+  for (const ruta of [...ui.abiertos]) {
+    if (ruta !== VISTA) await cerrarPestana(ruta);
+  }
+  cerrarDivision();
+  mostrarEstado();
+}
+
 function pintarAutoguardado() {
   const b = $("autoGuardado");
   b.textContent = `Autoguardado: ${ui.autoguardado ? "Sí" : "No"}`;
@@ -1762,7 +2103,7 @@ async function verDocumentos() {
   const tipoDe = (r) => { const e = FS.extension(r).toLowerCase(); return ["docx", "doc", "odt", "rtf"].includes(e) ? ["W", "Word"] : ["xlsx", "xlsm", "xls", "ods"].includes(e) ? ["X", "Excel"] : ["pptx", "ppt", "odp"].includes(e) ? ["P", "PowerPoint"] : ["PDF", "PDF"]; };
   const pintar = () => {
     const docs = Object.keys(proyecto().files).filter((r) => ES_DOCUMENTO.test(r)).sort();
-    d.innerHTML = `<form method="dialog"><h3>📎 Documentos del proyecto</h3>
+    d.innerHTML = `<form method="dialog"><h3>Documentos del proyecto</h3>
       <p class="con-intro">Sube documentos de Word, Excel, PowerPoint o PDF y míralos aquí mismo, sin descargarlos. Se guardan en tu cuenta (carpeta <code>documentos</code>).</p>
       <div class="docs-lista">${docs.length ? docs.map((r) => { const [ico, nombre] = tipoDe(r); const m = leerMarcador(proyecto().files[r]); return `<div class="docs-fila" data-r="${escH(r)}"><span class="doc-ico doc-ico-${ico.toLowerCase()}">${ico === "PDF" ? "PDF" : ico}</span><span class="docs-nombre"><b>${escH(FS.nombreBase(r))}</b><small>${escH(nombre)}${m ? ` · ${formatoBytes(m.tamano)}` : ""} · ${escH(FS.carpetaDe(r) || "raíz")}</small></span><button type="button" class="ide-boton primario" data-a="ver">Ver</button><button type="button" class="ide-boton" data-a="bajar" title="Descargar" aria-label="Descargar ${escH(r)}">⬇</button><button type="button" class="ide-boton peligro" data-a="borrar" title="Eliminar" aria-label="Eliminar ${escH(r)}">🗑</button></div>`; }).join("")
         : '<p class="docs-vacio">Todavía no hay documentos. Súbelos con el botón de abajo o arrástralos al explorador.</p>'}</div>
@@ -1815,13 +2156,13 @@ function pintarEjecutar(corriendo = panel.hayProgramaCorriendo) {
   b.title = corriendo ? "Detener el programa que se está ejecutando" : "Ejecutar el archivo abierto (Ctrl+Enter)";
   b.setAttribute("aria-label", corriendo ? "Detener el programa" : "Ejecutar archivo");
 }
-$("depurar").onclick = () => depurarActual();
 $("ejecutar").onclick = () => { if (panel.hayProgramaCorriendo) panel.detener(); else ejecutarActual(); };
 $("autoGuardado").onclick = alternarAutoguardado;
 $("estadoGuardado").onclick = guardarAhora;
 $("vistaPrevia").onclick = () => abrirVista(ui.activo && /\.html?$/i.test(ui.activo) ? ui.activo : paginaVista);
 $("vistaRecargar").onclick = () => { enVivo.recargando = true; renderVista(); setTimeout(() => { enVivo.recargando = false; }, 1500); };
 $("guardar").onclick = guardarAhora;
+$("centroComandos").onclick = () => manejarAtajo("paleta");
 $("estRama").onclick = () => panel.correr("git status");
 $("terminalToggle").onclick = () => panel.alternar();
 $("bienvenida").addEventListener("click", (e) => {
@@ -1851,6 +2192,9 @@ $("asistenteToggle").onclick = () => alternarAsistente();
 document.addEventListener("keydown", (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
+  if (e.key === "F6") { e.preventDefault(); void depurarPythonActual(); return; }
+  if (e.key === "F7") { e.preventDefault(); void depurarDapActual(); return; }
+  if (e.key === "F5") { e.preventDefault(); ejecutarLaunchWorkbench(); return; }
   if (ctrl && e.altKey && k === "h") { e.preventDefault(); alternarClienteHttp(); return; }
   if (e.key === "F1" || (ctrl && e.shiftKey && k === "p")) { e.preventDefault(); manejarAtajo("paleta"); return; }
   if (ctrl && !e.shiftKey && k === "p") { e.preventDefault(); manejarAtajo("abrir-rapido"); return; }
@@ -1860,6 +2204,8 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && !e.shiftKey && (k === "," )) { e.preventDefault(); manejarAtajo("ajustes"); return; }
   if (ctrl && k === "i" && !e.altKey && !e.target.closest?.("input,textarea,.monaco-editor")) { e.preventDefault(); manejarAtajo(e.shiftKey ? "ia-chat" : "ia-linea"); return; }
   if (ctrl && e.shiftKey && k === "v" && !e.target.closest?.("input,textarea,.monaco-editor")) { e.preventDefault(); manejarAtajo("markdown"); return; }
+  if (ctrl && e.shiftKey && k === "w") { e.preventDefault(); cerrarTodos(); return; }
+  if (ctrl && e.altKey && k === "s") { e.preventDefault(); guardarTodo(); return; }
   if (ctrl && !e.shiftKey && (k === "+" || k === "=")) { e.preventDefault(); zoom(1); return; }
   if (ctrl && !e.shiftKey && (k === "-" || k === "_")) { e.preventDefault(); zoom(-1); return; }
   if (ctrl && !e.shiftKey && k === "0" && !e.altKey) { e.preventDefault(); zoom(0); return; }
@@ -1871,6 +2217,7 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && k === "k" && !e.shiftKey) { e.preventDefault(); manejarAtajo.acorde = Date.now(); return; }
   if (manejarAtajo.acorde && Date.now() - manejarAtajo.acorde < 1500) {
     if (k === "z" && !ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("zen"); return; }
+    if (k === "s" && !ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; guardarTodo(); return; }
     if (k === "s" && ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("atajos"); return; }
     if (k === "t" && ctrl) { e.preventDefault(); manejarAtajo.acorde = 0; manejarAtajo("tema"); return; }
   }
@@ -1879,7 +2226,6 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.shiftKey && esEnye) { e.preventDefault(); manejarAtajo("nueva-terminal"); }
   else if (ctrl && !e.altKey && (esEnye || k === "j")) { e.preventDefault(); manejarAtajo("terminal"); }
   else if (ctrl && e.shiftKey && e.key.toLowerCase() === "m") { e.preventDefault(); verProblemas(); }
-  else if (ctrl && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); depurarActual(); }
   else if (ctrl && e.key.toLowerCase() === "b") { e.preventDefault(); alternarExplorador(); }
   else if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardarAhora(); }
 });
@@ -2296,8 +2642,8 @@ const COMANDOS_PALETA = () => [
   { etiqueta: "Ver: asistente de IA", accion: () => alternarAsistente() },
   { etiqueta: "Ver: vista previa", accion: () => abrirVista(paginaVista) },
   { etiqueta: "Ejecutar el archivo actual", atajo: "Ctrl+Enter", accion: () => ejecutarActual() },
-  { etiqueta: "Depurar: depurar este archivo de Python (paso a paso)", atajo: "Ctrl+Shift+D", accion: () => depurarActual() },
-  { etiqueta: "Depurar: poner o quitar un punto de parada", atajo: "F9", accion: () => { const ed = editores.get(ui.activo); ed?.editor?.trigger("cc", "editor.action.focus"); ed?.editor && ed.editor.getAction ? ed.editor.focus() : null; aviso("Haz clic en el margen junto al número de línea, o pon el cursor en la línea y presiona F9.", { tipo: "info" }); } },
+  { etiqueta: "Depurar: recorrer archivo Python actual", atajo: "F6", accion: () => depurarPythonActual() },
+  { etiqueta: "Depurar archivo actual con adaptador DAP del equipo", atajo: "F7", accion: () => depurarDapActual() },
   { etiqueta: "Terminal: nueva app React (npm create vite)", accion: () => { panel.abrir(); panel.correr("npm create vite@latest mi-app -- --template react"); } },
   { etiqueta: "Git: inicializar repositorio", accion: () => panel.correr("git init") },
   { etiqueta: "Git: estado", accion: () => panel.correr("git status") },
@@ -2325,7 +2671,12 @@ const COMANDOS_PALETA = () => [
   { etiqueta: "Ver: modo zen", atajo: "Ctrl+K Z", accion: () => alternarZen() },
   { etiqueta: "Ver: terminal nueva", atajo: "Ctrl+Shift+Ñ", accion: () => manejarAtajo("nueva-terminal") },
   { etiqueta: "Archivo: reabrir el editor cerrado", atajo: "Ctrl+Shift+T", accion: () => manejarAtajo("reabrir") },
-  { etiqueta: "Archivo: cerrar todos los editores", accion: async () => { for (const r of [...ui.abiertos]) await cerrarPestana(r); } },
+  { etiqueta: "Archivo: guardar todos", atajo: "Ctrl+K S", accion: () => guardarTodo() },
+  { etiqueta: "Archivo: cerrar todos los editores", atajo: "Ctrl+Shift+W", accion: () => cerrarTodos() },
+  { etiqueta: "Ejecutar: tarea del workspace", accion: () => ejecutarTareaWorkbench() },
+  { etiqueta: "Ejecutar: configuración launch", atajo: "F5", accion: () => ejecutarLaunchWorkbench() },
+  { etiqueta: "Workspace: crear tasks.json", accion: () => abrirConfiguracionWorkbench("tasks") },
+  { etiqueta: "Workspace: crear launch.json", accion: () => abrirConfiguracionWorkbench("launch") },
   { etiqueta: "Ir a símbolo en el archivo…", atajo: "Ctrl+Shift+O", accion: () => { const ed = editores.get(ui.activo); ed?.enfocar(); ed?.editor?.getAction("editor.action.quickOutline")?.run(); } },
   { etiqueta: "Ir a la definición", atajo: "F12", accion: () => editores.get(ui.activo)?.editor?.getAction("editor.action.revealDefinition")?.run() },
   { etiqueta: "Renombrar símbolo", atajo: "F2", accion: () => editores.get(ui.activo)?.editor?.getAction("editor.action.rename")?.run() },
@@ -2420,13 +2771,13 @@ async function abrirConector() {
     const vivos = equipos.filter((e) => e.en_linea);
     const so = /Android/i.test(navigator.userAgent) ? "android" : /Win/i.test(navigator.platform) ? "windows" : "unix";
     d.innerHTML = `<form method="dialog">
-      <h3>🖥 Tu computador o celular en Trabajo</h3>
+      <h3>Tu computador o celular en Trabajo</h3>
       <p class="con-intro">Abre una carpeta de tu computador o celular y trabaja en ella como en un editor de escritorio: los archivos, la terminal, Git, Python, Node, Java, Flutter, Docker… son <b>los de tu equipo, de verdad</b>. Solo funciona mientras <b>tú</b> tengas abierto el Conector en ese equipo y después de confirmar tu <b>PIN, huella o contraseña</b> de ese equipo.</p>
       <p class="con-aviso">⚠️ Los comandos corren con <b>tus permisos</b> en ese equipo (empiezan en la carpeta elegida, pero pueden llegar a otras). Ciérralo con Ctrl+C cuando termines; si no lo usas por 30 minutos se cierra solo.</p>
       ${equipos.length ? `<div class="con-equipos">${equipos.map((e) => `<div class="con-eq ${e.en_linea ? "vivo" : ""}" data-id="${e.id}">
           <span class="con-punto" title="${e.en_linea ? "Conectado" : "Desconectado"}"></span>
           <div class="con-info"><b>${escH(e.equipo)}</b><small>${escH(e.sistema)} · ${escH(e.carpeta || "")}</small>${e.en_linea && e.antivirus ? `<small class="con-av ${e.antivirus.activo === false ? "apagado" : ""}">🛡️ ${escH(e.antivirus.nombre || "Antivirus")}${e.antivirus.activo === false ? " — enciéndelo para estar protegido" : " · protege tu equipo en tiempo real"}</small>` : ""}</div>
-          <div class="con-acc">${e.en_linea ? `<button type="button" class="ide-boton primario" data-a="carpeta" title="Elige una carpeta de ese equipo y trabaja en ella como en un editor de escritorio">📂 Abrir carpeta</button>
+          <div class="con-acc">${e.en_linea ? `<button type="button" class="ide-boton primario" data-a="carpeta" title="Elige una carpeta de ese equipo y trabaja en ella como en un editor de escritorio">Abrir carpeta</button>
             <button type="button" class="ide-boton" data-a="terminal">Solo terminal</button>` : `<small class="con-off">Abre el Conector en ese equipo para usarlo</small>`}
             <button type="button" class="ide-boton peligro" data-a="olvidar" title="Desconectar y olvidar este equipo">✕</button></div></div>`).join("")}</div>` : ""}
       <details class="con-nuevo" ${vivos.length ? "" : "open"}><summary>Conectar ${equipos.length ? "otro" : "un"} equipo</summary>
@@ -2729,7 +3080,7 @@ function pintarRutaEquipo() {
     <div class="exp-ruta-migas">${migas.length > 3 ? '<button type="button" data-a="mas" title="Ver más carpetas">…</button><span>›</span>' : ""}${visibles.map((m, i) => i === visibles.length - 1
       ? `<button type="button" class="actual" data-a="elegir" title="Elegir otra carpeta de ${escH(equipoAbierto.equipo)}">${escH(m.nombre)} ▾</button>`
       : `<button type="button" data-ir="${escH(m.ruta)}" title="Ir a ${escH(m.ruta)}">${escH(m.nombre)}</button><span>›</span>`).join("")}</div>
-    ${/android/i.test(equipoAbierto.sistema || "") ? "" : `<button type="button" class="exp-ruta-files" data-a="files" title="Files: abrir carpetas o archivos con el explorador de archivos de ${escH(equipoAbierto.equipo)}" aria-label="Files: explorador de archivos">🗂️ Files</button>`}`;
+    ${/android/i.test(equipoAbierto.sistema || "") ? "" : `<button type="button" class="exp-ruta-files" data-a="files" title="Files: abrir carpetas o archivos con el explorador de archivos de ${escH(equipoAbierto.equipo)}" aria-label="Files: explorador de archivos">Files</button>`}`;
   nav.querySelector(".exp-ruta-migas").scrollLeft = 1e6;
 }
 /** Carpetas de tu equipo (para la ruta de arriba del explorador): se recorren y se abre la que quieras. */
@@ -2875,7 +3226,7 @@ async function elegirOrigenCarpeta() {
   const d = document.createElement("dialog");
   d.className = "ide-dialogo ancho dialogo-origen";
   const icono = (so) => (/android/i.test(so) ? "📱" : "🖥");
-  d.innerHTML = `<form method="dialog"><h3>📂 Abrir una carpeta</h3>
+  d.innerHTML = `<form method="dialog"><h3>Abrir una carpeta</h3>
     <p class="con-intro">Elige dónde está. Con tu <b>computador o celular conectado</b> trabajas como en un editor de escritorio: la terminal, Git, Python, Node… son los de tu equipo y todo se guarda en su carpeta.</p>
     <div class="origenes">
       ${vivos.map((e) => `<button type="button" class="origen" data-eq="${e.id}"><span class="origen-ico">${icono(e.sistema)}</span><span><b>${escH(e.equipo)}</b><small>${escH(e.sistema)} · conectado${e.antivirus?.nombre ? ` · 🛡️ ${escH(e.antivirus.nombre)}` : ""}</small></span><i>›</i></button>`).join("")}
@@ -3142,6 +3493,7 @@ panelExt = new PanelExtensiones({
   cwd: () => panel.activa?.sesion.cwd ?? "",
   pip: () => paquetesInstalados(),
   correr: (c) => { panel.abrir(); panel.correr(c); },
+  alCambiar: (info) => proyectoCambio(info),
 });
 /** Barra lateral: archivos, control de código fuente (Git) o extensiones, como en un editor profesional. */
 function vistaLateral(cual) {

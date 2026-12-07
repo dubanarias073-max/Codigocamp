@@ -80,7 +80,7 @@ function menuMensaje(d, x, y) {
   if (!m || m.borrado || !m.yo) return;
   const menu = document.createElement("div");
   menu.id = "cmMenu"; menu.className = "cm-menu"; menu.setAttribute("role", "menu");
-  menu.innerHTML = `${m.texto ? '<button type="button" role="menuitem" data-a="copiar">📋 Copiar</button>' : ""}<button type="button" role="menuitem" data-a="borrar" class="peligro">🗑 Eliminar para todos</button>`;
+  menu.innerHTML = `${m.texto ? '<button type="button" role="menuitem" data-a="copiar">Copiar</button>' : ""}<button type="button" role="menuitem" data-a="borrar" class="peligro">Eliminar para todos</button>`;
   document.body.append(menu);
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(x - r.width, innerWidth - r.width - 8))}px`;
@@ -234,8 +234,8 @@ async function abrirPerfil() {
     </section>
     ${p.intereses?.length ? `<section><h4>Le interesa</h4><div class="pf-tags">${p.intereses.map((i) => `<span>${esc(i)}</span>`).join("")}</div></section>` : ""}
     <p class="pf-fechas">En CódigoCamp desde el ${fecha(p.miembro_desde)} · Amigos desde el ${fecha(p.amigos_desde)}</p>
-    <button class="btn pri pf-escribir" type="button" id="pfEscribir">💬 Escribirle</button>
-    <button class="btn sm pf-reportar" type="button" id="pfReportar">🚩 Reportar a ${esc(p.nombre.split(" ")[0])}</button>`;
+    <button class="btn pri pf-escribir" type="button" id="pfEscribir">Escribirle</button>
+    <button class="btn sm pf-reportar" type="button" id="pfReportar">Reportar a ${esc(p.nombre.split(" ")[0])}</button>`;
   try {
     const { estilosMedallas, vitrinaMedallas } = await import("/js/medallas.js");
     estilosMedallas();
@@ -312,7 +312,7 @@ $("contactos").onclick = async () => {
   dlg.showModal();
   if (!m.puedeLeerContactos()) {
     cuerpo.innerHTML = `<p class="nota">Tu navegador no permite elegir contactos. Copia tu enlace de invitación y compártelo.</p>
-      <button class="c-btn pri" type="button" data-copiar-inv>📋 Copiar enlace de invitación</button>`;
+      <button class="c-btn pri" type="button" data-copiar-inv>Copiar enlace de invitación</button>`;
     return;
   }
   cuerpo.innerHTML = `<p class="nota">Cargando…</p>`;
@@ -331,7 +331,7 @@ $("contactos").onclick = async () => {
       + (otros.length ? `<h3>Invitar (${otros.length})</h3><ul class="ct-lista">${otros.slice(0, 300).map(invitar).join("")}</ul>` : "");
   } catch (x) {
     if (x.name === "AbortError" || x.name === "InvalidStateError") { dlg.close(); return; }
-    cuerpo.innerHTML = `<p class="nota">${esc(x.message)}</p><button class="c-btn pri" type="button" data-copiar-inv>📋 Copiar enlace de invitación</button>`;
+    cuerpo.innerHTML = `<p class="nota">${esc(x.message)}</p><button class="c-btn pri" type="button" data-copiar-inv>Copiar enlace de invitación</button>`;
   }
 };
 $("dlgContCerrar").onclick = () => $("dlgContactos").close();

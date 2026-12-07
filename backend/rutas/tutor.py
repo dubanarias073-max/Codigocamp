@@ -228,7 +228,7 @@ GUÍA DE CÓDIGOCAMP (todo lo que la plataforma puede hacer; úsala para ayudar 
 - Inicio: la ruta del curso elegido (etapas → secciones → niveles de retos). Cada nivel da XP; cada 100 XP sube un nivel. Racha = días
   seguidos practicando (los salvarrachas la protegen un día). Salvarrachas: en la tienda y
   cofres del camino el tope es 2, pero cada 10 días seguidos de racha se gana +1 aunque pases de 2 (hasta 10). Tienda: además de fondos, punteros, temas, marcos,
-  efectos y rastros, hay «Accesorios de Codi» (gorra, gafas pixel, audífonos, corona, sombrero de mago, capa, casco vikingo,
+  efectos y rastros, hay «Accesorios de mascotas» (gorra, gafas pixel, audífonos, corona, sombrero de mago, capa, casco vikingo,
   birrete, casco de astronauta…) que la mascota lleva puestos en toda la página. Semana perfecta
   (lunes a domingo sin usar salvarrachas): cofre de oro con 250 diamantes, 100 XP y 1 salvarrachas. Mes perfecto (todo el mes sin
   perder la racha ni usar salvarrachas): cofre legendario con 2000 diamantes, 600 XP, 10 vidas y 3 salvarrachas. Vidas: se pierde una al fallar un reto y se recuperan con el tiempo.

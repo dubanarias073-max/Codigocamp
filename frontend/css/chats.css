@@ -104,7 +104,7 @@ button.c-fila:hover { background: var(--panel2); }
 @media (max-width: 1100px) { .chats-grid { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .pag-chats .app .centro, .pag-chats .app.ancho .centro { height: calc(100dvh - var(--alto-inf, 72px)); }
-  .chats-grid { grid-template-columns: 1fr; }
+  .chats-grid { grid-template-columns: minmax(0, 1fr); }
   .c-lista { border-right: 0; background: none; }
   .c-lista-cab { padding-top: max(10px, env(safe-area-inset-top)); }
   .chats-grid:not(.en-chat) .c-conv { display: none; }

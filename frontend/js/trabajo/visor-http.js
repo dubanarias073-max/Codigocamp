@@ -20,7 +20,7 @@ import { nombreBase } from "./fs.js";
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 const RE_PETICION = new RegExp(`^(${METODOS.join("|")})\\s+(\\S+)(?:\\s+HTTP/[\\d.]+)?\\s*$`, "i");
-const RE_URL_SOLA = /^(https?:\/\/|\{\{|\/)\S*$/i;
+const RE_URL_SOLA = /^(https?:\/\/|wss?:\/\/|\{\{|\/)\S*$/i;
 
 /** Lee un archivo .http → { variables: [{nombre, valor}], peticiones: [{nombre, metodo, url, cabeceras: [{k, v, on}], cuerpo}] } */
 export function parsearHttp(texto) {
@@ -91,7 +91,25 @@ export function sustituir(texto, variables) {
 export function prepararPeticion(p, variables) {
   const url = sustituir(p.url, variables).trim();
   const cabeceras = p.cabeceras.filter((c) => c.on !== false && c.k.trim()).map((c) => [c.k.trim(), sustituir(c.v, variables)]);
-  const cuerpo = METODOS.includes(p.metodo) && !["GET", "HEAD"].includes(p.metodo) ? sustituir(p.cuerpo, variables) : "";
+  let cuerpo = METODOS.includes(p.metodo) && !["GET", "HEAD"].includes(p.metodo) ? sustituir(p.cuerpo, variables) : "";
+  const ct = cabeceras.find(([k]) => k.toLowerCase() === "content-type")?.[1] || "";
+  if (/multipart\/form-data/i.test(ct) && /^\s*\[/.test(cuerpo)) {
+    try {
+      const campos = JSON.parse(cuerpo);
+      if (Array.isArray(campos)) {
+        const frontera = `codigoCamp-${crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
+        const partes = campos.filter((c) => c && typeof c === "object").map((c) => [
+          `--${frontera}`,
+          `Content-Disposition: form-data; name="${String(c.name || "campo").replace(/"/g, "")}"`,
+          "",
+          String(c.value ?? ""),
+        ].join("\r\n")).join("\r\n");
+        cuerpo = `${partes}\r\n--${frontera}--\r\n`;
+        const i = cabeceras.findIndex(([k]) => k.toLowerCase() === "content-type");
+        if (i >= 0) cabeceras[i][1] = `multipart/form-data; boundary=${frontera}`;
+      }
+    } catch { /* conserva el texto si no es JSON válido */ }
+  }
   if (cuerpo && !cabeceras.some(([k]) => k.toLowerCase() === "content-type")) {
     try { JSON.parse(cuerpo); cabeceras.push(["Content-Type", "application/json"]); } catch { cabeceras.push(["Content-Type", "text/plain; charset=utf-8"]); }
   }
@@ -136,6 +154,8 @@ const hace = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 
 function tipoCuerpo(p) {
   const ct = (p.cabeceras.find((c) => c.k.toLowerCase() === "content-type" && c.on !== false)?.v || "").toLowerCase();
   if (!p.cuerpo.trim() && !ct) return "ninguno";
+  if (/graphql/.test(ct) || ct === "application/graphql") return "graphql";
+  if (/multipart\/form-data/.test(ct)) return "multipart";
   if (/x-www-form-urlencoded/.test(ct)) return "form";
   if (/json/.test(ct) || (!ct && /^\s*[[{]/.test(p.cuerpo))) return "json";
   return "texto";
@@ -177,8 +197,8 @@ export class VisorHTTP {
    * @param {{ ruta?: string, titulo?: string, texto: string, guardar: (texto:string) => void, enviar: (peticion) => Promise<object>,
    *           botones?: {texto:string, titulo:string, fn:() => void}[], aviso?: (t:string, tipo?:string) => void }} o
    */
-  constructor({ ruta = "", titulo = "", texto, guardar, enviar, botones = [], aviso = () => {}, via = null }) {
-    Object.assign(this, { ruta, titulo, texto, guardarTexto: guardar, enviarFn: enviar, botones, aviso, viaCtl: via });
+  constructor({ ruta = "", titulo = "", texto, guardar, enviar, abrirWebSocket, botones = [], aviso = () => {}, via = null }) {
+    Object.assign(this, { ruta, titulo, texto, guardarTexto: guardar, enviarFn: enviar, abrirWebSocketFn: abrirWebSocket, botones, aviso, viaCtl: via });
     this.esImagen = true;
     this.especial = true;
     this.raiz = document.createElement("div");
@@ -193,9 +213,16 @@ export class VisorHTTP {
     this.vistaResp = "bonito";
     this.respuestas = new Map();   // índice → respuesta
     this.verificar = true;
+    this.controlEnvio = null;
+    this.temporizadorEnvio = null;
+    this.webSocket = null;
     this.#pintar();
     this.raiz.addEventListener("click", (e) => this.#clic(e));
-    this.raiz.addEventListener("submit", (e) => { e.preventDefault(); this.#enviar(); });
+    this.raiz.addEventListener("submit", (e) => {
+      if (e.target.matches("[data-ws-form]")) return;
+      e.preventDefault();
+      this.#enviar();
+    });
     this.raiz.addEventListener("input", (e) => this.#entrada(e));
     this.raiz.addEventListener("change", (e) => this.#entrada(e));
     this.raiz.addEventListener("toggle", (e) => { if (e.target.matches?.("[data-hist-det]")) this.histAbierto = e.target.open; }, true);
@@ -220,7 +247,7 @@ export class VisorHTTP {
   ocultar() { this.raiz.hidden = true; }
   enfocar() { this.raiz.focus({ preventScroll: true }); }
   irALinea() {}
-  destruir() { clearTimeout(this.tGuardar); this.raiz.remove(); }
+  destruir() { clearTimeout(this.tGuardar); this.webSocket?.close(1000, "Cliente cerrado"); this.raiz.remove(); }
 
   get actual() { return this.col.peticiones[this.sel]; }
   #guardar(repintarLista = false) {
@@ -241,9 +268,9 @@ export class VisorHTTP {
       <section class="vh-main">
         <form class="vh-linea" data-form>
           <select data-campo="metodo" class="vh-metodo m-${esc(this.actual.metodo)}" aria-label="Método">${METODOS.map((m) => `<option ${m === this.actual.metodo ? "selected" : ""}>${m}</option>`).join("")}</select>
-          <input data-campo="url" class="vh-url" value="${esc(this.actual.url)}" placeholder="https://api.ejemplo.com/recurso o {{base}}/ruta" spellcheck="false" aria-label="Dirección">
+          <input data-campo="url" class="vh-url" value="${esc(this.actual.url)}" placeholder="https://api.ejemplo.com/recurso · wss://api.ejemplo.com/socket" spellcheck="false" aria-label="Dirección">
           ${this.viaCtl ? `<select data-via class="vh-via-sel" title="Desde dónde sale la petición" aria-label="Enviar desde">${[["auto", "🔀 Automático"], ["servidor", "☁️ Nube"], ["equipo", "💻 Mi equipo"]].map(([v, t]) => `<option value="${v}" ${this.viaCtl.valor() === v ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
-          <button type="submit" class="btn pri vh-enviar">Enviar ▶</button>
+          ${this.enviando === this.sel ? '<button type="button" class="btn peligro vh-enviar" data-accion="cancelar-envio">Cancelar ■</button>' : '<button type="submit" class="btn pri vh-enviar">Enviar ▶</button>'}
         </form>
         <div class="vh-nombre"><input data-campo="nombre" value="${esc(this.actual.nombre)}" aria-label="Nombre de la petición" placeholder="Nombre de la petición">
           <select class="btn sm ghost vh-codigo" data-codigo title="Copiar como código" aria-label="Copiar como código"><option value="">&lt;/&gt; Código</option><option value="curl">Copiar como curl</option><option value="fetch">Copiar como fetch (JS)</option><option value="python">Copiar como Python</option></select><button type="button" class="btn sm ghost" data-accion="duplicar" title="Duplicar">⧉</button><button type="button" class="btn sm ghost" data-accion="borrar" title="Borrar petición">🗑</button></div>
@@ -305,23 +332,25 @@ export class VisorHTTP {
     const b = h.v.match(/^Bearer\s+(.*)$/i); if (b) return { tipo: "bearer", token: b[1] };
     const ba = h.v.match(/^Basic\s+(.*)$/i);
     if (ba) { let u = "", c = ""; try { const t = /\{\{/.test(ba[1]) ? ba[1] : atob(ba[1]); [u, ...c] = t.split(":"); c = c.join(":"); } catch { /* nada */ } return { tipo: "basic", usuario: u, clave: c }; }
+    if (/^OAuth2\b/i.test(h.v)) return { tipo: "oauth", token: h.v.replace(/^OAuth2\s+/i, "") };
     return { tipo: "otra", valor: h.v };
   }
   #ponerAuth(a) {
     this.actual.cabeceras = this.actual.cabeceras.filter((c) => c.k.toLowerCase() !== "authorization");
     if (a.tipo === "bearer") this.actual.cabeceras.push({ k: "Authorization", v: `Bearer ${a.token || ""}`, on: true });
     else if (a.tipo === "basic") { const t = `${a.usuario || ""}:${a.clave || ""}`; this.actual.cabeceras.push({ k: "Authorization", v: `Basic ${/\{\{/.test(t) ? t : btoa(unescape(encodeURIComponent(t)))}`, on: true }); }
+    else if (a.tipo === "oauth") this.actual.cabeceras.push({ k: "Authorization", v: `Bearer ${a.token || ""}`, on: true });
   }
   #pintarPanel() {
     const c = this.raiz.querySelector("[data-panel]");
     if (!c) return;
     const p = this.actual;
     if (this.pestana === "parametros") c.innerHTML = this.#kv(this.#parametros(), "par") + '<p class="vh-ayuda">Se agregan a la dirección después de «?». Puedes usar {{variables}}.</p>';
-    else if (this.pestana === "cabeceras") c.innerHTML = this.#kv(p.cabeceras, "cab") + '<p class="vh-ayuda">Ejemplos: Content-Type: application/json · Accept: application/json. Desmarca uno para dejarlo guardado sin enviarlo.</p>';
+    else if (this.pestana === "cabeceras") c.innerHTML = this.#kv(p.cabeceras, "cab") + '<p class="vh-ayuda">Ejemplos: Content-Type: application/json · Accept: application/json. Para recibir eventos en vivo, usa Accept: text/event-stream en una petición GET. Desmarca uno para dejarlo guardado sin enviarlo.</p>';
     else if (this.pestana === "cuerpo") {
       const sinCuerpo = ["GET", "HEAD"].includes(p.metodo);
       const tc = tipoCuerpo(p);
-      const tipos = [["ninguno", "Ninguno"], ["json", "JSON"], ["form", "x-www-form-urlencoded"], ["texto", "Texto"]];
+      const tipos = [["ninguno", "Ninguno"], ["json", "JSON"], ["graphql", "GraphQL"], ["form", "x-www-form-urlencoded"], ["multipart", "Multipart"], ["texto", "Texto"]];
       const form = tc === "form" ? p.cuerpo.split("&").filter(Boolean).map((par) => { const [k, ...v] = par.split("="); const d = (t) => { try { return decodeURIComponent(t.replace(/\+/g, " ")); } catch { return t; } }; return { k: d(k), v: d(v.join("=")), on: true }; }) : [];
       c.innerHTML = `${sinCuerpo ? `<p class="vh-ayuda">Las peticiones ${p.metodo} no llevan cuerpo. Cambia a POST, PUT o PATCH para enviar datos.</p>` : ""}
         <div class="vh-tipos-cuerpo" role="radiogroup">${tipos.map(([v, t]) => `<label><input type="radio" name="vh-tc" value="${v}" data-tipo-cuerpo ${tc === v ? "checked" : ""} ${sinCuerpo ? "disabled" : ""}> ${t}</label>`).join("")}</div>
@@ -330,8 +359,9 @@ export class VisorHTTP {
       this.#estadoJson();
     } else if (this.pestana === "auth") {
       const a = this.#auth();
-      c.innerHTML = `<div class="vh-auth"><label>Tipo <select data-auth="tipo">${[["ninguna", "Sin autorización"], ["bearer", "Bearer Token (JWT)"], ["basic", "Usuario y contraseña (Basic)"]].map(([v, t]) => `<option value="${v}" ${a.tipo === v ? "selected" : ""}>${t}</option>`).join("")}${a.tipo === "otra" ? '<option value="otra" selected>Otra (en Encabezados)</option>' : ""}</select></label>
+      c.innerHTML = `<div class="vh-auth"><label>Tipo <select data-auth="tipo">${[["ninguna", "Sin autorización"], ["bearer", "Bearer Token (JWT)"], ["oauth", "OAuth2 (token de acceso)"], ["basic", "Usuario y contraseña (Basic)"]].map(([v, t]) => `<option value="${v}" ${a.tipo === v ? "selected" : ""}>${t}</option>`).join("")}${a.tipo === "otra" ? '<option value="otra" selected>Otra (en Encabezados)</option>' : ""}</select></label>
         ${a.tipo === "bearer" ? `<label>Token <input data-auth="token" value="${esc(a.token)}" placeholder="eyJhbGciOi… o {{token}}" spellcheck="false"></label>` : ""}
+        ${a.tipo === "oauth" ? `<label>Token de acceso <input data-auth="token" value="${esc(a.token)}" placeholder="{{oauth_token}}" spellcheck="false"></label><p class="vh-ayuda">Usa el token obtenido por tu proveedor OAuth2. Evita pegar secretos permanentes en colecciones compartidas.</p>` : ""}
         ${a.tipo === "basic" ? `<label>Usuario <input data-auth="usuario" value="${esc(a.usuario)}"></label><label>Contraseña <input data-auth="clave" type="password" value="${esc(a.clave)}"></label>` : ""}
         <p class="vh-ayuda">💡 Guarda el token en una variable (@token = …) para usarlo en todas las peticiones como {{token}}.</p></div>`;
     } else c.innerHTML = `<label class="vh-op"><input type="checkbox" data-verificar ${this.verificar ? "checked" : ""}> Verificar el certificado HTTPS (desactívalo solo para tu servidor de pruebas con certificado propio)</label>
@@ -351,8 +381,17 @@ export class VisorHTTP {
     const c = this.raiz.querySelector("[data-respuesta]");
     if (!c) return;
     const r = this.respuestas.get(this.sel);
-    if (this.enviando === this.sel) { c.innerHTML = '<div class="vh-esperando"><span class="vh-spin"></span>Enviando…</div>'; return; }
+    if (this.enviando === this.sel && !r?.streaming) { c.innerHTML = '<div class="vh-esperando"><span class="vh-spin"></span>Enviando…</div>'; return; }
     if (!r) { c.innerHTML = '<div class="vh-vacio-caja"><span class="vh-vacio-ico" aria-hidden="true">⚡</span><b>Aquí verás la respuesta</b><p class="vh-ayuda">Escribe la dirección y pulsa <b>Enviar</b> (o Ctrl+Enter). Funciona en la nube (tu servidor de Trabajo en localhost y APIs de internet) y conectado a tu equipo (tu localhost y tu red).</p></div>'; return; }
+    if (r.websocket) {
+      c.innerHTML = `<div class="vh-resp-cab"><span class="vh-st s2">${r.conectado ? "WebSocket conectado" : "WebSocket cerrado"}</span><span>${esc(r.via || "Conexión desde este navegador")}</span>
+        <button type="button" class="btn sm peligro" data-accion="ws-cerrar" ${r.conectado ? "" : "disabled"}>Cerrar</button></div>
+        ${r.errorStream ? `<p class="vh-error">${esc(r.errorStream)}</p>` : ""}
+        <pre class="vh-pre vh-ws-mensajes" aria-live="polite">${esc(r.texto || "Esperando mensajes…")}</pre>
+        <form class="vh-ws-enviar" data-ws-form><input data-ws-mensaje autocomplete="off" placeholder="Mensaje de texto" aria-label="Mensaje WebSocket"><button class="btn pri sm" type="submit" ${r.conectado ? "" : "disabled"}>Enviar</button></form>
+        <p class="vh-ayuda">El navegador no permite encabezados HTTP personalizados en WebSocket; usa el selector Sec-WebSocket-Protocol si el servidor lo requiere.</p>`;
+      return;
+    }
     if (r.error) { c.innerHTML = `<div class="vh-error"><b>No hubo respuesta</b><p>${esc(r.error)}</p></div>`; return; }
     const tipo = (r.cabeceras.find(([k]) => k.toLowerCase() === "content-type")?.[1] || "").toLowerCase();
     const texto = r.texto;
@@ -363,35 +402,114 @@ export class VisorHTTP {
       : this.vistaResp === "vista" && esImg ? `<div class="vh-img"><img src="${r.urlImg}" alt="Imagen de la respuesta"></div>`
         : this.vistaResp === "vista" && esHtml ? `<iframe class="vh-iframe" sandbox="" srcdoc="${esc(texto)}" title="Vista de la respuesta"></iframe>`
           : this.vistaResp === "bonito" && bonito ? `<pre class="vh-pre">${bonito}</pre>` : `<pre class="vh-pre">${esc(texto.length > 400000 ? texto.slice(0, 400000) + "\n… (recortado)" : texto)}</pre>`;
-    c.innerHTML = `<div class="vh-resp-cab"><span class="vh-st s${String(r.status)[0]}">${r.status} ${esc(r.razon || "")}</span><span>⏱ ${r.ms} ms</span><span>📦 ${tamano(r.bytes)}</span><span class="vh-via" title="Quién hizo la petición">${esc(r.via)}</span>${r.truncado ? '<span class="vh-ayuda mal">Respuesta recortada (muy grande)</span>' : ""}
+    c.innerHTML = `<div class="vh-resp-cab"><span class="vh-st s${String(r.status)[0]}">${r.status} ${esc(r.razon || "")}</span><span>${r.streaming ? "● En vivo" : `⏱ ${r.ms} ms`}</span><span>📦 ${tamano(r.bytes)}</span><span class="vh-via" title="Quién hizo la petición">${esc(r.via)}</span>${r.errorStream ? `<span class="vh-ayuda mal">${esc(r.errorStream)}</span>` : ""}${r.truncado ? '<span class="vh-ayuda mal">Respuesta recortada (muy grande)</span>' : ""}
         <span class="vh-resp-tabs">${[["bonito", "Bonito"], ["crudo", "Crudo"], ...(esImg || esHtml ? [["vista", "Vista"]] : []), ["cabeceras", `Encabezados ${r.cabeceras.length}`]].map(([k, t]) => `<button type="button" data-vresp="${k}" class="${this.vistaResp === k ? "on" : ""}">${t}</button>`).join("")}
         <button type="button" data-accion="copiar-resp" title="Copiar la respuesta">⧉</button></span></div>${cuerpo}`;
   }
 
   // -------------------------------------------------------------------------------------- acciones ----
   async #enviar() {
+    if (this.enviando !== null && this.enviando !== undefined) return;
     const i = this.sel;
     const pet = prepararPeticion(this.actual, this.col.variables);
+    if (/^wss?:\/\//i.test(pet.url)) {
+      await this.#abrirWebSocket(i, pet);
+      return;
+    }
     if (!/^https?:\/\//i.test(pet.url)) { this.respuestas.set(i, { error: /\{\{/.test(pet.url) ? `Falta definir una variable de la dirección: ${pet.url.match(/\{\{[^}]+\}\}/)[0]}` : "La dirección debe empezar con http:// o https://" }); this.#pintarRespuesta(); return; }
-    this.enviando = i; this.#pintarRespuesta();
+    this.enviando = i;
+    this.controlEnvio = new AbortController();
+    const streamSSE = pet.metodo === "GET" && pet.cabeceras.some(([k, v]) => k.toLowerCase() === "accept" && /text\/event-stream/i.test(v));
+    this.temporizadorEnvio = setTimeout(() => this.controlEnvio?.abort("timeout"), streamSSE ? 330000 : 30000);
+    this.#pintar();
     const inicio = performance.now();
     try {
-      const r = await this.enviarFn({ ...pet, verificar: this.verificar });
-      const bytes = r.cuerpo instanceof Uint8Array ? r.cuerpo : new Uint8Array(r.cuerpo || []);
+      const r = await this.enviarFn({ ...pet, verificar: this.verificar, signal: this.controlEnvio.signal });
       const tipo = (r.cabeceras.find(([k]) => k.toLowerCase() === "content-type")?.[1] || "");
-      const viejo = this.respuestas.get(i); if (viejo?.urlImg) URL.revokeObjectURL(viejo.urlImg);
-      this.respuestas.set(i, { ...r, bytes: bytes.length, texto: new TextDecoder().decode(bytes), ms: r.ms ?? Math.round(performance.now() - inicio),
-        urlImg: /^image\//i.test(tipo) ? URL.createObjectURL(new Blob([bytes], { type: tipo })) : null });
+      if (r.stream) {
+        const lector = r.stream.getReader(), dec = new TextDecoder();
+        let texto = "", bytes = 0, ultimaPintada = 0;
+        const actualizar = (streaming) => {
+          this.respuestas.set(i, { ...r, bytes, texto, streaming, ms: Math.round(performance.now() - inicio) });
+          const ahora = performance.now();
+          if (this.sel === i && (!streaming || ahora - ultimaPintada >= 500)) {
+            ultimaPintada = ahora;
+            this.#pintarRespuesta();
+          }
+        };
+        actualizar(true);
+        for (;;) {
+          const { value, done } = await lector.read();
+          if (done) break;
+          bytes += value.byteLength;
+          texto += dec.decode(value, { stream: true });
+          actualizar(true);
+        }
+        texto += dec.decode();
+        actualizar(false);
+      } else {
+        const bytes = r.cuerpo instanceof Uint8Array ? r.cuerpo : new Uint8Array(r.cuerpo || []);
+        const viejo = this.respuestas.get(i); if (viejo?.urlImg) URL.revokeObjectURL(viejo.urlImg);
+        this.respuestas.set(i, { ...r, bytes: bytes.length, texto: new TextDecoder().decode(bytes), ms: r.ms ?? Math.round(performance.now() - inicio),
+          urlImg: /^image\//i.test(tipo) ? URL.createObjectURL(new Blob([bytes], { type: tipo })) : null });
+      }
       if (this.vistaResp === "vista" && !/^image\/|html/i.test(tipo)) this.vistaResp = "bonito";
       anotarHistorial({ metodo: this.actual.metodo, url: this.actual.url, cabeceras: this.actual.cabeceras, cuerpo: this.actual.cuerpo, status: r.status, ms: r.ms, t: Date.now() });
     } catch (e) {
-      this.respuestas.set(i, { error: e.message || String(e) });
+      const cancelada = e?.name === "AbortError" || this.controlEnvio?.signal.aborted;
+      const parcial = this.respuestas.get(i);
+      if (parcial?.streaming) this.respuestas.set(i, { ...parcial, streaming: false, errorStream: cancelada ? "Flujo cancelado." : e.message || String(e) });
+      else this.respuestas.set(i, { error: cancelada ? "Petición cancelada o agotó el tiempo de espera." : e.message || String(e) });
       anotarHistorial({ metodo: this.actual.metodo, url: this.actual.url, cabeceras: this.actual.cabeceras, cuerpo: this.actual.cuerpo, status: 0, t: Date.now() });
     }
+    clearTimeout(this.temporizadorEnvio);
+    this.temporizadorEnvio = null;
+    this.controlEnvio = null;
     this.#pintarHistorial();
     this.enviando = null;
-    if (this.sel === i) this.#pintarRespuesta();
+    if (this.sel === i) this.#pintar();
     this.#pintarLista();
+  }
+  async #abrirWebSocket(i, pet) {
+    if (this.webSocket) this.webSocket.close(1000, "Nueva conexión");
+    const subprotocolos = pet.cabeceras.filter(([k]) => k.toLowerCase() === "sec-websocket-protocol")
+      .flatMap(([, v]) => v.split(",").map((x) => x.trim()).filter(Boolean));
+    if (pet.cabeceras.some(([k]) => ["authorization", "cookie"].includes(k.toLowerCase()))) {
+      this.respuestas.set(i, { error: "Por seguridad, el navegador no permite enviar Authorization o Cookie como encabezados WebSocket. Usa un token de subprotocolo si tu servidor lo admite." });
+      this.#pintarRespuesta();
+      return;
+    }
+    this.enviando = i;
+    this.#pintar();
+    try {
+      const ws = this.abrirWebSocketFn
+        ? await this.abrirWebSocketFn({ url: pet.url, protocolos: subprotocolos })
+        : new WebSocket(pet.url, subprotocolos);
+      this.webSocket = ws;
+      const agregarTexto = (anterior, nuevo) => `${anterior || ""}${nuevo}`.slice(-200000);
+      const estado = (cambios = {}) => {
+        const anterior = this.respuestas.get(i) || {};
+        this.respuestas.set(i, { ...anterior, websocket: true, conectado: ws.readyState === WebSocket.OPEN, texto: anterior.texto || "", via: ws.__ccVia || "Conexión WebSocket desde este navegador", ...cambios });
+        if (this.sel === i) this.#pintarRespuesta();
+        this.#pintarLista();
+      };
+      estado({ texto: `Conectando a ${pet.url}…\n` });
+      ws.addEventListener("open", () => estado({ conectado: true, texto: `Conectado a ${pet.url}\n` }));
+      ws.addEventListener("message", (e) => {
+        const actual = this.respuestas.get(i) || {};
+        const mensaje = typeof e.data === "string" ? e.data : `[mensaje binario: ${e.data?.size ?? e.data?.byteLength ?? 0} bytes]`;
+        estado({ conectado: true, texto: agregarTexto(actual.texto, `${mensaje}\n`) });
+      });
+      ws.addEventListener("error", () => estado({ conectado: false, errorStream: "No se pudo completar la conexión WebSocket." }));
+      ws.addEventListener("close", (e) => {
+        estado({ conectado: false, errorStream: e.code === 1000 ? "" : `Conexión cerrada (${e.code})${e.reason ? `: ${e.reason}` : ""}` });
+        if (this.webSocket === ws) this.webSocket = null;
+      });
+    } catch (e) {
+      this.respuestas.set(i, { error: e.message || String(e) });
+    }
+    this.enviando = null;
+    this.#pintar();
   }
   #clic(e) {
     const t = e.target.closest("[data-boton],[data-sel],[data-pestana],[data-accion],[data-vresp],[data-quitar-par],[data-quitar-cab],[data-quitar-var],[data-quitar-form],[data-hist-i]");
@@ -411,7 +529,9 @@ export class VisorHTTP {
     if (t.dataset.quitarCab !== undefined) { this.actual.cabeceras.splice(Number(t.dataset.quitarCab), 1); this.#guardar(); this.#pintar(); return; }
     if (t.dataset.quitarVar !== undefined) { this.col.variables.splice(Number(t.dataset.quitarVar), 1); this.#guardar(); this.#pintarVars(); return; }
     const a = t.dataset.accion;
-    if (a === "nueva") { this.col.peticiones.push({ nombre: "Nueva petición", metodo: "GET", url: this.col.variables.some((v) => v.nombre === "base") ? "{{base}}/" : "http://localhost:8000/", cabeceras: [], cuerpo: "" }); this.sel = this.col.peticiones.length - 1; this.#guardar(); this.#pintar(); this.raiz.querySelector('[data-campo="url"]')?.focus(); }
+    if (a === "cancelar-envio") { this.controlEnvio?.abort("cancel"); this.aviso("Cancelando petición…"); }
+    else if (a === "ws-cerrar") { this.webSocket?.close(1000, "Cerrado desde Trabajo"); this.webSocket = null; }
+    else if (a === "nueva") { this.col.peticiones.push({ nombre: "Nueva petición", metodo: "GET", url: this.col.variables.some((v) => v.nombre === "base") ? "{{base}}/" : "http://localhost:8000/", cabeceras: [], cuerpo: "" }); this.sel = this.col.peticiones.length - 1; this.#guardar(); this.#pintar(); this.raiz.querySelector('[data-campo="url"]')?.focus(); }
     else if (a === "duplicar") { this.col.peticiones.splice(this.sel + 1, 0, structuredClone({ ...this.actual, nombre: `${this.actual.nombre} (copia)` })); this.sel += 1; this.#guardar(); this.#pintar(); }
     else if (a === "borrar") { if (this.col.peticiones.length > 1) { this.col.peticiones.splice(this.sel, 1); this.respuestas.clear(); this.sel = Math.max(0, this.sel - 1); this.#guardar(); this.#pintar(); } }
     else if (a === "par-nuevo") { const l = this.#parametros(); l.push({ k: "parametro", v: "", on: true }); this.#ponerParametros(l); this.#guardar(); this.#pintarPanel(); }
@@ -425,6 +545,22 @@ export class VisorHTTP {
   }
   #entrada(e) {
     const el = e.target;
+    if (el.matches("[data-ws-form]") && e.type === "submit") {
+      e.preventDefault();
+      const mensaje = this.raiz.querySelector("[data-ws-mensaje]");
+      if (this.webSocket?.readyState === WebSocket.OPEN && mensaje?.value) {
+        if (new TextEncoder().encode(mensaje.value).byteLength > 65536) {
+          this.aviso("El mensaje supera el límite de 64 KB.", "error");
+          return;
+        }
+        this.webSocket.send(mensaje.value);
+        const r = this.respuestas.get(this.sel) || {};
+        this.respuestas.set(this.sel, { ...r, texto: `${r.texto || ""}→ ${mensaje.value}\n`.slice(-200000) });
+        mensaje.value = "";
+        this.#pintarRespuesta();
+      }
+      return;
+    }
     if (e.type === "change" && !el.matches("select, input[type=checkbox]")) return;
     const campo = el.dataset.campo;
     if (campo) {
@@ -458,6 +594,8 @@ export class VisorHTTP {
       if (v === "ninguno") p.cuerpo = "";
       else if (v === "json") { p.cabeceras.push({ k: "Content-Type", v: "application/json", on: true }); if (!/^\s*[[{]/.test(p.cuerpo)) p.cuerpo = "{\n  \n}"; }
       else if (v === "form") { p.cabeceras.push({ k: "Content-Type", v: "application/x-www-form-urlencoded", on: true }); if (/^\s*[[{]/.test(p.cuerpo)) { try { p.cuerpo = new URLSearchParams(Object.entries(JSON.parse(p.cuerpo)).map(([k, x]) => [k, typeof x === "object" ? JSON.stringify(x) : String(x)])).toString(); } catch { p.cuerpo = ""; } } }
+      else if (v === "graphql") { p.cabeceras.push({ k: "Content-Type", v: "application/json", on: true }); p.cabeceras.push({ k: "Accept", v: "application/json", on: true }); if (!p.cuerpo.trim()) p.cuerpo = '{\n  "query": "query { usuarios { id nombre } }",\n  "variables": {}\n}'; }
+      else if (v === "multipart") { p.cabeceras.push({ k: "Content-Type", v: "multipart/form-data", on: true }); if (!p.cuerpo.trim()) p.cuerpo = '[\n  { "name": "campo", "value": "texto" }\n]'; }
       else p.cabeceras.push({ k: "Content-Type", v: "text/plain; charset=utf-8", on: true });
       this.#guardar(); this.#pintar(); return;
     }

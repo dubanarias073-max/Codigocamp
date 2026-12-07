@@ -123,7 +123,7 @@ api("/api/eventos/").then(({ eventos }) => {
   const caja = document.createElement("section");
   caja.id = "eventos";
   caja.className = "rc-eventos";
-  caja.innerHTML = `<h2>🎉 Eventos de temporada</h2>${eventos.map((e) => {
+  caja.innerHTML = `<h2>Eventos de temporada</h2>${eventos.map((e) => {
     const pct = Math.min(100, Math.round(e.xp / e.meta * 100));
     const fecha = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es", { day: "numeric", month: "long" });
     return `<article class="rc-evento${e.activo ? "" : " pronto"}" style="--c1:${esc(e.colores[0])};--c2:${esc(e.colores[1])};--c3:${esc(e.colores[2])}">

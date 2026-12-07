@@ -21,7 +21,18 @@ BENEFICIOS = [
     {"clave": "diamantes", "icono": "💎", "titulo": "10.000 diamantes de regalo", "texto": "+10.000 diamantes cada vez que activas o renuevas Premium."},
     {"clave": "duelos", "icono": "⚔️", "titulo": "Duelos sin tope", "texto": "Ten abiertos todos los duelos que quieras con tus amigos."},
     {"clave": "insignia", "icono": "👑", "titulo": "Insignia Premium", "texto": "Tu perfil muestra la corona y apoyas que CódigoCamp siga creciendo."},
+    {"clave": "cofre", "icono": "🎁", "titulo": "Cofre Premium diario", "texto": "Cada día: +30 diamantes y +25 de polvo de estrella. Cada semana: 2 sobres de cartas gratis."},
+    {"clave": "finde", "icono": "⚡", "titulo": "XP doble los fines de semana", "texto": "Sábados y domingos todo lo que haces da el doble de XP."},
+    {"clave": "minijuegos", "icono": "🎮", "titulo": "Más minijuegos con premio", "texto": "12 partidas con premio al día en vez de 6."},
+    {"clave": "mazo", "icono": "🃏", "titulo": "Una carta más en tu mazo", "texto": "Pon 4 cartas con poderes en vez de 3 (más XP, diamantes, vidas…)."},
 ]
+COFRE_DIAMANTES, COFRE_POLVO, COFRE_SOBRES_SEMANA = 30, 25, 2
+
+
+def cofre_valores():
+    """Lo que trae el cofre Premium (el administrador lo puede cambiar en Minijuegos)."""
+    c = ajuste("premium_cofre", None) or {}
+    return {"diamantes": int(c.get("diamantes", COFRE_DIAMANTES)), "polvo": int(c.get("polvo", COFRE_POLVO)), "sobres": int(c.get("sobres", COFRE_SOBRES_SEMANA))}
 DIAMANTES_REGALO = 10000
 TOPE_SALVARRACHAS_PREMIUM = 5
 

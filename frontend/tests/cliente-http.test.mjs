@@ -34,6 +34,13 @@ test("lee un archivo .http como REST Client de VS Code", () => {
   assert.deepEqual([d.metodo, d.url], ["GET", "https://jsonplaceholder.typicode.com/todos/1"], "sin método = GET");
 });
 
+test("reconoce peticiones WebSocket y conserva el subprotocolo", () => {
+  const c = parsearHttp("### Eventos en vivo\nGET wss://api.example.com/events\nSec-WebSocket-Protocol: json, auth-token\n");
+  assert.equal(c.peticiones.length, 1);
+  assert.equal(c.peticiones[0].url, "wss://api.example.com/events");
+  assert.deepEqual(prepararPeticion(c.peticiones[0], []).cabeceras, [["Sec-WebSocket-Protocol", "json, auth-token"]]);
+});
+
 test("escribir y volver a leer no pierde nada", () => {
   const c = parsearHttp(EJEMPLO);
   const otra = parsearHttp(serializarHttp(c));
@@ -52,6 +59,26 @@ test("variables, cabeceras apagadas y Content-Type automático", () => {
   assert.match(sustituir("{{$timestamp}}", []), /^\d{10}$/);
   assert.equal(sustituir("{{a}}", [{ nombre: "a", valor: "{{b}}" }, { nombre: "b", valor: "2" }]), "2");
   assert.equal(sustituir("{{a}}", [{ nombre: "a", valor: "{{a}}" }]), "{{a}}", "una variable que se nombra a sí misma no se cuelga");
+});
+
+test("GraphQL y multipart quedan listos para enviar", () => {
+  const graphql = prepararPeticion({
+    metodo: "POST",
+    url: "https://api.example/graphql",
+    cabeceras: [{ k: "Content-Type", v: "application/json", on: true }],
+    cuerpo: '{"query":"query { ping }","variables":{}}',
+  }, []);
+  assert.equal(graphql.cabeceras[0][1], "application/json");
+  assert.match(graphql.cuerpo, /ping/);
+  const multipart = prepararPeticion({
+    metodo: "POST",
+    url: "https://api.example/upload",
+    cabeceras: [{ k: "Content-Type", v: "multipart/form-data", on: true }],
+    cuerpo: '[{"name":"texto","value":"hola"}]',
+  }, []);
+  assert.match(multipart.cabeceras[0][1], /^multipart\/form-data; boundary=codigoCamp-/);
+  assert.match(multipart.cuerpo, /name="texto"/);
+  assert.match(multipart.cuerpo, /hola/);
 });
 
 test("curl y JSON bonito escapan bien", () => {

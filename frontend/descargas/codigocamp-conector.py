@@ -35,6 +35,7 @@ import argparse
 import getpass
 import base64
 import glob
+import importlib.util
 import shlex
 import json
 import os
@@ -55,7 +56,7 @@ import urllib.request
 SERVIDOR = "%SERVIDOR%"   # al descargarlo desde CódigoCamp ya viene con la dirección correcta
 CONFIG = os.path.join(os.path.expanduser("~"), ".codigocamp-conector.json")
 WINDOWS = os.name == "nt"
-VERSION_CONECTOR = 14
+VERSION_CONECTOR = 17
 
 # Explorador de archivos del sistema con tkinter (se ejecuta aparte para no trabar el Conector).
 DIALOGO_TK = r"""
@@ -70,7 +71,7 @@ else:
 r.destroy()
 sys.stdout.buffer.write(os.path.normpath(p).encode("utf-8") if p else b"")
 """          # sube cuando el Conector aprende algo nuevo (Trabajo avisa si el tuyo es viejo)
-CAPACIDADES = ["pty", "partes", "ws", "actualizar"]
+CAPACIDADES = ["pty", "partes", "ws", "actualizar", "http_sse", "ws_cliente", "dap_python"]
 OCULTAS = {".git", ".hg", ".svn"}   # nunca se muestran (como en un editor profesional)
 IGNORAR = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".dart_tool", "target"}
 MAX_TRAER = 2_000_000   # bytes por archivo al traer la carpeta a Trabajo
@@ -78,12 +79,54 @@ INACTIVIDAD = 30 * 60   # se cierra solo tras 30 minutos sin órdenes
 MAX_LEER = 30_000_000   # bytes por archivo en una sola lectura; los más grandes viajan por partes (leer_parte)
 PARTE = 8 * 1024 * 1024  # tamaño de cada parte de un archivo grande (hasta 1 GB por archivo, como en CódigoCamp)
 MAX_LISTAR = 1_000_000  # archivos que se listan de la carpeta abierta (como en un editor profesional: tu disco es el límite)
+MAX_HTTP_STREAMS = 5
+MAX_HTTP_STREAM_BYTES = 10 * 1024 * 1024
+MAX_HTTP_STREAM_SECONDS = 300
+MAX_WS_STREAMS = 3
+MAX_WS_MENSAJE = 64 * 1024
+MAX_WS_BUFFER = 1024 * 1024
+MAX_WS_SEGUNDOS = 1800
+MAX_DAP_SESIONES = 2
+MAX_DAP_MENSAJE = 2 * 1024 * 1024 + 1024
+MAX_DAP_BUFFER = 4 * 1024 * 1024
+MAX_DAP_SEGUNDOS = 1800
 # Lo que el antivirus revisa sí o sí (aunque sea texto): programas, scripts e instaladores
 EJECUTABLES = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".psm1", ".vbs", ".vbe", ".wsf", ".hta", ".jar", ".apk",
                ".dll", ".sys", ".lnk", ".sh", ".command", ".app", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".run", ".bin", ".elf",
                ".docm", ".xlsm", ".pptm", ".iso", ".img"}
 GIT_PERMITIDOS = {"status", "add", "restore", "commit", "switch", "branch", "init", "log", "show", "diff", "rev-parse", "stash",
                   "checkout", "remote", "config", "reset", "merge", "fetch", "tag", "ls-files"}
+
+
+def _dap_debugpy_lib():
+    candidatos = []
+    spec = importlib.util.find_spec("debugpy")
+    if spec and spec.origin:
+        candidatos.append(os.path.dirname(os.path.dirname(os.path.realpath(spec.origin))))
+    casa = os.path.expanduser("~")
+    for editor in (".vscode", ".vscode-insiders", ".vscode-oss"):
+        candidatos.extend(glob.glob(os.path.join(casa, editor, "extensions", "ms-python.debugpy-*", "bundled", "libs")))
+    candidatos = [p for p in candidatos if os.path.isfile(os.path.join(p, "debugpy", "adapter", "__main__.py"))]
+    return max(candidatos, key=os.path.getmtime) if candidatos else ""
+
+
+def _dap_adaptadores():
+    debugpy = bool(_dap_debugpy_lib())
+    return [
+        {"lenguaje": "python", "disponible": debugpy, "adaptador": "debugpy" if debugpy else "",
+         "detalle": "" if debugpy else "Instala manualmente la extensión Python de VS Code con debugpy o habilita un entorno que ya lo tenga."},
+        {"lenguaje": "node", "disponible": False, "adaptador": "",
+         "detalle": "No se encontró un adaptador JavaScript DAP independiente utilizable por el Conector."},
+        {"lenguaje": "java", "disponible": False, "adaptador": "",
+         "detalle": "No se encontró un adaptador DAP de Java instalado."},
+        {"lenguaje": "cpp", "disponible": False, "adaptador": "",
+         "detalle": "No se encontró un adaptador DAP de C/C++ instalado."},
+        {"lenguaje": "go", "disponible": False, "adaptador": "",
+         "detalle": "No se encontró Delve (dlv), el adaptador DAP de Go."},
+        {"lenguaje": "rust", "disponible": False, "adaptador": "",
+         "detalle": "No se encontró CodeLLDB, el adaptador DAP de Rust."},
+    ]
+
 
 # En TU equipo los comandos se ejecutan tal cual (como en un editor profesional): tú eres responsable de lo que corres
 # aquí (Términos, sección 7). El escudo de CódigoCamp protege el SERVIDOR, no frena tu terminal.
@@ -171,12 +214,14 @@ class CanalWS:
     instante y la salida vuelve por el mismo canal, cifrado con TLS cuando CódigoCamp usa https."""
     GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-    def __init__(self, servidor, token, espera=15):
+    def __init__(self, servidor, token=None, espera=15, destino=False, protocolos=()):
         import hashlib
         import socket
         import ssl
-        u = urllib.parse.urlsplit(servidor.rstrip("/") + "/api/conector/agente/ws")
-        seguro = u.scheme == "https"
+        u = urllib.parse.urlsplit(servidor if destino else servidor.rstrip("/") + "/api/conector/agente/ws")
+        seguro = u.scheme in {"https", "wss"}
+        if destino and (u.scheme not in {"ws", "wss"} or not u.hostname or u.username or u.password or u.fragment):
+            raise OSError("La dirección WebSocket debe usar ws:// o wss:// y no incluir credenciales.")
         puerto = u.port or (443 if seguro else 80)
         crudo = socket.create_connection((u.hostname, puerto), timeout=espera)
         # Sin esperas de Nagle: cada tecla y cada eco salen al instante (la terminal se siente local)
@@ -187,9 +232,14 @@ class CanalWS:
         self.sock = _contexto_tls().wrap_socket(crudo, server_hostname=u.hostname) if seguro else crudo
         clave = base64.b64encode(os.urandom(16)).decode()
         host = u.hostname + ("" if u.port is None else f":{u.port}")
-        self.sock.sendall((f"GET {u.path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                           f"Sec-WebSocket-Key: {clave}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer {token}\r\n"
-                           f"User-Agent: CodigoCampConector/1.1\r\nOrigin: {u.scheme}://{host}\r\n\r\n").encode())
+        origen = ("https" if u.scheme in {"https", "wss"} else "http") + "://" + host
+        cabeceras = (f"GET {u.path or '/'}{'?' + u.query if u.query else ''} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     f"Sec-WebSocket-Key: {clave}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: CodigoCampConector/1.1\r\nOrigin: {origen}\r\n")
+        if token:
+            cabeceras += f"Authorization: Bearer {token}\r\n"
+        if protocolos:
+            cabeceras += "Sec-WebSocket-Protocol: " + ", ".join(protocolos) + "\r\n"
+        self.sock.sendall((cabeceras + "\r\n").encode())
         cabecera = b""
         while b"\r\n\r\n" not in cabecera:
             parte = self.sock.recv(4096)
@@ -206,6 +256,11 @@ class CanalWS:
         self.sock.settimeout(None)
         self.lock = threading.Lock()
         self.abierto = True
+        self.max_mensaje = MAX_WS_MENSAJE if destino else 4 * 1024 * 1024
+        self.subprotocolo = next((l.split(":", 1)[1].strip() for l in lineas if l.lower().startswith("sec-websocket-protocol:")), "")
+        if destino and self.subprotocolo and self.subprotocolo not in protocolos:
+            self.cerrar()
+            raise OSError("El servidor eligió un subprotocolo que no se solicitó.")
 
     def _leer(self, n):
         datos = self.resto[:n]
@@ -232,10 +287,19 @@ class CanalWS:
     def enviar(self, texto):
         self._marco(0x1, texto.encode("utf-8"))
 
+    def enviar_binario(self, datos):
+        self._marco(0x2, datos)
+
     def recibir(self):
         """El siguiente mensaje de texto (responde los ping). None si el servidor cerró."""
+        mensaje = self.recibir_mensaje()
+        return mensaje[1].decode("utf-8", "replace") if mensaje else None
+
+    def recibir_mensaje(self):
+        """El siguiente mensaje de texto o binario. None si el servidor cerró."""
         import struct
         partes = []
+        codigo = None
         while True:
             b1, b2 = self._leer(2)
             fin, opcode, n = b1 & 0x80, b1 & 0x0F, b2 & 0x7F
@@ -243,6 +307,8 @@ class CanalWS:
                 n = struct.unpack("!H", self._leer(2))[0]
             elif n == 127:
                 n = struct.unpack("!Q", self._leer(8))[0]
+            if n > self.max_mensaje or sum(map(len, partes)) + n > self.max_mensaje:
+                raise ValueError("El mensaje WebSocket supera el límite permitido.")
             mascara = self._leer(4) if b2 & 0x80 else None
             carga = self._leer(n)
             if mascara:
@@ -255,9 +321,13 @@ class CanalWS:
                 continue
             if opcode == 0xA:
                 continue
+            if opcode in (0x1, 0x2):
+                codigo = opcode
+            if len(partes) >= 1024:
+                raise ValueError("El mensaje WebSocket tiene demasiados fragmentos.")
             partes.append(carga)
             if fin:
-                return b"".join(partes).decode("utf-8", "replace")
+                return (codigo or 0x1, b"".join(partes))
 
     def cerrar(self):
         if self.abierto:
@@ -686,6 +756,12 @@ class Agente:
         self.activo = True
         self.ultima_orden = time.time()
         self._lock_dialogo = threading.Lock()   # el explorador de archivos del sistema, de a uno
+        self._lock_http_streams = threading.Lock()
+        self.http_streams = {}
+        self._lock_ws_streams = threading.Lock()
+        self.ws_streams = {}
+        self._lock_dap = threading.Lock()
+        self.dap_streams = {}
         self.av = Antivirus()
         self.infectados = set()     # rutas relativas que el antivirus marcó (no se listan ni se envían)
 
@@ -936,7 +1012,7 @@ class Agente:
         accion = str(o.get("accion", ""))
         metodo = getattr(self, "fs_" + accion, None) if accion in {"listar", "leer", "escribir", "carpeta", "borrar", "explorar",
                                                                     "nueva", "raiz", "git", "antivirus", "leer_varios", "servicios", "leer_parte", "escribir_parte",
-                                                                    "elegir_nativo", "mostrar", "http"} else None
+                                                                    "elegir_nativo", "mostrar", "http", "websocket", "dap"} else None
         if accion not in {"listar", "antivirus", "servicios"}:   # revisar la carpeta cada pocos segundos no cuenta como «usarlo»
             self.ultima_orden = time.time()
 
@@ -1270,6 +1346,15 @@ class Agente:
     def fs_http(self, o):
         """Cliente HTTP de Trabajo: hace la petición DESDE este equipo (para llegar a tu API en localhost o en tu red).
         Es lo mismo que si escribieras curl en tu terminal; la respuesta vuelve a Trabajo (máx. 8 MB)."""
+        accion_stream = o.get("stream_action")
+        if accion_stream:
+            if accion_stream == "start":
+                return self.fs_http_stream_iniciar(o)
+            if accion_stream == "poll":
+                return self.fs_http_stream_leer(o)
+            if accion_stream == "close":
+                return self.fs_http_stream_cerrar(o)
+            raise ErrorFs("Acción de flujo HTTP no válida.")
         url = str(o.get("url") or "")
         if not re.match(r"^https?://", url, re.I):
             raise ErrorFs("La dirección debe empezar con http:// o https://")
@@ -1304,6 +1389,463 @@ class Agente:
             return {"status": r.status if hasattr(r, "status") else r.code, "razon": getattr(r, "reason", "") or "",
                     "cabeceras": [[k, v] for k, v in r.headers.items()][:200], "cuerpo_b64": base64.b64encode(datos[:8 * 1024 * 1024]).decode(),
                     "truncado": len(datos) > 8 * 1024 * 1024, "ms": round((time.monotonic() - inicio) * 1000), "url": r.geturl() if hasattr(r, "geturl") else url}
+
+    def fs_http_stream_iniciar(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        url = str(o.get("url") or "")
+        partes = urllib.parse.urlsplit(url)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+            raise ErrorFs("Identificador del flujo HTTP no válido.")
+        if partes.scheme not in {"http", "https"} or not partes.hostname or partes.username or partes.password:
+            raise ErrorFs("La dirección SSE debe ser http:// o https:// y no incluir credenciales.")
+        with self._lock_http_streams:
+            ahora = time.monotonic()
+            for ident, flujo in list(self.http_streams.items()):
+                if flujo["fin"] and ahora - flujo["creado"] > 120:
+                    del self.http_streams[ident]
+            if stream_id in self.http_streams:
+                raise ErrorFs("Ese flujo HTTP ya existe.")
+            if len(self.http_streams) >= MAX_HTTP_STREAMS:
+                raise ErrorFs("Hay demasiados flujos HTTP abiertos en este equipo.")
+
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("Accept", "text/event-stream")
+        req.add_header("Accept-Encoding", "identity")
+        req.add_header("User-Agent", "CodigoCamp-Trabajo/1.0")
+        for par in (o.get("cabeceras") or [])[:100]:
+            if isinstance(par, (list, tuple)) and len(par) == 2 and "\n" not in str(par[0]) + str(par[1]) and "\r" not in str(par[0]) + str(par[1]):
+                if str(par[0]).lower() not in {"accept", "accept-encoding", "host", "content-length", "connection"}:
+                    req.add_header(str(par[0])[:200], str(par[1])[:8000])
+        ctx = None
+        if partes.scheme == "https" and o.get("verificar") is False:
+            import ssl
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        try:
+            respuesta = urllib.request.urlopen(req, timeout=30, context=ctx)
+        except urllib.error.HTTPError as e:
+            respuesta = e
+        except urllib.error.URLError as e:
+            motivo = getattr(e, "reason", e)
+            raise ErrorFs(f"No se pudo conectar con {partes.netloc}: {motivo}.")
+        except (socket.timeout, TimeoutError):
+            raise ErrorFs("El servidor no respondió en 30 segundos.")
+        tipo = (respuesta.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if tipo != "text/event-stream":
+            respuesta.close()
+            raise ErrorFs("El servidor no respondió con Content-Type: text/event-stream.")
+        estado = {
+            "respuesta": respuesta, "creado": time.monotonic(), "buffer": bytearray(), "fin": False,
+            "error": "", "lock": threading.Condition(), "status": respuesta.status if hasattr(respuesta, "status") else respuesta.code,
+            "razon": getattr(respuesta, "reason", "") or "", "cabeceras": [[k, v] for k, v in respuesta.headers.items()][:200],
+            "url": respuesta.geturl() if hasattr(respuesta, "geturl") else url,
+        }
+        with self._lock_http_streams:
+            self.http_streams[stream_id] = estado
+        threading.Thread(target=self._leer_http_stream, args=(estado,), daemon=True).start()
+        return {k: estado[k] for k in ("status", "razon", "cabeceras", "url")}
+
+    def _leer_http_stream(self, estado):
+        respuesta = estado["respuesta"]
+        sock = getattr(getattr(respuesta, "fp", None), "raw", None)
+        sock = getattr(sock, "_sock", None)
+        try:
+            if sock:
+                sock.settimeout(15)
+            while time.monotonic() - estado["creado"] < MAX_HTTP_STREAM_SECONDS:
+                try:
+                    bloque = respuesta.read1(16 * 1024)
+                except socket.timeout:
+                    bloque = b": keep-alive\n\n"
+                if not bloque:
+                    break
+                with estado["lock"]:
+                    restante = MAX_HTTP_STREAM_BYTES - len(estado["buffer"])
+                    if restante <= 0:
+                        estado["buffer"].extend(b"\n: salida SSE recortada por el limite de 10 MB\n\n")
+                        break
+                    estado["buffer"].extend(bloque[:restante])
+                    estado["lock"].notify_all()
+                    if len(bloque) > restante:
+                        estado["buffer"].extend(b"\n: salida SSE recortada por el limite de 10 MB\n\n")
+                        break
+            else:
+                with estado["lock"]:
+                    estado["buffer"].extend(b"\n: flujo SSE cerrado por el limite de 5 minutos\n\n")
+        except (OSError, ValueError, urllib.error.URLError) as e:
+            with estado["lock"]:
+                if not estado["fin"]:
+                    estado["error"] = str(e)[:500]
+        finally:
+            respuesta.close()
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+
+    def fs_http_stream_leer(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        desde = o.get("desde", 0)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id) or not isinstance(desde, int) or desde < 0:
+            raise ErrorFs("Posición del flujo HTTP no válida.")
+        with self._lock_http_streams:
+            estado = self.http_streams.get(stream_id)
+        if not estado:
+            raise ErrorFs("Ese flujo HTTP ya no existe.")
+        with estado["lock"]:
+            if desde > len(estado["buffer"]):
+                raise ErrorFs("La posición del flujo HTTP no es válida.")
+            if desde == len(estado["buffer"]) and not estado["fin"]:
+                estado["lock"].wait(8)
+            fin = estado["fin"]
+            datos = bytes(estado["buffer"][desde:desde + 64 * 1024])
+            return {"desde": desde + len(datos), "datos_b64": base64.b64encode(datos).decode(),
+                    "fin": fin, "error": estado["error"], "status": estado["status"], "razon": estado["razon"],
+                    "cabeceras": estado["cabeceras"], "url": estado["url"]}
+
+    def fs_http_stream_cerrar(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        with self._lock_http_streams:
+            estado = self.http_streams.pop(stream_id, None)
+        if estado:
+            estado["respuesta"].close()
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+        return {"cerrado": True}
+
+    def fs_websocket(self, o):
+        accion = o.get("stream_action")
+        if accion == "start":
+            return self.fs_websocket_iniciar(o)
+        if accion == "poll":
+            return self.fs_websocket_leer(o)
+        if accion == "send":
+            return self.fs_websocket_enviar(o)
+        if accion == "close":
+            return self.fs_websocket_cerrar(o)
+        raise ErrorFs("Acción WebSocket no válida.")
+
+    def fs_websocket_iniciar(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        url = str(o.get("url") or "")
+        protocolos = o.get("protocolos") or []
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+            raise ErrorFs("Identificador WebSocket no válido.")
+        if not isinstance(protocolos, list) or len(protocolos) > 20 or any(
+            not isinstance(p, str) or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}", p) for p in protocolos
+        ):
+            raise ErrorFs("Subprotocolos WebSocket no válidos.")
+        with self._lock_ws_streams:
+            ahora = time.monotonic()
+            for ident, flujo in list(self.ws_streams.items()):
+                if flujo["fin"] and ahora - flujo["creado"] > 120:
+                    del self.ws_streams[ident]
+            if stream_id in self.ws_streams:
+                raise ErrorFs("Ese WebSocket ya existe.")
+            if len(self.ws_streams) >= MAX_WS_STREAMS:
+                raise ErrorFs("Hay demasiadas conexiones WebSocket abiertas en este equipo.")
+        try:
+            canal = CanalWS(url, espera=15, destino=True, protocolos=protocolos)
+        except (OSError, ValueError) as e:
+            raise ErrorFs(f"No se pudo abrir WebSocket al servidor indicado: {e}")
+        estado = {
+            "canal": canal, "creado": time.monotonic(), "mensajes": [], "tamano": 0, "fin": False,
+            "error": "", "lock": threading.Condition(), "subprotocolo": canal.subprotocolo,
+            "envios": 0, "ventana_envios": time.monotonic(), "ultimo_poll": time.monotonic(),
+        }
+        with self._lock_ws_streams:
+            self.ws_streams[stream_id] = estado
+        threading.Thread(target=self._leer_websocket, args=(estado,), daemon=True).start()
+        return {"conectado": True, "subprotocolo": estado["subprotocolo"]}
+
+    def _leer_websocket(self, estado):
+        canal = estado["canal"]
+        canal.sock.settimeout(15)
+        try:
+            while time.monotonic() - estado["creado"] < MAX_WS_SEGUNDOS:
+                try:
+                    tipo, datos = canal.recibir_mensaje()
+                except socket.timeout:
+                    if time.monotonic() - estado["ultimo_poll"] > 60:
+                        estado["error"] = "La sesión WebSocket quedó inactiva y se cerró."
+                        break
+                    continue
+                if tipo is None:
+                    break
+                with estado["lock"]:
+                    if estado["tamano"] + len(datos) > MAX_WS_BUFFER or len(estado["mensajes"]) >= 1000:
+                        estado["error"] = "Buffer WebSocket lleno (1 MB); se cerró la conexión."
+                        break
+                    estado["mensajes"].append({"tipo": "texto" if tipo == 0x1 else "binario",
+                                               "datos_b64": base64.b64encode(datos).decode()})
+                    estado["tamano"] += len(datos)
+                    estado["lock"].notify_all()
+        except (OSError, ConnectionError, ValueError) as e:
+            with estado["lock"]:
+                if not estado["fin"]:
+                    estado["error"] = str(e)[:500]
+        finally:
+            canal.cerrar()
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+
+    def fs_websocket_leer(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        desde = o.get("desde", 0)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id) or not isinstance(desde, int) or desde < 0:
+            raise ErrorFs("Cursor WebSocket no válido.")
+        with self._lock_ws_streams:
+            estado = self.ws_streams.get(stream_id)
+        if not estado:
+            raise ErrorFs("Esa conexión WebSocket ya no existe.")
+        with estado["lock"]:
+            if desde > len(estado["mensajes"]):
+                raise ErrorFs("El cursor WebSocket no es válido.")
+            estado["ultimo_poll"] = time.monotonic()
+            if desde == len(estado["mensajes"]) and not estado["fin"]:
+                estado["lock"].wait(5)
+            mensajes = estado["mensajes"][desde:desde + 50]
+            return {"mensajes": mensajes, "desde": desde + len(mensajes), "fin": estado["fin"],
+                    "error": estado["error"], "subprotocolo": estado["subprotocolo"]}
+
+    def fs_websocket_enviar(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        texto = o.get("texto")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id) or not isinstance(texto, str):
+            raise ErrorFs("Mensaje WebSocket no válido.")
+        datos = texto.encode("utf-8")
+        if len(datos) > MAX_WS_MENSAJE:
+            raise ErrorFs("El mensaje supera el límite de 64 KB.")
+        with self._lock_ws_streams:
+            estado = self.ws_streams.get(stream_id)
+        if not estado or estado["fin"]:
+            raise ErrorFs("La conexión WebSocket ya está cerrada.")
+        with estado["lock"]:
+            ahora = time.monotonic()
+            if ahora - estado["ventana_envios"] >= 1:
+                estado["ventana_envios"], estado["envios"] = ahora, 0
+            if estado["envios"] >= 20:
+                raise ErrorFs("Máximo 20 mensajes WebSocket por segundo.")
+            estado["envios"] += 1
+        try:
+            estado["canal"].enviar(texto)
+        except (OSError, ConnectionError) as e:
+            raise ErrorFs(f"No se pudo enviar el mensaje WebSocket: {e}")
+        return {"enviado": True}
+
+    def fs_websocket_cerrar(self, o):
+        stream_id = str(o.get("stream_id") or "")
+        with self._lock_ws_streams:
+            estado = self.ws_streams.pop(stream_id, None)
+        if estado:
+            estado["canal"].cerrar()
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+        return {"cerrado": True}
+
+    def fs_dap(self, o):
+        accion = o.get("stream_action")
+        if accion == "list":
+            return {"adaptadores": _dap_adaptadores()}
+        stream_id = str(o.get("stream_id") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", stream_id):
+            raise ErrorFs("Identificador de sesión DAP no válido.")
+        if accion == "start":
+            return self.fs_dap_iniciar(o, stream_id)
+        if accion == "send":
+            return self.fs_dap_enviar(o, stream_id)
+        if accion == "poll":
+            return self.fs_dap_leer(stream_id)
+        if accion == "close":
+            return self.fs_dap_cerrar(stream_id)
+        raise ErrorFs("Acción DAP no válida.")
+
+    def fs_dap_iniciar(self, o, stream_id):
+        if o.get("lenguaje") != "python":
+            adaptador = next((a for a in _dap_adaptadores() if a["lenguaje"] == o.get("lenguaje")), None)
+            detalle = adaptador["detalle"] if adaptador else "Lenguaje no admitido."
+            raise ErrorFs(f"No hay adaptador DAP disponible para {o.get('lenguaje')}: {detalle}")
+        libs = _dap_debugpy_lib()
+        if not libs:
+            raise ErrorFs("No se encontró debugpy instalado. Instálalo manualmente o conecta un equipo que ya lo tenga.")
+        ruta = str(o.get("ruta") or "")
+        archivo = self._ruta({"ruta": ruta})
+        if not os.path.isfile(archivo) or not archivo.lower().endswith(".py"):
+            raise ErrorFs("El archivo Python no existe dentro de la carpeta abierta.")
+        cwd = self._ruta({"ruta": str(o.get("cwd") or "")})
+        if not os.path.isdir(cwd):
+            raise ErrorFs("La carpeta de ejecución no existe dentro del proyecto.")
+        args = o.get("args") or []
+        if not isinstance(args, list) or len(args) > 80 or not all(isinstance(a, str) and len(a) <= 2000 for a in args):
+            raise ErrorFs("Los argumentos de depuración no son válidos.")
+        with self._lock_dap:
+            for ident, flujo in list(self.dap_streams.items()):
+                if flujo["fin"] and time.monotonic() - flujo["creado"] > 120:
+                    del self.dap_streams[ident]
+            if stream_id in self.dap_streams:
+                raise ErrorFs("Esa sesión DAP ya existe.")
+            if sum(not flujo["fin"] for flujo in self.dap_streams.values()) >= MAX_DAP_SESIONES:
+                raise ErrorFs("Ya hay demasiadas sesiones DAP activas en este equipo.")
+        entorno = os.environ.copy()
+        existente = entorno.get("PYTHONPATH", "")
+        entorno["PYTHONPATH"] = libs + (os.pathsep + existente if existente else "")
+        try:
+            proceso = subprocess.Popen(
+                [sys.executable, "-u", "-m", "debugpy.adapter"],
+                cwd=cwd, env=entorno, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+            )
+        except OSError as e:
+            raise ErrorFs(f"No se pudo iniciar el adaptador debugpy: {e}")
+        estado = {
+            "proceso": proceso, "archivo": archivo, "cwd": cwd, "creado": time.monotonic(),
+            "ultimo_poll": time.monotonic(), "salida": bytearray(), "error": "", "stderr": "",
+            "fin": False, "cliente_desconecto": False, "lock": threading.Condition(), "lock_stdin": threading.Lock(),
+        }
+        with self._lock_dap:
+            self.dap_streams[stream_id] = estado
+        threading.Thread(target=self._leer_dap, args=(estado,), daemon=True).start()
+        threading.Thread(target=self._leer_dap_error, args=(estado,), daemon=True).start()
+        threading.Thread(target=self._vigilar_dap, args=(estado,), daemon=True).start()
+        return {"iniciado": True, "adaptador": "debugpy", "archivo": archivo, "cwd": cwd}
+
+    def _leer_dap(self, estado):
+        proceso = estado["proceso"]
+        try:
+            while True:
+                bloque = proceso.stdout.read(65536)
+                if not bloque:
+                    break
+                with estado["lock"]:
+                    if len(estado["salida"]) + len(bloque) > MAX_DAP_BUFFER:
+                        estado["error"] = "La salida DAP superó el límite de 4 MB."
+                        estado["lock"].notify_all()
+                        proceso.terminate()
+                        break
+                    estado["salida"].extend(bloque)
+                    estado["lock"].notify_all()
+        except (OSError, ValueError) as e:
+            with estado["lock"]:
+                estado["error"] = str(e)[:500]
+        finally:
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+
+    def _leer_dap_error(self, estado):
+        try:
+            while True:
+                bloque = estado["proceso"].stderr.read(4096)
+                if not bloque:
+                    return
+                with estado["lock"]:
+                    estado["stderr"] = (estado["stderr"] + bloque.decode("utf-8", "replace"))[-2000:]
+        except (OSError, ValueError):
+            return
+
+    def _vigilar_dap(self, estado):
+        while not estado["fin"] and estado["proceso"].poll() is None:
+            ahora = time.monotonic()
+            if ahora - estado["creado"] > MAX_DAP_SEGUNDOS:
+                estado["error"] = "La sesión DAP alcanzó el límite de 30 minutos."
+            elif ahora - estado["ultimo_poll"] > 60:
+                estado["error"] = "La sesión DAP quedó inactiva y se cerró."
+            else:
+                time.sleep(2)
+                continue
+            try:
+                self._cerrar_proceso_dap(estado)
+            except OSError:
+                estado["proceso"].terminate()
+            with estado["lock"]:
+                estado["lock"].notify_all()
+            return
+
+    def fs_dap_enviar(self, o, stream_id):
+        datos_b64 = o.get("datos_b64")
+        if not isinstance(datos_b64, str) or len(datos_b64) > (MAX_DAP_MENSAJE * 4 // 3) + 8:
+            raise ErrorFs("El mensaje DAP no es válido o supera 2 MB.")
+        try:
+            datos = base64.b64decode(datos_b64, validate=True)
+        except (ValueError, base64.binascii.Error):
+            raise ErrorFs("El mensaje DAP debe usar base64 válido.")
+        if not datos or len(datos) > MAX_DAP_MENSAJE:
+            raise ErrorFs("El mensaje DAP no es válido o supera 2 MB.")
+        with self._lock_dap:
+            estado = self.dap_streams.get(stream_id)
+        if not estado or estado["fin"] or estado["proceso"].poll() is not None:
+            raise ErrorFs("La sesión DAP ya está cerrada.")
+        try:
+            if b"\r\n\r\n" in datos:
+                try:
+                    cuerpo = datos.split(b"\r\n\r\n", 1)[1]
+                    estado["cliente_desconecto"] = json.loads(cuerpo).get("command") == "disconnect"
+                except (UnicodeDecodeError, ValueError, AttributeError):
+                    pass
+            with estado["lock_stdin"]:
+                estado["proceso"].stdin.write(datos)
+                estado["proceso"].stdin.flush()
+        except (OSError, BrokenPipeError) as e:
+            raise ErrorFs(f"No se pudo enviar el mensaje DAP: {e}")
+        return {"enviado": True}
+
+    def fs_dap_leer(self, stream_id):
+        with self._lock_dap:
+            estado = self.dap_streams.get(stream_id)
+        if not estado:
+            raise ErrorFs("Esa sesión DAP ya no existe.")
+        with estado["lock"]:
+            estado["ultimo_poll"] = time.monotonic()
+            if not estado["salida"] and not estado["fin"]:
+                estado["lock"].wait(5)
+            bloque = bytes(estado["salida"][:65536])
+            del estado["salida"][:len(bloque)]
+            error = estado["error"]
+            codigo = estado["proceso"].poll()
+            if estado["fin"] and codigo not in (None, 0):
+                error = error or estado["stderr"]
+            return {"datos_b64": base64.b64encode(bloque).decode("ascii"), "fin": estado["fin"] and not estado["salida"],
+                    "error": error[:2000]}
+
+    def fs_dap_cerrar(self, stream_id):
+        with self._lock_dap:
+            estado = self.dap_streams.pop(stream_id, None)
+        if estado:
+            self._cerrar_proceso_dap(estado)
+            with estado["lock"]:
+                estado["fin"] = True
+                estado["lock"].notify_all()
+        return {"cerrado": True}
+
+    def _cerrar_proceso_dap(self, estado):
+        proceso = estado["proceso"]
+        if proceso.poll() is None:
+            try:
+                if not estado["cliente_desconecto"]:
+                    paquete = json.dumps({
+                        "seq": 2147483647, "type": "request", "command": "disconnect",
+                        "arguments": {"terminateDebuggee": True, "suspendDebuggee": False},
+                    }).encode("utf-8")
+                    marco = f"Content-Length: {len(paquete)}\r\n\r\n".encode("ascii") + paquete
+                    with estado["lock_stdin"]:
+                        proceso.stdin.write(marco)
+                        proceso.stdin.flush()
+                proceso.wait(timeout=3)
+            except (OSError, BrokenPipeError, subprocess.TimeoutExpired):
+                if proceso.poll() is None:
+                    proceso.terminate()
+                    try:
+                        proceso.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        proceso.kill()
+                        proceso.wait(timeout=2)
+        for tuberia in (proceso.stdin, proceso.stdout, proceso.stderr):
+            try:
+                tuberia.close()
+            except (OSError, AttributeError):
+                pass
 
     def fs_mostrar(self, o):
         """Abre la carpeta actual (o una subcarpeta) en el explorador de archivos real del equipo."""

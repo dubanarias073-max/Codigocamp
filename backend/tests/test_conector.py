@@ -116,6 +116,92 @@ class ConectorTest(unittest.TestCase):
                                ({"accion": "http", "url": "http://x/", "cabeceras": "malas"}, 400), ({"accion": "http", "url": "http://x/", "cuerpo_b64": "a" * 3_000_001}, 413)]:
             self.assertEqual(self.c.post(f"/api/conector/{cid}/fs", json=cuerpo, headers=self.c.csrf).status_code, estado, cuerpo)
 
+    def test_sse_del_conector_usa_inicio_lectura_y_cierre_validados(self):
+        token, cid = self.vincular()
+        auth = {"Authorization": f"Bearer {token}"}
+        self.equipo.get("/api/conector/agente/esperar", headers=auth)
+        sid = "flujoSSE0123456789"
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "http", "stream_action": "start", "stream_id": sid,
+                         "metodo": "GET", "url": "http://localhost:5000/eventos"}, headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["accion"], orden["stream_action"], orden["stream_id"], orden["url"]),
+                         ("http", "start", sid, "http://localhost:5000/eventos"))
+        self.equipo.post("/api/conector/agente/salida", json={"orden": orden["id"], "fin": True, "codigo": 0,
+                           "datos": {"status": 200, "cabeceras": [["Content-Type", "text/event-stream"]]}}, headers=auth)
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "http", "stream_action": "poll", "stream_id": sid, "desde": 12},
+                        headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["stream_action"], orden["stream_id"], orden["desde"]), ("poll", sid, 12))
+        self.equipo.post("/api/conector/agente/salida", json={"orden": orden["id"], "fin": True, "codigo": 0,
+                           "datos": {"desde": 20, "datos_b64": "ZGF0YQ==", "fin": False}}, headers=auth)
+        self.assertEqual(self.c.post(f"/api/conector/{cid}/fs",
+                         json={"accion": "http", "stream_action": "close", "stream_id": sid}, headers=self.c.csrf).status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["stream_action"], orden["stream_id"]), ("close", sid))
+        for datos in ({"stream_action": "poll", "stream_id": "../bad"}, {"stream_action": "poll", "stream_id": sid, "desde": -1}):
+            self.assertEqual(self.c.post(f"/api/conector/{cid}/fs", json={"accion": "http", **datos}, headers=self.c.csrf).status_code, 400)
+
+    def test_websocket_del_conector_reenvia_acciones_con_cursor_validado(self):
+        token, cid = self.vincular()
+        auth = {"Authorization": f"Bearer {token}"}
+        self.equipo.get("/api/conector/agente/esperar", headers=auth)
+        sid = "flujoWS012345678901"
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "websocket", "stream_action": "start", "stream_id": sid,
+                         "url": "ws://localhost:5000/socket", "protocolos": ["json"]}, headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["accion"], orden["stream_action"], orden["stream_id"], orden["url"], orden["protocolos"]),
+                         ("websocket", "start", sid, "ws://localhost:5000/socket", ["json"]))
+        self.equipo.post("/api/conector/agente/salida", json={"orden": orden["id"], "fin": True, "codigo": 0,
+                           "datos": {"conectado": True, "subprotocolo": "json"}}, headers=auth)
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "websocket", "stream_action": "send", "stream_id": sid, "texto": "hola"},
+                        headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["stream_action"], orden["texto"]), ("send", "hola"))
+        for datos, estado in [
+            ({"stream_action": "start", "stream_id": sid, "url": "http://localhost/"}, 400),
+            ({"stream_action": "start", "stream_id": sid, "url": "ws://usuario:clave@localhost/"}, 400),
+            ({"stream_action": "start", "stream_id": sid, "url": "ws://localhost/#secreto"}, 400),
+            ({"stream_action": "poll", "stream_id": sid, "desde": -1}, 400),
+            ({"stream_action": "send", "stream_id": sid, "texto": "x" * (64 * 1024 + 1)}, 400),
+        ]:
+            r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "websocket", **datos}, headers=self.c.csrf)
+            self.assertEqual(r.status_code, estado)
+
+    def test_dap_del_conector_valida_sesion_y_reenvia_paquetes(self):
+        token, cid = self.vincular()
+        auth = {"Authorization": f"Bearer {token}"}
+        self.equipo.get("/api/conector/agente/esperar", headers=auth)
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "dap", "stream_action": "list"}, headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["accion"], orden["stream_action"]), ("dap", "list"))
+        self.equipo.post("/api/conector/agente/salida", json={"orden": orden["id"], "fin": True, "codigo": 0,
+                           "datos": {"adaptadores": [{"lenguaje": "python", "disponible": True}]}}, headers=auth)
+        sid = "sesionDAP0123456789"
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "dap", "stream_action": "start", "stream_id": sid,
+                         "lenguaje": "python", "ruta": "src/main.py", "cwd": "src", "args": ["uno"]}, headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["accion"], orden["stream_action"], orden["stream_id"], orden["lenguaje"], orden["ruta"], orden["cwd"], orden["args"]),
+                         ("dap", "start", sid, "python", "src/main.py", "src", ["uno"]))
+        self.equipo.post("/api/conector/agente/salida", json={"orden": orden["id"], "fin": True, "codigo": 0,
+                           "datos": {"iniciado": True, "adaptador": "debugpy"}}, headers=auth)
+        r = self.c.post(f"/api/conector/{cid}/fs", json={"accion": "dap", "stream_action": "send", "stream_id": sid,
+                         "datos_b64": "YQ=="}, headers=self.c.csrf)
+        self.assertEqual(r.status_code, 200)
+        orden = self.equipo.get("/api/conector/agente/esperar", headers=auth).get_json()["ordenes"][0]
+        self.assertEqual((orden["stream_action"], orden["datos_b64"]), ("send", "YQ=="))
+        for datos in (
+            {"stream_action": "start", "stream_id": sid, "lenguaje": "python", "ruta": "../secreto.py"},
+            {"stream_action": "start", "stream_id": sid, "lenguaje": "ruby", "ruta": "main.rb"},
+            {"stream_action": "send", "stream_id": sid, "datos_b64": "no es base64"},
+        ):
+            self.assertEqual(self.c.post(f"/api/conector/{cid}/fs", json={"accion": "dap", **datos}, headers=self.c.csrf).status_code, 400)
+
     def test_terminal_real_del_equipo(self):
         token, cid = self.vincular()
         auth = {"Authorization": f"Bearer {token}"}

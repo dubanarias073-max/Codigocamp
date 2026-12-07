@@ -25,7 +25,7 @@ export async function reportarPersona(quien, donde = "perfil", avisar = (t) => a
   try { motivos = (await api("/api/reportes/motivos")).motivos; } catch { motivos = [{ clave: "otro", texto: "Otro motivo" }]; }
   const d = document.createElement("dialog");
   d.className = "rp-dlg";
-  d.innerHTML = `<form method="dialog"><h2>🚩 Reportar a ${esc(quien.nombre || "esta persona")}</h2>
+  d.innerHTML = `<form method="dialog"><h2>Reportar a ${esc(quien.nombre || "esta persona")}</h2>
     <p>El administrador lo revisa y decide. ${esc(quien.nombre || "La persona")} no sabrá quién la reportó.</p>
     <fieldset>${motivos.map((m, i) => `<label class="rp-op"><input type="radio" name="categoria" value="${esc(m.clave)}" ${i ? "" : "required"}><span>${esc(m.texto)}</span></label>`).join("")}</fieldset>
     <label>¿Qué pasó? <small>(ayuda mucho al administrador)</small><textarea name="motivo" rows="3" maxlength="500" placeholder="Cuéntalo con tus palabras"></textarea></label>

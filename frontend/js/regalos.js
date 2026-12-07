@@ -25,7 +25,7 @@ export async function regalarArticulo(item) {
   const dlg = document.createElement("dialog");
   dlg.className = "rg-dlg";
   let elegido = null;
-  dlg.innerHTML = `<form method="dialog"><h2 style="margin:0">🎁 Regalar «${esc(item.nombre)}»</h2>
+  dlg.innerHTML = `<form method="dialog"><h2 style="margin:0">Regalar «${esc(item.nombre)}»</h2>
     <p style="color:var(--sub);margin:6px 0">Lo pagas tú: 💎 ${item.precio}. Tu amigo lo recibe con tu mensaje.</p>
     ${amigos.length ? `<div class="rg-amigos">${amigos.map((a) => `<button type="button" class="rg-amigo" data-id="${a.id}"><b>${esc(a.nombre)}</b><small>@${esc(a.alias || "")}</small></button>`).join("")}</div>
       <label class="campo">Mensaje <small>(opcional)</small><input name="msg" maxlength="140" placeholder="¡Para que Codi se vea genial!"></label>

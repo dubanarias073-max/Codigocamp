@@ -136,3 +136,15 @@
 .pm-faq { padding: 14px 18px; border: 2px solid var(--borde); border-radius: 18px; background: var(--panel); }
 .pm-faq summary { font-size: 16px; font-weight: 800; cursor: pointer; }
 .pm-faq ul { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+
+/* 🎁 Cofre Premium diario */
+.pm-cofre{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:16px 18px;border-radius:22px;border:2px solid #f5b301;background:linear-gradient(135deg,rgba(245,179,1,.16),rgba(168,85,247,.12));box-shadow:0 5px 0 #c98f00}
+.pm-cofre h2{margin:0 0 4px;font-size:19px}.pm-cofre p{margin:0 0 10px;color:var(--sub)}
+.pm-cofre-arte{position:relative;width:84px;height:84px;display:grid;place-items:center;border-radius:22px;background:linear-gradient(135deg,#f59e0b,#a855f7);box-shadow:0 4px 0 #7c3aed}
+.pm-cofre-ic{font-size:46px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.3))}
+.pm-cofre.listo .pm-cofre-ic{animation:pmCofre 1.2s ease-in-out infinite}
+@keyframes pmCofre{0%,100%{transform:rotate(0)}20%{transform:rotate(-10deg) scale(1.05)}40%{transform:rotate(10deg) scale(1.08)}60%{transform:rotate(-6deg)}}
+.pm-brillo{position:absolute;inset:-6px;border-radius:26px;background:conic-gradient(from 0deg,transparent,rgba(253,224,71,.8),transparent 30%);animation:pmGira 2.4s linear infinite;z-index:-1}
+@keyframes pmGira{to{transform:rotate(360deg)}}
+.pm-cofre.abierto .pm-cofre-ic{animation:pmAbre .6s cubic-bezier(.3,1.7,.5,1)}@keyframes pmAbre{50%{transform:scale(1.4) rotate(-12deg)}}
+@media (max-width:640px){.pm-cofre{grid-template-columns:auto 1fr}.pm-cofre-pet{display:none}}

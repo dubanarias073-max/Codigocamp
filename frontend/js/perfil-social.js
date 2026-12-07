@@ -55,18 +55,18 @@ async function pintarRachas(caja, datos = null) {
       <div class="ra-txt"><b>Tú y ${esc(x.nombre)}</b><small>${estado}${x.mejor > x.racha ? ` · mejor: ${dias(x.mejor)}` : ""}</small>
         <div class="ra-dias"><span class="${x.yo_hoy ? "si" : ""}">${x.yo_hoy ? "✓" : "·"} Tú</span><span class="${x.amigo_hoy ? "si" : ""}">${x.amigo_hoy ? "✓" : "·"} ${esc(x.nombre.split(" ")[0])}</span></div></div>
       <div class="ra-num">${x.racha}<small>${x.racha === 1 ? "día" : "días"}</small></div>
-      <div class="ra-acc">${x.yo_hoy && !x.amigo_hoy ? `<button class="btn sm" type="button" data-ra="recordar" data-id="${x.id}">👋 Recordarle</button>` : ""}${!x.yo_hoy ? '<a class="bj sm" href="/pages/inicio.html">Practicar</a>' : ""}
+      <div class="ra-acc">${x.yo_hoy && !x.amigo_hoy ? `<button class="btn sm" type="button" data-ra="recordar" data-id="${x.id}">Recordarle</button>` : ""}${!x.yo_hoy ? '<a class="bj sm" href="/pages/inicio.html">Practicar</a>' : ""}
         <button class="btn sm ghost" type="button" data-ra="terminar" data-id="${x.id}" title="Terminar esta racha">✕</button></div></div>`;
   };
   const invitacion = (x, recibida) => `<div class="ra-fila"><div class="ra-fotos">${foto(x)}</div><div class="ra-txt"><b>${esc(x.nombre)}</b>
       <small>${recibida ? "Quiere empezar una racha contigo" : "Invitación enviada: esperando que acepte"}</small></div>
-      <div class="ra-acc">${recibida ? `<button class="bj sm" type="button" data-ra="aceptar" data-id="${x.id}">🔥 Aceptar</button><button class="btn sm ghost" type="button" data-ra="rechazar" data-id="${x.id}">No</button>`
+      <div class="ra-acc">${recibida ? `<button class="bj sm" type="button" data-ra="aceptar" data-id="${x.id}">Aceptar</button><button class="btn sm ghost" type="button" data-ra="rechazar" data-id="${x.id}">No</button>`
         : `<button class="btn sm ghost" type="button" data-ra="cancelar" data-id="${x.id}">Cancelar</button>`}</div></div>`;
-  caja.innerHTML = `<div class="bloque-cab"><h2>👫 Rachas con amigos</h2><a href="/pages/chats.html">Mis amigos →</a></div>
+  caja.innerHTML = `<div class="bloque-cab"><h2>Rachas con amigos</h2><a href="/pages/chats.html">Mis amigos →</a></div>
     <p class="nota" style="margin:-4px 0 10px">La racha sube cada día que <b>los dos</b> practican. Si uno falla, se apaga. Puedes tener hasta ${d.max}.</p>
     <div class="ra-lista">${d.recibidas.map((x) => invitacion(x, true)).join("")}${d.activas.map(fila).join("")}${d.enviadas.map((x) => invitacion(x, false)).join("")}</div>
     ${!d.activas.length && !d.recibidas.length && !d.enviadas.length ? '<div class="ra-vacio"><b>Aún no tienes rachas con amigos</b>Invita a alguien y practiquen juntos cada día.</div>' : ""}
-    ${d.activas.length < d.max ? (libres.length ? `<form class="ra-nueva" data-ra-form><select name="amigo" aria-label="Amigo">${libres.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join("")}</select><button class="bj sm" type="submit">🔥 Empezar racha</button></form>`
+    ${d.activas.length < d.max ? (libres.length ? `<form class="ra-nueva" data-ra-form><select name="amigo" aria-label="Amigo">${libres.map((a) => `<option value="${a.id}">${esc(a.nombre)}</option>`).join("")}</select><button class="bj sm" type="submit">Empezar racha</button></form>`
       : '<p class="nota">Agrega amigos en Chats para empezar una racha juntos.</p>') : ""}`;
   caja.onclick = async (e) => {
     const b = e.target.closest("[data-ra]");
@@ -89,11 +89,11 @@ async function pintarRachas(caja, datos = null) {
 async function pintarRepaso(caja) {
   const d = await api("/api/repaso/resumen/");
   const nombres = ["Nuevas", "1 día", "3 días", "7 días", "14+ días"];
-  caja.innerHTML = `<div class="bloque-cab"><h2>🧠 Repaso de errores</h2>${d.hoy ? '<a href="/pages/reto.html?repaso=1">Repasar ahora →</a>' : ""}</div>
+  caja.innerHTML = `<div class="bloque-cab"><h2>Repaso de errores</h2>${d.hoy ? '<a href="/pages/reto.html?repaso=1">Repasar ahora →</a>' : ""}</div>
     ${d.total ? `<p class="nota" style="margin:-4px 0 6px">Las preguntas que fallas vuelven a salir hasta que las dominas: cada acierto las aleja más (1, 3, 7, 14 y 30 días).</p>
       <div class="rp-cajas">${d.cajas.map((n, i) => `<div class="rp-caja"><b>${n}</b>${nombres[i]}</div>`).join("")}</div>
       ${d.temas.length ? `<b style="font-size:14px">Donde más fallas</b><div class="rp-temas">${d.temas.map((t) => `<div class="rp-tema"><span>${esc(t.tema)} <small>· ${esc(t.curso)}</small></span><i>${t.fallos} fallo${t.fallos === 1 ? "" : "s"}</i></div>`).join("")}</div>` : ""}
-      ${d.hoy ? `<a class="bj" href="/pages/reto.html?repaso=1" style="display:block;text-align:center">🧠 Repasar ${d.hoy} pregunta${d.hoy === 1 ? "" : "s"} de hoy</a>` : '<p class="nota">✅ Hoy no tienes preguntas para repasar. Vuelven solas cuando toque.</p>'}`
+      ${d.hoy ? `<a class="bj" href="/pages/reto.html?repaso=1" style="display:block;text-align:center">Repasar ${d.hoy} pregunta${d.hoy === 1 ? "" : "s"} de hoy</a>` : '<p class="nota">✅ Hoy no tienes preguntas para repasar. Vuelven solas cuando toque.</p>'}`
       : '<div class="ra-vacio"><b>No tienes errores para repasar</b>Cuando falles una pregunta, aparecerá aquí para que la practiques de nuevo.</div>'}`;
 }
 

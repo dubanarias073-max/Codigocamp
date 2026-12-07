@@ -134,7 +134,7 @@ class RondaTest(Base):
         self.assertLess(x["precio"], x["precio_antes"])
         item = StoreItem.query.filter_by(clave=x["clave"]).one()
         self.assertEqual(precio_con_oferta(item, {x["clave"]: x["descuento"]}), x["precio"])
-        p = self.perfil(); p.diamante = x["precio"]; db.session.commit()
+        p = self.perfil(); p.diamante = x["precio"]; p.vidas = 1; db.session.commit()   # por si la oferta del día es de vidas
         r = self.post(self.ana, "/api/tienda/comprar/", {"clave": x["clave"]})
         self.assertEqual(r.status_code, 200, r.get_json())
         self.assertEqual(self.perfil().diamante, 0, "se cobró el precio rebajado")

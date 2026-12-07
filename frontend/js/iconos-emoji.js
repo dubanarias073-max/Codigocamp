@@ -105,6 +105,7 @@ const DIBUJOS = {
   campana: (i) => `<defs>${lin(`${i}c`, "#fde68a", "#f59e0b")}</defs><path d="M32 8a16 16 0 0 0-16 16v12l-6 8h44l-6-8V24A16 16 0 0 0 32 8z" fill="url(#${i}c)" stroke="${T}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="32" cy="50" r="5" fill="#b45309" stroke="${T}" stroke-width="2"/>${brillo("M22 22a10 10 0 0 1 5-7")}`,
   dinero: (i) => `<defs>${lin(`${i}d`, "#bbf7d0", "#16a34a")}</defs><rect x="4" y="16" width="56" height="32" rx="4" fill="url(#${i}d)" stroke="${T}" stroke-width="2.5"/><circle cx="32" cy="32" r="9" fill="#dcfce7" stroke="${T}" stroke-width="2"/><text x="32" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="900" fill="#166534">$</text>`,
   usuarios: (i) => `<circle cx="22" cy="22" r="8" fill="#fde68a" stroke="${T}" stroke-width="2.3"/><path d="M8 50c2-9 7-13 14-13s12 4 14 13z" fill="#60a5fa" stroke="${T}" stroke-width="2.3" stroke-linejoin="round"/><circle cx="42" cy="24" r="8" fill="#fcd34d" stroke="${T}" stroke-width="2.3"/><path d="M28 52c2-9 7-13 14-13s12 4 14 13z" fill="#a78bfa" stroke="${T}" stroke-width="2.3" stroke-linejoin="round"/>`,
+  ciudad: (i) => `<defs>${lin(`${i}q`, "#93c5fd", "#2563eb")}</defs><rect x="6" y="28" width="16" height="28" rx="2" fill="#fde68a" stroke="${T}" stroke-width="2.5"/><rect x="24" y="10" width="18" height="46" rx="2" fill="url(#${i}q)" stroke="${T}" stroke-width="2.5"/><rect x="44" y="22" width="14" height="34" rx="2" fill="#86efac" stroke="${T}" stroke-width="2.5"/><path d="M29 18h8M29 26h8M29 34h8M29 42h8M10 36h8M10 44h8M48 30h6M48 38h6M48 46h6" stroke="${T}" stroke-width="2.4" stroke-linecap="round"/>`,
   basura: (i) => `<path d="M14 18h36l-3 38H17z" fill="#cbd5e1" stroke="${T}" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 16h44M26 16v-5h12v5M26 26v22M38 26v22" stroke="${T}" stroke-width="3" stroke-linecap="round"/>`,
 };
 
@@ -119,7 +120,7 @@ const MAPA = {
   "▶️": "play", "▶": "play", "⚠️": "alerta", "⚠": "alerta", "❌": "cruz", "✖️": "cruz", "📁": "carpeta", "📂": "carpeta", "🗂️": "carpeta",
   "📊": "grafica", "📈": "grafica", "🌎": "mundo", "🌍": "mundo", "🌐": "mundo", "🔑": "llave", "🐛": "bicho", "🎓": "gorro_grado",
   "📱": "celular", "📲": "celular", "📧": "correo", "✉️": "correo", "🔔": "campana", "💰": "dinero", "💵": "dinero", "👥": "usuarios",
-  "🗑️": "basura", "🗑": "basura", "🎨": "tema", "🖼️": "fondo", "🖼": "fondo",
+  "🏙️": "ciudad", "🏙": "ciudad", "🗑️": "basura", "🗑": "basura", "🎨": "tema", "🖼️": "fondo", "🖼": "fondo",
 };
 const dibujo = (clave) => DIBUJOS[clave] || ILUSTRADOS[clave];
 

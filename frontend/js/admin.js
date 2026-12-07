@@ -16,14 +16,14 @@ const num = (n) => Number(n || 0).toLocaleString("es-CO");
 const vista = $("vista");
 const RAREZAS = { comun: "Común", raro: "Raro", epico: "Épico", legendario: "Legendario" };
 const TIPOS_COS = { fondo: "Fondos", tema: "Temas", marco: "Marcos", cursor: "Punteros", efecto: "Efectos", dedo: "Rastros", teclado: "Teclados", codi: "Codi" };
-const TIPO_UNO = { fondo: "Fondo", tema: "Tema", marco: "Marco", cursor: "Puntero", efecto: "Efecto", dedo: "Rastro", teclado: "Teclado", codi: "Accesorio de Codi", potenciador: "Potenciador", cofre: "Cofre" };
+const TIPO_UNO = { fondo: "Fondo", tema: "Tema", marco: "Marco", cursor: "Puntero", efecto: "Efecto", dedo: "Rastro", teclado: "Teclado", codi: "Accesorio de mascota", potenciador: "Potenciador", cofre: "Cofre" };
 
 const SECCIONES = [
   { g: "General" }, { id: "resumen", t: "Resumen", i: "📊", tab: 1 }, { id: "alertas", t: "Alertas", i: "🚨", tab: 1, badge: 1 },
   { g: "Comunidad" }, { id: "usuarios", t: "Usuarios", i: "👥", tab: 1 }, { id: "reportes", t: "Personas reportadas", corto: "Reportes", i: "🚩", badgeUsr: 1 }, { id: "comunidad", t: "Proyectos publicados", i: "🌎", badgeCom: 1 },
   { g: "Ingresos" }, { id: "premium", t: "Premium y pagos", corto: "Premium", i: "👑", badgePago: 1 },
   { g: "Tienda" }, { id: "tienda", t: "Artículos de la tienda", corto: "Tienda", i: "🛒", tab: 1 }, { id: "disenar", t: "Diseñar cosmético", i: "🎨" }, { id: "medallas", t: "Medallas", i: "🏅" }, { id: "ofertas", t: "Ofertas de la tienda", corto: "Ofertas", i: "🔥" }, { id: "eventos", t: "Eventos dobles", corto: "Eventos", i: "⚡" }, { id: "album", t: "Álbum de cartas", corto: "Álbum", i: "🃏" },
-  { g: "Contenido" }, { id: "retos", t: "Estadísticas de retos", corto: "Retos", i: "📈" }, { id: "entrevistas", t: "Entrevistas simuladas", corto: "Entrevistas", i: "🎤" },
+  { g: "Contenido" }, { id: "retos", t: "Estadísticas de retos", corto: "Retos", i: "📈" }, { id: "entrevistas", t: "Entrevistas simuladas", corto: "Entrevistas", i: "🎤" }, { id: "minijuegos", t: "Minijuegos y mascotas", corto: "Minijuegos", i: "🎮" }, { id: "ciudad", t: "Ciudad del Código", corto: "Ciudad", i: "🏙️" },
   { g: "Sistema" }, { id: "almacen", t: "Almacén de archivos", corto: "Almacén", i: "📁" }, { id: "lenguajes", t: "Lenguajes del servidor", corto: "Lenguajes", i: "⚙️" }, { id: "antivirus", t: "Antivirus", i: "🛡️" }, { id: "papelera", t: "Papelera de virus", corto: "Papelera", i: "🗑️" }, { id: "bd", t: "Base de datos", i: "🗄️" },
 ];
 const PADRE = { usuario: "usuarios", disenar: "tienda" };
@@ -46,7 +46,7 @@ const vacioCodi = (texto, animo = "feliz", boton = "＋ Crear") => `<div class="
 const CONSEJOS = [
   "En <b>Diseñar cosmético</b> prueba las plantillas legendarias: un clic y luego ajustas a tu gusto.",
   "Los fondos aceptan <b>GIFs animados</b> y hasta 8 stickers encima. ¡Y lluvia de emojis! 🌧️",
-  "Puedo llevar accesorios que diseñes tú: sube una imagen o GIF en <b>Accesorio de Codi</b>. 🎩",
+  "Puedo llevar accesorios que diseñes tú: sube una imagen o GIF en <b>Accesorio de mascota</b>. 🎩",
   "Cada parte del puntero se diseña aparte: el normal, el de los enlaces y el del texto. 🖱️",
   "Las medallas pueden tener forma de escudo, corona o engranaje, con cinta, letrero y brillo. 🏅",
   "En <b>Antivirus</b> puedes probar en vivo que el escudo de CódigoCamp detecta las amenazas. 🛡️",
@@ -381,7 +381,7 @@ async function premium(estado = "revisar") {
   };
 }
 
-const PAGINAS = { resumen, alertas, usuarios, usuario, reportes, comunidad, premium, tienda, disenar, medallas, ofertas, eventos, album, retos, entrevistas, almacen, lenguajes, antivirus, papelera, bd };
+const PAGINAS = { resumen, alertas, usuarios, usuario, reportes, comunidad, premium, tienda, disenar, medallas, ofertas, eventos, album, retos, entrevistas, minijuegos, ciudad, almacen, lenguajes, antivirus, papelera, bd };
 async function route() {
   menu(false);
   const [sec = "resumen", ...params] = location.hash.slice(1).split("/").map(decodeURIComponent);
@@ -445,6 +445,7 @@ async function resumen() {
         <a class="a-rapida" href="#ofertas"><b>🔥</b><span>Ofertas<small>Descuentos de la tienda</small></span></a>
         <a class="a-rapida" href="#eventos"><b>⚡</b><span>Eventos dobles<small>XP o diamantes dobles</small></span></a>
         <a class="a-rapida" href="#album"><b>🃏</b><span>Álbum<small>Cartas y poderes</small></span></a>
+        <a class="a-rapida" href="#minijuegos"><b>🎮</b><span>Minijuegos<small>Récords, mascotas y premios</small></span></a>
         <a class="a-rapida" href="#entrevistas"><b>🎤</b><span>Entrevistas<small>Notas y preguntas difíciles</small></span></a>
         <a class="a-rapida" href="#retos"><b>📈</b><span>Retos<small>Lo que más se falla</small></span></a>
       </div></section>
@@ -1037,7 +1038,7 @@ const IMG_TIPO = {
   articulo: { titulo: "Imagen del artículo", salida: [640, 640], formas: true, forma: "redondo" },
   sticker: { titulo: "Sticker o GIF para el fondo", salida: [768, 768], formas: true },
   insignia: { titulo: "Insignia del marco", salida: [384, 384], formas: true },
-  codi: { titulo: "Accesorio de Codi", salida: [640, 640], formas: true },
+  codi: { titulo: "Accesorio de mascota", salida: [640, 640], formas: true },
   mascota: { titulo: "Mascota que sigue al mouse", salida: [384, 384], formas: true },
 };
 
@@ -1799,6 +1800,220 @@ async function album(paginaSel = "") {
       },
     });
   }
+}
+
+// =============================================================================== minijuegos y mascotas ====
+async function minijuegos() {
+  cabecera("Minijuegos y mascotas", "Cuánto se juega, los mejores récords, las mascotas favoritas y los premios");
+  const [r, C] = await Promise.all([api("/api/admin/minijuegos"), import("/js/corredores.js")]);
+  const total = r.juegos.reduce((s, j) => s + j.partidas, 0);
+  const maxP = Math.max(1, ...r.juegos.map((j) => j.partidas));
+  const totM = Object.values(r.mascotas).reduce((s, n) => s + n, 0) || 1;
+  vista.innerHTML = `<div class="a-kpis"><div class="a-kpi"><i>🎮</i><b>${num(total)}</b><span>partidas jugadas</span></div>
+      <div class="a-kpi"><i>⭐</i><b style="font-size:18px">${esc(r.juego_del_dia || "—")}</b><span>juego del día (premio doble)</span></div>
+      <div class="a-kpi"><i>🎁</i><b>${r.config.premiadas} / ${r.config.premiadas_premium}</b><span>partidas con premio al día (gratis / Premium)</span></div></div>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🏆 Por juego</h2></div><div class="a-tabla-w"><table class="a-tabla"><thead><tr><th>Juego</th><th>Partidas</th><th>Jugadores</th><th>Carreras ganadas</th><th>Mejor récord</th></tr></thead><tbody>
+      ${r.juegos.map((j) => `<tr><td><b>${esc(j.nombre)}</b></td><td><span class="a-impacto"><i style="--p:${Math.round((100 * j.partidas) / maxP)}%"></i>${num(j.partidas)}</span></td><td>${num(j.jugadores)}</td><td>${j.id.startsWith("carrera") ? num(j.ganadas) : "—"}</td>
+        <td>${j.mejor ? `<a href="#usuario/${j.mejor.usuario_id}">${esc(j.mejor.nombre)}</a> · <b>${j.mejor.valor}</b> ${j.id.startsWith("carrera") || j.id === "mecanografia" ? "PPM" : "pts"}` : "—"}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🤖 Mascotas favoritas</h2><span class="a-sub">la que cada persona eligió en su perfil</span></div>
+      <div class="a-mascotas">${Object.entries(r.mascotas).map(([id, n]) => `<div class="a-masc">${C.corredorSVG(id, 48, { animo: "feliz" })}<b>${esc(C.POR_ID[id]?.nombre || id)}</b><small>${n} · ${Math.round((100 * n) / totM)} %</small></div>`).join("") || '<p class="a-sub">Nadie ha elegido mascota aún.</p>'}</div></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>⚙️ Premios</h2></div>
+      <form class="a-form" id="mjCfg" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px">
+        <label class="a-campo">Partidas con premio al día (gratis)<input class="a-input" type="number" min="1" max="50" name="premiadas" value="${r.config.premiadas}"></label>
+        <label class="a-campo">Partidas con premio al día (Premium)<input class="a-input" type="number" min="1" max="100" name="premiadas_premium" value="${r.config.premiadas_premium}"></label>
+        <label class="a-campo">Cofre Premium: diamantes al día<input class="a-input" type="number" min="0" max="10000" name="cofre_diamantes" value="${r.cofre.diamantes}"></label>
+        <label class="a-campo">Cofre Premium: polvo al día<input class="a-input" type="number" min="0" max="10000" name="cofre_polvo" value="${r.cofre.polvo}"></label>
+        <label class="a-campo">Cofre Premium: sobres por semana<input class="a-input" type="number" min="0" max="20" name="cofre_sobres" value="${r.cofre.sobres}"></label>
+        <div style="align-self:end"><button class="a-btn pri" type="submit">Guardar</button></div></form></section>`;
+  $("mjCfg").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api("/api/admin/minijuegos/config", Object.fromEntries(["premiadas", "premiadas_premium", "cofre_diamantes", "cofre_polvo", "cofre_sobres"].map((k) => [k, Number(f[k].value)]))); toast("🎮 Guardado."); minijuegos(); } catch (x) { fallo(x); }
+  };
+}
+
+
+// =============================================================================== ciudad del código ====
+// Control total de la ciudad: interruptores, reglas, catálogo (agregar / editar / quitar / volver a fábrica),
+// encargos propios, moderación del chat y de jugadores, y la bitácora de todo lo que se cambia.
+const NOMBRE_REGLA = {
+  trabajos_isla: "Trabajos para abrir la siguiente isla", diarios: "Trabajos nuevos por barrio cada día", premiadas_dia: "Trabajos con XP y diamantes al día",
+  robos_dia: "Golpes (robos) permitidos al día", multa_estrella: "Multa por estrella (0 a 0,5 del dinero)", precio_despiste: "Precio del despiste por estrella",
+  precio_pintura: "Precio de cada pintura", carreras_dia: "Carreras con premio al día", premio_isla_dinero: "Premio al abrir isla ($)",
+  premio_isla_gemas: "Premio al abrir isla (diamantes)", paquete_dinero: "Paquete escondido ($)", paquete_gemas: "Paquete escondido (diamantes)",
+};
+const NOMBRE_INTERRUPTOR = { abierta: "Ciudad abierta (si se apaga, nadie entra)", online: "Modo en línea (ver a otros)", chat: "Chat de la ciudad",
+  fechorias: "Fechorías (robos, virus, hackeos)", policia: "Policía y estrellas de búsqueda", imprevistos: "Imprevistos en los golpes", carreras: "Carreras callejeras", historia: "Modo historia" };
+const NOMBRE_CATALOGO = { vehiculos: "Vehículos", mejoras: "Mejoras del taller", kiosco: "Kiosco", propiedades: "Propiedades" };
+async function ciudad(pestana = "control") {
+  cabecera("Ciudad del Código", "Todo lo del juego de Ligas: reglas, tiendas, encargos, chat y jugadores. Cada cambio queda en la bitácora.");
+  const r = await api("/api/admin/ciudad");
+  const tabs = [["control", "⚙️ Control"], ["catalogo", "🚗 Tiendas"], ["encargos", "📋 Encargos"], ["chat", "💬 Chat"], ["jugadores", "👥 Jugadores"], ["bitacora", "📜 Bitácora"]];
+  const tabla = (cab, filas) => filas.length ? `<div class="a-tabla-w"><table class="a-tabla"><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas.join("")}</tbody></table></div>` : vacio("📭", "No hay nada aquí todavía.");
+  const kpis = `<div class="a-kpis"><div class="a-kpi"><i>👥</i><b>${num(r.resumen.jugadores)}</b><span>jugadores</span></div>
+    <div class="a-kpi verde"><i>🟢</i><b>${num(r.resumen.en_linea)}</b><span>en línea ahora</span></div>
+    <div class="a-kpi"><i>🛠️</i><b>${num(r.resumen.trabajos)}</b><span>trabajos hechos</span></div>
+    <div class="a-kpi"><i>💵</i><b>$ ${num(r.resumen.dinero)}</b><span>dinero en la ciudad</span></div>
+    <div class="a-kpi ${r.resumen.buscados ? "rojo" : ""}"><i>🚨</i><b>${num(r.resumen.buscados)}</b><span>buscados por la policía · ${num(r.resumen.arrestos)} arrestos</span></div>
+    <div class="a-kpi"><i>💬</i><b>${num(r.resumen.mensajes_24h)}</b><span>mensajes en 24 h</span></div></div>`;
+  let cuerpo = "";
+  if (pestana === "control") {
+    cuerpo = `<section class="a-sec"><div class="a-sec-cab"><h2>🔌 Interruptores</h2><span class="a-sub">apaga al instante lo que esté dando problemas</span></div>
+      <form id="ciInter" class="a-form" style="display:grid;gap:8px">${Object.entries(r.interruptores).map(([k, v]) => interruptor(k, `${esc(NOMBRE_INTERRUPTOR[k] || k)}${v ? "" : ' · <b style="color:#ef4444">APAGADO</b>'}`, v)).join("")}
+      <div><button class="a-btn pri" type="submit">Guardar interruptores</button></div></form></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>📏 Reglas y premios</h2><button class="a-btn ghost" type="button" id="ciRestaurar">Volver a fábrica</button></div>
+      <form id="ciReglas" class="a-form" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">
+      ${Object.entries(r.reglas).map(([k, v]) => `<label class="a-campo">${esc(NOMBRE_REGLA[k] || k)}<input class="a-input" type="number" name="${k}" step="${String(r.limites[k][1]).includes(".") || r.limites[k][1] < 1 ? "0.01" : "1"}" min="${r.limites[k][0]}" max="${r.limites[k][1]}" value="${v}" required>
+        <small class="a-sub">${r.limites[k][0]}–${r.limites[k][1]} · fábrica: ${r.reglas_base[k]}</small></label>`).join("")}
+      <div style="align-self:end"><button class="a-btn pri" type="submit">Guardar reglas</button></div></form></section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🚫 Palabras prohibidas en el chat</h2><span class="a-sub">una por línea; se tapan con ###. Las groserías comunes y los datos personales ya se tapan solos.</span></div>
+      <form id="ciPalabras" class="a-form"><textarea class="a-input" name="palabras" rows="5" placeholder="palabra1\npalabra2">${esc((r.palabras || []).join("\n"))}</textarea><div><button class="a-btn pri" type="submit">Guardar palabras</button></div></form></section>`;
+  } else if (pestana === "catalogo") {
+    cuerpo = Object.entries(r.catalogos).map(([cat, items]) => {
+      const borr = r.borrados[cat] || [];
+      const filas = Object.entries(items).map(([id, it]) => `<tr><td><b>${esc(it.nombre)}</b><br><small class="a-sub">${esc(id)}${it.forma ? ` · dibujo ${esc(it.forma)}` : ""}${{ anfibio: " · tierra y agua", agua: " · solo agua", aire: " · vuela" }[it.medio || (it.agua ? "anfibio" : "")] || ""}${it.premio ? " · premio (no se vende)" : ""}</small></td>
+        <td>$ ${num(it.precio)}</td><td>${cat === "vehiculos" ? `vel. ${it.vel}` : cat === "propiedades" ? `renta $ ${num(it.renta)} · ${esc(it.isla)}` : esc(it.desc || "")}</td>
+        <td>${it.activo === false ? '<span class="a-chip rojo">fuera de venta</span>' : '<span class="a-chip verde">a la venta</span>'}${cat === "vehiculos" && r.garajes[id] ? ` <span class="a-chip">${r.garajes[id]} lo tienen</span>` : ""}</td>
+        <td style="white-space:nowrap"><button class="a-btn ghost" type="button" data-editar="${cat}:${esc(id)}">Editar</button> ${id in (r.base[cat] || {}) ? `<button class="a-btn ghost" type="button" data-fabrica="${cat}:${esc(id)}">Fábrica</button> ` : ""}<button class="a-btn peligro" type="button" data-borrar="${cat}:${esc(id)}">Borrar</button></td></tr>`);
+      return `<section class="a-sec"><div class="a-sec-cab"><h2>${NOMBRE_CATALOGO[cat]}</h2><button class="a-btn pri" type="button" data-nuevo="${cat}">＋ Agregar</button></div>
+        ${tabla(["Nombre", "Precio", "Detalle", "Estado", ""], filas)}${borr.length ? `<p class="a-sub">Borrados de fábrica: ${borr.map((x) => `<button class="a-btn ghost" type="button" data-fabrica="${cat}:${esc(x)}">↩ ${esc(x)}</button>`).join(" ")}</p>` : ""}</section>`;
+    }).join("");
+  } else if (pestana === "encargos") {
+    const oc = new Set(r.ocultas);
+    cuerpo = `<section class="a-sec"><div class="a-sec-cab"><h2>✍️ Encargos propios</h2><button class="a-btn pri" type="button" id="ciNuevaMision">＋ Crear encargo</button></div>
+      ${tabla(["Id", "Barrio", "Quién", "Tipo", "Pregunta", ""], r.extra.map((m) => `<tr><td>${esc(m.id)}${oc.has(m.id) ? ' <span class="a-chip rojo">oculto</span>' : ""}</td><td>${esc(m.distrito)}</td><td>${esc(m.quien)}</td><td>${esc(m.tipo)} · ${esc(m.dif)}${m.jefe ? " · jefe" : ""}</td><td>${esc(m.pregunta)}</td>
+        <td style="white-space:nowrap"><button class="a-btn ghost" type="button" data-mision="${esc(m.id)}">Editar</button> <button class="a-btn ghost" type="button" data-ocultar="${esc(m.id)}:${oc.has(m.id) ? 0 : 1}">${oc.has(m.id) ? "Mostrar" : "Ocultar"}</button> <button class="a-btn peligro" type="button" data-borrar-mision="${esc(m.id)}">Borrar</button></td></tr>`))}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>🏭 Encargos de fábrica</h2><span class="a-sub">se pueden ocultar (no borrar). Los retos de Aprende de cada día se ocultan con su id «a123».</span></div>
+      <form id="ciOcultarId" class="a-form" style="display:flex;gap:8px;margin-bottom:10px"><input class="a-input" name="id" placeholder="Id a ocultar, p. ej. a1234" pattern="[a-z][0-9]{1,6}" style="max-width:220px"><button class="a-btn" type="submit">Ocultar</button></form>
+      ${tabla(["Id", "Barrio", "Quién", "Tipo", "Pregunta", ""], r.fabrica.map((m) => `<tr${oc.has(m.id) ? ' style="opacity:.5"' : ""}><td>${esc(m.id)}</td><td>${esc(m.barrio)}</td><td>${esc(m.quien)}</td><td>${esc(m.tipo)} · ${esc(m.dif)}${m.jefe ? " · jefe" : ""}</td><td>${esc(m.pregunta)}</td>
+        <td><button class="a-btn ghost" type="button" data-ocultar="${esc(m.id)}:${oc.has(m.id) ? 0 : 1}">${oc.has(m.id) ? "Mostrar" : "Ocultar"}</button></td></tr>`))}
+      ${r.ocultas.filter((x) => /^a\d/.test(x)).length ? `<p class="a-sub">Retos de Aprende ocultos: ${r.ocultas.filter((x) => /^a\d/.test(x)).map((x) => `<button class="a-btn ghost" type="button" data-ocultar="${x}:0">↩ ${x}</button>`).join(" ")}</p>` : ""}</section>
+    <section class="a-sec"><div class="a-sec-cab"><h2>📖 Modo historia</h2></div><div class="a-chips">${r.historia.map((h) => `<span class="a-chip">${esc(h.titulo)} · ${h.pasos} pasos</span>`).join("")}</div></section>`;
+  } else if (pestana === "chat") {
+    cuerpo = `<section class="a-sec"><div class="a-sec-cab"><h2>🟢 En línea ahora</h2></div><div class="a-chips">${r.en_linea.map((p) => `<a class="a-chip" href="#usuario/${p.usuario_id}">${esc(p.nombre)} · ${esc(p.barrio || "?")}${p.en_auto ? " 🚗" : ""}</a>`).join("") || '<span class="a-sub">Nadie en este momento.</span>'}</div></section>
+      <section class="a-sec"><div class="a-sec-cab"><h2>💬 Últimos mensajes</h2><button class="a-btn peligro" type="button" id="ciBorrarSel">Borrar seleccionados</button></div>
+      ${tabla(["", "Quién", "Mensaje", "Fecha", ""], r.chat.map((m) => `<tr><td><input type="checkbox" data-sel="${m.id}" aria-label="Seleccionar"></td><td><a href="#usuario/${m.usuario_id}">${esc(m.nombre)}</a></td><td>${esc(m.texto)}</td><td>${fecha(m.fecha)}</td>
+        <td style="white-space:nowrap"><button class="a-btn ghost" type="button" data-jug="${m.usuario_id}:silenciar">Silenciar</button> <button class="a-btn peligro" type="button" data-borrar-msj="${m.id}">Borrar</button></td></tr>`))}</section>`;
+  } else if (pestana === "jugadores") {
+    const ahora = Date.now();
+    const vig = (t) => t && new Date(t).getTime() > ahora;
+    cuerpo = `<section class="a-sec"><div class="a-sec-cab"><h2>👥 Jugadores</h2><input class="a-input" id="ciBuscaJug" placeholder="Buscar por nombre…" style="max-width:240px"></div>
+      ${tabla(["Jugador", "Trabajos", "Dinero", "Reputación", "Confianza", "Búsqueda", "Historia", "Estado", "Acciones"], r.jugadores.map((j) => `<tr data-nombre="${esc(j.nombre.toLowerCase())}"><td><a href="#usuario/${j.usuario_id}">${esc(j.nombre)}</a>${j.titulo ? `<br><small class="a-sub">${esc(j.titulo)}</small>` : ""}</td><td>${num(j.trabajos)}</td><td>$ ${num(j.dinero)}</td><td>${num(j.reputacion)}</td><td>${j.confianza}%</td>
+        <td>${j.busqueda ? `<span class="a-chip rojo">${"★".repeat(j.busqueda)}</span>` : "—"} <small class="a-sub">${j.arrestos} arr. · ${j.fechorias} golpes</small></td><td>cap. ${Math.min(j.historia + 1, r.historia.length)}${j.historia >= r.historia.length ? " ✔" : ""}${j.camino ? `<br><small class="a-sub">${esc({ policia: "Policía", delincuente: "Delincuente", ciudadano: "Ciudadano" }[j.camino] || j.camino)} · niv. ${Math.min(j.camino_nivel, 100)}${j.camino_nivel > 100 ? " ✔" : ""}</small>` : ""}</td>
+        <td>${vig(j.expulsado_hasta) ? `<span class="a-chip rojo">expulsado</span>` : ""}${vig(j.silencio_hasta) ? ` <span class="a-chip">silenciado</span>` : ""}${!vig(j.expulsado_hasta) && !vig(j.silencio_hasta) ? '<span class="a-chip verde">normal</span>' : ""}</td>
+        <td><select class="a-input" data-accion-jug="${j.usuario_id}" style="min-width:150px"><option value="">Elegir…</option><option value="silenciar">Silenciar en el chat</option><option value="quitar_silencio">Quitar silencio</option><option value="expulsar">Expulsar de la ciudad</option><option value="perdonar">Dejar volver</option>
+          <option value="quitar_busqueda">Quitar la búsqueda</option><option value="dar_dinero">Dar dinero</option><option value="quitar_dinero">Quitar dinero</option><option value="borrar_chat">Borrar todos sus mensajes</option><option value="reiniciar_camino">Reiniciar su camino (policía/delincuente/ciudadano)</option><option value="reiniciar">Reiniciar su partida</option></select></td></tr>`))}</section>`;
+  } else {
+    cuerpo = `<section class="a-sec"><div class="a-sec-cab"><h2>📜 Bitácora</h2><span class="a-sub">los últimos 300 cambios: quién, qué y cuándo</span></div>
+      ${tabla(["Cuándo", "Quién", "Qué"], r.bitacora.map((x) => `<tr><td>${fecha(x.cuando)}</td><td>${esc(x.quien)}</td><td>${esc(x.que)}</td></tr>`))}</section>`;
+  }
+  vista.innerHTML = `${kpis}<div class="a-seg" style="margin:6px 0 14px;flex-wrap:wrap">${tabs.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === pestana ? "on" : ""}">${t}</button>`).join("")}</div>${cuerpo}`;
+  const recargar = () => ciudad(pestana);
+  const pedirMotivo = (titulo, extra = "") => new Promise((listo) => {
+    let dato = null;
+    hojaForm({ titulo, boton: "Aplicar", peligro: true, cuerpo: `${extra}<label class="a-campo">Motivo (queda en la bitácora)<input class="a-input" name="motivo" minlength="5" maxlength="200" required></label>`,
+      enviar: async (v) => { if ((v.motivo || "").trim().length < 5) throw new Error("Escribe un motivo de al menos 5 letras."); dato = v; } });
+    $("hoja").addEventListener("close", () => listo(dato), { once: true });
+  });
+  async function accionJugador(uid, accion) {
+    const graves = ["silenciar", "expulsar", "quitar_dinero", "reiniciar", "reiniciar_camino", "borrar_chat"];
+    let cuerpo = { usuario_id: uid, accion };
+    if (["silenciar", "expulsar"].includes(accion)) {
+      const v = await pedirMotivo(accion === "silenciar" ? "Silenciar en el chat" : "Expulsar de la ciudad", `<label class="a-campo">Horas<input class="a-input" type="number" name="horas" min="1" max="8760" value="24" required></label>`);
+      if (!v) return; cuerpo = { ...cuerpo, horas: Number(v.horas), motivo: v.motivo };
+    } else if (["dar_dinero", "quitar_dinero"].includes(accion)) {
+      const v = await pedirMotivo(accion === "dar_dinero" ? "Dar dinero de la ciudad" : "Quitar dinero de la ciudad", `<label class="a-campo">Cantidad ($)<input class="a-input" type="number" name="valor" min="1" max="1000000" required></label>`);
+      if (!v) return; cuerpo = { ...cuerpo, valor: Number(v.valor), motivo: v.motivo };
+    } else if (graves.includes(accion)) {
+      if (accion === "reiniciar" && !(await confirmar("¿Reiniciar toda su partida de la ciudad?", { peligro: true, ok: "Sí, reiniciar", detalle: "Pierde dinero, vehículos, propiedades, trabajos e historia. No se puede deshacer." }))) return;
+      if (accion === "reiniciar_camino" && !(await confirmar("¿Reiniciar su camino?", { peligro: true, ok: "Sí, reiniciar", detalle: "Pierde el nivel y las decisiones de su camino y vuelve a elegir entre policía, delincuente o ciudadano." }))) return;
+      const v = await pedirMotivo({ reiniciar: "Reiniciar partida", reiniciar_camino: "Reiniciar camino" }[accion] || "Borrar sus mensajes");
+      if (!v) return; cuerpo = { ...cuerpo, motivo: v.motivo, confirmo: true };
+    }
+    try { await api("/api/admin/ciudad/jugador", cuerpo); toast("Hecho."); recargar(); } catch (x) { fallo(x); }
+  }
+  function formItem(cat, id, it = {}) {
+    const veh = cat === "vehiculos", prop = cat === "propiedades";
+    hojaForm({ titulo: id ? `Editar ${esc(it.nombre || id)}` : `Agregar a ${NOMBRE_CATALOGO[cat]}`, ancha: true,
+      cuerpo: `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px">
+        <label class="a-campo">Id (minúsculas, sin espacios)<input class="a-input" name="id" value="${esc(id || "")}" ${id ? "readonly" : ""} pattern="[a-z][a-z0-9_]{1,29}" required></label>
+        <label class="a-campo">Nombre<input class="a-input" name="nombre" value="${esc(it.nombre || "")}" minlength="2" maxlength="40" required></label>
+        <label class="a-campo">Precio ($)<input class="a-input" type="number" name="precio" min="0" max="1000000" value="${it.precio ?? 100}" required></label>
+        ${veh ? `<label class="a-campo">Velocidad (0,5 a 5)<input class="a-input" type="number" step="0.1" name="vel" min="0.5" max="5" value="${it.vel ?? 2}" required></label>
+          <label class="a-campo">Dibujo<select class="a-input" name="forma">${r.formas.map((f) => `<option ${f === (it.forma || "compacto") ? "selected" : ""}>${f}</option>`).join("")}</select></label>
+          <label class="a-campo">Por dónde anda<select class="a-input" name="medio">${[["tierra", "Tierra"], ["anfibio", "Tierra y agua"], ["agua", "Solo agua (bote)"], ["aire", "Aire (vuela)"]].map(([k, t]) => `<option value="${k}" ${k === (it.medio || (it.agua ? "anfibio" : "tierra")) ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
+        ${cat === "kiosco" ? `<label class="a-campo">Qué hace<select class="a-input" name="clave">${[["pistas", "Da una pista"], ["cafes", "Café turbo (velocidad)"], ["mapas", "Mapa del tesoro"]].map(([k, t]) => `<option value="${k}" ${k === (it.clave || "pistas") ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
+        ${prop ? `<label class="a-campo">Renta diaria ($)<input class="a-input" type="number" name="renta" min="0" max="100000" value="${it.renta ?? 30}" required></label>
+          <label class="a-campo">Barrio<select class="a-input" name="isla">${r.barrios.map((x) => `<option value="${x.id}" ${x.id === it.isla ? "selected" : ""}>${esc(x.nombre)} · ${esc(x.isla)}</option>`).join("")}</select></label>` : ""}
+        </div><label class="a-campo">Descripción<input class="a-input" name="desc" maxlength="140" value="${esc(it.desc || "")}"></label>
+        ${interruptor("activo", "A la venta", it.activo !== false)}${veh ? interruptor("premio", "Es un premio (no se vende)", !!it.premio) : ""}`,
+      enviar: async (v) => {
+        const datos = { nombre: v.nombre, precio: Number(v.precio), desc: v.desc, activo: v.activo };
+        if (veh) Object.assign(datos, { vel: Number(v.vel), forma: v.forma, medio: v.medio, premio: v.premio });
+        if (prop) Object.assign(datos, { renta: Number(v.renta), isla: v.isla });
+        if (cat === "kiosco") datos.clave = v.clave;
+        await api("/api/admin/ciudad/catalogo", { catalogo: cat, id: v.id.trim(), accion: "guardar", datos }); toast("Guardado."); recargar();
+      } });
+  }
+  function formMision(m = {}) {
+    hojaForm({ titulo: m.id ? `Editar encargo ${m.id}` : "Crear encargo", ancha: true, boton: m.id ? "Guardar" : "Crear",
+      cuerpo: `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px">
+        <label class="a-campo">Barrio<select class="a-input" name="distrito">${r.barrios.map((x) => `<option value="${x.id}" ${x.id === m.distrito ? "selected" : ""}>${esc(x.nombre)}</option>`).join("")}</select></label>
+        <label class="a-campo">Tipo<select class="a-input" name="tipo">${[["opcion", "Elegir opción"], ["escribir", "Escribir la respuesta"], ["linea", "Tocar la línea con error"], ["ordenar", "Ordenar líneas"]].map(([k, t]) => `<option value="${k}" ${k === (m.tipo || "opcion") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="a-campo">Dificultad<select class="a-input" name="dif">${[["facil", "Fácil"], ["medio", "Medio"], ["dificil", "Difícil"]].map(([k, t]) => `<option value="${k}" ${k === (m.dif || "medio") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="a-campo">Lenguaje<select class="a-input" name="lenguaje">${["html", "css", "javascript", "python", "sql", "bash", "java", "csharp", "php", "otro"].map((k) => `<option ${k === (m.lenguaje || "otro") ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+        <label class="a-campo">Quién lo pide<input class="a-input" name="quien" minlength="2" maxlength="50" value="${esc(m.quien || "")}" required></label>
+        <label class="a-campo">Pago ($)<input class="a-input" type="number" name="pago" min="10" max="100000" value="${m.pago ?? 150}"></label></div>
+        <label class="a-campo">Historia del cliente<input class="a-input" name="historia" minlength="5" maxlength="300" value="${esc(m.historia || "")}" required></label>
+        <label class="a-campo">Pregunta<input class="a-input" name="pregunta" minlength="5" maxlength="200" value="${esc(m.pregunta || "")}" required></label>
+        <label class="a-campo">Código (opcional; para «tocar la línea» es obligatorio)<textarea class="a-input" name="codigo" rows="5" maxlength="1500" style="font-family:monospace">${esc(m.codigo || "")}</textarea></label>
+        <label class="a-campo">Opciones (una por línea) · para «elegir opción»<textarea class="a-input" name="opciones" rows="4">${esc((m.opciones || []).join("\n"))}</textarea></label>
+        <label class="a-campo">Número de la opción correcta o de la línea con error (empieza en 1)<input class="a-input" type="number" name="correcta" min="1" max="50" value="${(m.correcta ?? 0) + 1}"></label>
+        <label class="a-campo">Respuestas aceptadas (una por línea) · para «escribir»<textarea class="a-input" name="aceptadas" rows="3">${esc((m.aceptadas || []).join("\n"))}</textarea></label>
+        <label class="a-campo">Líneas en el orden correcto (una por línea) · para «ordenar»<textarea class="a-input" name="lineas" rows="4" style="font-family:monospace">${esc((m.lineas || []).join("\n"))}</textarea></label>
+        <label class="a-campo">Explicación (se muestra al acertar)<input class="a-input" name="explicacion" minlength="5" maxlength="300" value="${esc(m.explicacion || "")}" required></label>
+        ${interruptor("jefe", "Es un gran trabajo (jefe)", !!m.jefe)}`,
+      enviar: async (v) => {
+        const mision = { distrito: v.distrito, tipo: v.tipo, dif: v.dif, lenguaje: v.lenguaje, quien: v.quien, pago: Number(v.pago), historia: v.historia, pregunta: v.pregunta,
+          codigo: v.codigo, explicacion: v.explicacion, jefe: v.jefe, opciones: lineas(v.opciones), correcta: Number(v.correcta) - 1, aceptadas: lineas(v.aceptadas), lineas: lineas(v.lineas) };
+        await api("/api/admin/ciudad/mision", { mision, id: m.id }); toast("Encargo guardado."); recargar();
+      } });
+  }
+  vista.onclick = async (e) => {
+    const t = e.target.closest("[data-tab]"); if (t) { location.hash = `ciudad/${t.dataset.tab}`; return; }
+    const el = (sel) => e.target.closest(sel);
+    try {
+      if (el("#ciRestaurar")) { if (await confirmar("¿Volver todas las reglas a los valores de fábrica?", { peligro: true })) { await api("/api/admin/ciudad/ajustes", { restaurar: "reglas" }); toast("Reglas de fábrica."); recargar(); } return; }
+      if (el("[data-nuevo]")) return formItem(el("[data-nuevo]").dataset.nuevo, "");
+      if (el("[data-editar]")) { const [cat, id] = el("[data-editar]").dataset.editar.split(":"); return formItem(cat, id, r.catalogos[cat][id]); }
+      if (el("[data-fabrica]")) { const [cat, id] = el("[data-fabrica]").dataset.fabrica.split(":"); await api("/api/admin/ciudad/catalogo", { catalogo: cat, id, accion: "restaurar" }); toast("Restaurado."); return recargar(); }
+      if (el("[data-borrar]")) {
+        const [cat, id] = el("[data-borrar]").dataset.borrar.split(":");
+        const n = cat === "vehiculos" ? r.garajes[id] || 0 : 0;
+        if (!(await confirmar(`¿Borrar «${esc(r.catalogos[cat][id]?.nombre || id)}»?`, { peligro: true, ok: "Sí, borrar", detalle: n ? `${n} jugador(es) lo tienen y dejarán de poder usarlo. Si solo quieres sacarlo de la venta, edítalo y apaga «A la venta».` : "Si venía de fábrica lo puedes restaurar después." }))) return;
+        await api("/api/admin/ciudad/catalogo", { catalogo: cat, id, accion: "borrar", confirmo: true }); toast("Borrado."); return recargar();
+      }
+      if (el("#ciNuevaMision")) return formMision();
+      if (el("[data-mision]")) return formMision(r.extra.find((m) => m.id === el("[data-mision]").dataset.mision));
+      if (el("[data-ocultar]")) { const [id, si] = el("[data-ocultar]").dataset.ocultar.split(":"); await api("/api/admin/ciudad/ocultar", { id, oculta: si === "1" }); toast(si === "1" ? "Oculto." : "Visible otra vez."); return recargar(); }
+      if (el("[data-borrar-mision]")) { const id = el("[data-borrar-mision]").dataset.borrarMision; if (await confirmar(`¿Borrar el encargo ${id}?`, { peligro: true, ok: "Sí, borrar" })) { await api("/api/admin/ciudad/mision/borrar", { id, confirmo: true }); toast("Borrado."); recargar(); } return; }
+      if (el("[data-borrar-msj]")) { await api("/api/admin/ciudad/chat/borrar", { id: Number(el("[data-borrar-msj]").dataset.borrarMsj) }); toast("Mensaje borrado."); return recargar(); }
+      if (el("#ciBorrarSel")) {
+        const ids = [...vista.querySelectorAll("[data-sel]:checked")].map((x) => Number(x.dataset.sel));
+        if (!ids.length) return toast("Selecciona mensajes.", true);
+        if (await confirmar(`¿Borrar ${ids.length} mensaje(s)?`, { peligro: true })) { await api("/api/admin/ciudad/chat/borrar", { ids }); toast("Borrados."); recargar(); }
+        return;
+      }
+      if (el("[data-jug]")) { const [uid, acc] = el("[data-jug]").dataset.jug.split(":"); return accionJugador(Number(uid), acc); }
+    } catch (x) { fallo(x); }
+  };
+  vista.onchange = (e) => { const s = e.target.closest("[data-accion-jug]"); if (s && s.value) { const acc = s.value; s.value = ""; accionJugador(Number(s.dataset.accionJug), acc); } };
+  vista.oninput = (e) => { if (e.target.id === "ciBuscaJug") { const q = e.target.value.trim().toLowerCase(); vista.querySelectorAll("tr[data-nombre]").forEach((tr) => { tr.hidden = q && !tr.dataset.nombre.includes(q); }); } };
+  const enviarForm = (id, fn) => { const f = $(id); if (f) f.onsubmit = async (e) => { e.preventDefault(); try { await fn(valores(f)); toast("Guardado."); recargar(); } catch (x) { fallo(x); } }; };
+  enviarForm("ciInter", (v) => api("/api/admin/ciudad/ajustes", { interruptores: v }).then(async (x) => { if (!v.abierta) toast("⚠️ La ciudad quedó CERRADA para todos.", true); return x; }));
+  enviarForm("ciReglas", (v) => api("/api/admin/ciudad/ajustes", { reglas: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Number(x)])) }));
+  enviarForm("ciPalabras", (v) => api("/api/admin/ciudad/ajustes", { palabras: lineas(v.palabras) }));
+  enviarForm("ciOcultarId", (v) => api("/api/admin/ciudad/ocultar", { id: v.id.trim(), oculta: true }));
 }
 
 // =============================================================================== entrevistas ====

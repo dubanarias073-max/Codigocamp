@@ -20,7 +20,7 @@ export const elegirCurso = (slug) => api("/api/ajustes/", { curso: slug });
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const NAV = [["inicio", "inicio", "Inicio"], ["recompensas", "recompensas", "Recompensas"], ["liga", "liga", "Ligas"], ["aprende", "aprende", "Aprende"], ["trabajo", "trabajo", "Trabajo"], ["ia", "ia", "IA"]];
-const MAS = [["practica", "practica", "Práctica"], ["minijuegos", "minijuegos", "Minijuegos"], ["album", "album", "Álbum"], ["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
+const MAS = [["practica", "practica", "Práctica"], ["tienda", "tienda", "Tienda"], ["perfil", "perfil", "Perfil"], ["configuracion", "configuracion", "Configuración"]];
 const url = (p) => `/pages/${p}.html`;
 const parar = () => new Promise(() => {}); // detiene la página mientras el navegador cambia de dirección
 const $ = (id) => document.getElementById(id);
@@ -168,6 +168,8 @@ function limpiarSinConexion() {
 }
 
 export async function iniciar(activa) {
+  // ?incrustado=1: la página se abre dentro de otra (p. ej. los minijuegos dentro de la Ciudad del Código), sin menús
+  if (new URLSearchParams(location.search).has("incrustado")) document.documentElement.classList.add("incrustado");
   const user = await getUser();
   if (!user) { try { window.CodigoCampApp?.desconectarWidget(); } catch { /* fuera de la app */ } location.replace(url("login")); await parar(); }
   await protegerCuenta(user);   // si antes estuvo otra cuenta en este navegador, se borran sus copias locales
@@ -209,7 +211,9 @@ export async function iniciar(activa) {
 
   // Premium: en el menú solo si el administrador lo encendió
   const mas = user.premium?.activo ? [["premium", "premium", user.premium.pagado ? "Premium 👑" : "Premium"], ...MAS] : MAS;
-  const enSeccion = (k) => k === activa || (k === "liga" && ["chats", "duelos", "comunidad"].includes(activa));
+  // Minijuegos está dentro de Práctica y el Álbum dentro de Recompensas
+  const enSeccion = (k) => k === activa || (k === "liga" && ["chats", "duelos", "comunidad", "ciudad"].includes(activa))
+    || (k === "practica" && activa === "minijuegos") || (k === "recompensas" && activa === "album");
   const item = ([k, ic, t]) => `<a class="nav-i${enSeccion(k) ? " on" : ""}" href="${url(k)}"><span class="ic">${iconoSVG(ic, "nav-icon")}</span><span class="t">${t}</span></a>`;
   $("lado").innerHTML = `<a class="logo-app" href="${url("inicio")}"><img src="/img/logo-icon.png" alt="" width="34" height="34"><span>codigocamp</span></a>`
     + NAV.map(item).join("") + '<p class="grupo">Más</p>' + mas.map(item).join("")

@@ -14,18 +14,11 @@ const VARIANTE = { triste: "triste", preocupado: "triste", alarma: "alarma", dor
 function dibujoMascota(a, tam) {
   const id = elegida();
   if (!id) return codiSVG(a, { tam, titulo: "Codi" });
-  const v = VARIANTE[a] || "feliz";
-  const marca = { triste: '<i class="m-pet-x">💧</i>', dormido: '<i class="m-pet-x">Zz</i>', alarma: '<i class="m-pet-x m-pet-alerta">!</i>' }[v] || "";
-  return `<span class="m-pet m-pet-${v} m-pet-${a}">${corredorSVG(id, tam)}${marca}</span>`;
+  return `<span class="m-pet m-pet-${a}">${corredorSVG(id, tam, { animo: a, accesorio: true, mio: true })}</span>`;
 }
 if (typeof document !== "undefined" && !document.getElementById("css-m-pet")) {
   const st = document.createElement("style"); st.id = "css-m-pet";
-  st.textContent = `.m-pet{position:relative;display:inline-grid;place-items:center}.m-pet-triste svg{transform:rotate(-8deg);filter:saturate(.6)}
-    .m-pet-dormido svg{filter:saturate(.45) brightness(.8)}.m-pet-alarma svg{animation:mPetAl .35s ease-in-out infinite}
-    .m-pet-celebra svg,.m-pet-baila svg{animation:mPetSal .5s ease-in-out infinite}
-    .m-pet-x{position:absolute;top:-4px;right:-6px;font-style:normal;font-weight:900;font-size:16px;color:#93c5fd}
-    .m-pet-alerta{background:#ef4444;color:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:13px}
-    @keyframes mPetAl{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}@keyframes mPetSal{50%{transform:translateY(-5px)}}`;
+  st.textContent = `.m-pet{position:relative;display:inline-grid;place-items:center}`;
   document.head.append(st);
 }
 
