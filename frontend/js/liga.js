@@ -71,7 +71,7 @@ async function pintar() {
 
 async function logros() {
   const d = await api("/api/logros/");
-  $("logros").innerHTML = `<h2>🏅 Logros <small>${d.tienes}/${d.total}</small></h2><div class="lg-logros-grid">${d.logros.map((l) => `<div class="lg-logro${l.tiene ? " si" : ""}${l.secreto ? " secreto" : ""}" title="${esc(l.como)}">
+  $("logros").innerHTML = `<h2>Logros <small>${d.tienes}/${d.total}</small></h2><div class="lg-logros-grid">${d.logros.map((l) => `<div class="lg-logro${l.tiene ? " si" : ""}${l.secreto ? " secreto" : ""}" title="${esc(l.como)}">
     <span class="lg-logro-ic">${l.emoji}</span><b>${esc(l.nombre)}</b><small>${esc(l.como)}</small><i>💎 ${l.diamantes}</i></div>`).join("")}</div>`;
 }
 

@@ -18,7 +18,7 @@ export async function pedirTerminos() {
     capa.setAttribute("aria-modal", "true");
     capa.setAttribute("aria-labelledby", "terminosTit");
     capa.innerHTML = `<div>
-      <h2 id="terminosTit">📜 Actualizamos los Términos y condiciones</h2>
+      <h2 id="terminosTit">Actualizamos los Términos y condiciones</h2>
       <p class="terminos-alerta"><span aria-hidden="true">⚠️</span><span><b>Tu progreso está a salvo</b> (XP, racha y diamantes quedan en la base de datos), pero <b>tus proyectos de Trabajo no</b>: se pueden perder con las actualizaciones de CódigoCamp. Descárgalos en .zip o súbelos a GitHub.</span></p>
       <div class="terminos-caja" tabindex="0"></div>
       <label><input type="checkbox" data-c><span>Entiendo que debo guardar copia de mis proyectos de Trabajo (pueden perderse con las actualizaciones).</span></label>

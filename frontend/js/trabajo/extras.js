@@ -157,7 +157,7 @@ export async function pintarPareja(cuerpo, puente) {
   const carpetas = puente.carpetas();
   let salas = [];
   try { salas = (await api("/api/pareja/mias")).salas; } catch { /* sin salas */ }
-  cuerpo.innerHTML = `<h2 class="tx-vivo-t">🔴 Sesión en vivo</h2><p class="tx-sub">Como una sesión compartida: invitas a tus amigos con un enlace y escriben en los mismos archivos al mismo tiempo, viendo el cursor de cada uno. Hasta 6 personas.</p>
+  cuerpo.innerHTML = `<h2 class="tx-vivo-t">Sesión en vivo</h2><p class="tx-sub">Como una sesión compartida: invitas a tus amigos con un enlace y escriben en los mismos archivos al mismo tiempo, viendo el cursor de cada uno. Hasta 6 personas.</p>
     ${salas.length ? `<h3>Tus salas abiertas</h3><ul class="tx-salas">${salas.map((s) => `<li><a class="btn sm" href="/pages/trabajo.html?sala=${encodeURIComponent(s.codigo)}">▶ ${esc(s.titulo)}</a> <small>${s.personas.length} conectado${s.personas.length === 1 ? "" : "s"}</small></li>`).join("")}</ul>` : ""}
     <form class="tx-form"><label>¿Qué compartes?<select name="carpeta">${carpetas.map((c) => `<option value="${esc(c)}">📁 ${esc(c || "Todo el proyecto")}</option>`).join("")}</select></label>
       <label>Nombre de la sesión<input name="titulo" maxlength="60" placeholder="Tarea de programación"></label>

@@ -47,3 +47,5 @@
 .lg-fila.movio { animation: lgMovio .8s ease; }
 @keyframes lgMovio { 30% { transform: scale(1.03); box-shadow: 0 0 0 3px color-mix(in srgb, var(--liga, #58cc02) 40%, transparent); } }
 .lg-compa{display:inline-grid;place-items:center;margin-right:6px}
+
+.lg-vivo{white-space:nowrap}

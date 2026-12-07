@@ -367,7 +367,6 @@ function editorPara(ruta) {
   editores.set(ruta, ed);
   $("editores").appendChild(ed.raiz);
   ed.editor?.updateOptions?.(opcionesMonaco(ajustes, ed.ext));
-  if (/\.py$/i.test(ruta) && ed.editor && monacoVivo) import("/js/trabajo/depurador.js").then((D) => { estilosDepurador(D); ed.redibujarPuntos = D.conectarEditor(monacoVivo, ed.editor, ruta); }).catch(() => {});
   return ed;
 }
 
@@ -1430,41 +1429,6 @@ function abrirExterno(href) {
   });
 }
 
-// ------------------------------------------------------------------------------------------ 🐞 depurador ----
-let cssDepurador = false;
-function estilosDepurador(D) {
-  if (cssDepurador) return;
-  cssDepurador = true;
-  const st = document.createElement("style"); st.textContent = D.CSS_DEPURADOR; document.head.append(st);
-}
-async function depurarActual() {
-  guardarArchivos();
-  const ruta = ui.activo;
-  if (!ruta || !/\.py$/i.test(ruta)) { aviso("El depurador funciona con archivos de Python (.py). Abre uno y vuelve a intentarlo.", { tipo: "info" }); return; }
-  const D = await import("/js/trabajo/depurador.js");
-  estilosDepurador(D);
-  const ed = editores.get(ruta);
-  const codigo = proyecto().files[ruta] ?? "";
-  let entradas = [];
-  if (/\binput\s*\(/.test(codigo)) {
-    const t = prompt("Tu programa usa input(). Escribe lo que vas a teclear, separado por | (ej.: Ana|20):", "");
-    if (t === null) return;
-    entradas = t.split("|");
-  }
-  aviso("🐞 Preparando el depurador…", { tipo: "info", ms: 1800 });
-  let t;
-  try {
-    const pyo = await cargarPyodide();
-    escribirEnPyodide(pyo, proyecto());
-    pyo.runPython(`import os, sys\nos.chdir("/workspace/${FS.carpetaDe(ruta).replace(/"/g, "")}" or "/workspace")\nsys.path.insert(0, os.getcwd()) if os.getcwd() not in sys.path else None`);
-    t = await D.trazarPython(pyo, codigo, ruta, entradas);
-  } catch (e) { aviso(`No se pudo depurar: ${e.message || e}`, { tipo: "error" }); return; }
-  let capa = document.getElementById("dbgCapa");
-  if (!capa) { capa = document.createElement("div"); capa.id = "dbgCapa"; capa.className = "dbg-capa"; capa.hidden = true; document.body.append(capa); }
-  const dibujar = (l) => (ed?.redibujarPuntos ? ed.redibujarPuntos(l) : null);
-  D.abrirPanel(capa, t, { ruta, dibujar, editor: ed?.editor, alCerrar: () => {} });
-}
-
 function ejecutarActual() {
   guardarArchivos(); // ejecutar siempre usa lo último que escribiste
   // Cuenta para los encargos de hoy («Ejecuta tu código en Trabajo»)
@@ -1762,7 +1726,7 @@ async function verDocumentos() {
   const tipoDe = (r) => { const e = FS.extension(r).toLowerCase(); return ["docx", "doc", "odt", "rtf"].includes(e) ? ["W", "Word"] : ["xlsx", "xlsm", "xls", "ods"].includes(e) ? ["X", "Excel"] : ["pptx", "ppt", "odp"].includes(e) ? ["P", "PowerPoint"] : ["PDF", "PDF"]; };
   const pintar = () => {
     const docs = Object.keys(proyecto().files).filter((r) => ES_DOCUMENTO.test(r)).sort();
-    d.innerHTML = `<form method="dialog"><h3>📎 Documentos del proyecto</h3>
+    d.innerHTML = `<form method="dialog"><h3>Documentos del proyecto</h3>
       <p class="con-intro">Sube documentos de Word, Excel, PowerPoint o PDF y míralos aquí mismo, sin descargarlos. Se guardan en tu cuenta (carpeta <code>documentos</code>).</p>
       <div class="docs-lista">${docs.length ? docs.map((r) => { const [ico, nombre] = tipoDe(r); const m = leerMarcador(proyecto().files[r]); return `<div class="docs-fila" data-r="${escH(r)}"><span class="doc-ico doc-ico-${ico.toLowerCase()}">${ico === "PDF" ? "PDF" : ico}</span><span class="docs-nombre"><b>${escH(FS.nombreBase(r))}</b><small>${escH(nombre)}${m ? ` · ${formatoBytes(m.tamano)}` : ""} · ${escH(FS.carpetaDe(r) || "raíz")}</small></span><button type="button" class="ide-boton primario" data-a="ver">Ver</button><button type="button" class="ide-boton" data-a="bajar" title="Descargar" aria-label="Descargar ${escH(r)}">⬇</button><button type="button" class="ide-boton peligro" data-a="borrar" title="Eliminar" aria-label="Eliminar ${escH(r)}">🗑</button></div>`; }).join("")
         : '<p class="docs-vacio">Todavía no hay documentos. Súbelos con el botón de abajo o arrástralos al explorador.</p>'}</div>
@@ -1815,7 +1779,6 @@ function pintarEjecutar(corriendo = panel.hayProgramaCorriendo) {
   b.title = corriendo ? "Detener el programa que se está ejecutando" : "Ejecutar el archivo abierto (Ctrl+Enter)";
   b.setAttribute("aria-label", corriendo ? "Detener el programa" : "Ejecutar archivo");
 }
-$("depurar").onclick = () => depurarActual();
 $("ejecutar").onclick = () => { if (panel.hayProgramaCorriendo) panel.detener(); else ejecutarActual(); };
 $("autoGuardado").onclick = alternarAutoguardado;
 $("estadoGuardado").onclick = guardarAhora;
@@ -1879,7 +1842,6 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.shiftKey && esEnye) { e.preventDefault(); manejarAtajo("nueva-terminal"); }
   else if (ctrl && !e.altKey && (esEnye || k === "j")) { e.preventDefault(); manejarAtajo("terminal"); }
   else if (ctrl && e.shiftKey && e.key.toLowerCase() === "m") { e.preventDefault(); verProblemas(); }
-  else if (ctrl && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); depurarActual(); }
   else if (ctrl && e.key.toLowerCase() === "b") { e.preventDefault(); alternarExplorador(); }
   else if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); guardarAhora(); }
 });
@@ -2296,8 +2258,6 @@ const COMANDOS_PALETA = () => [
   { etiqueta: "Ver: asistente de IA", accion: () => alternarAsistente() },
   { etiqueta: "Ver: vista previa", accion: () => abrirVista(paginaVista) },
   { etiqueta: "Ejecutar el archivo actual", atajo: "Ctrl+Enter", accion: () => ejecutarActual() },
-  { etiqueta: "Depurar: depurar este archivo de Python (paso a paso)", atajo: "Ctrl+Shift+D", accion: () => depurarActual() },
-  { etiqueta: "Depurar: poner o quitar un punto de parada", atajo: "F9", accion: () => { const ed = editores.get(ui.activo); ed?.editor?.trigger("cc", "editor.action.focus"); ed?.editor && ed.editor.getAction ? ed.editor.focus() : null; aviso("Haz clic en el margen junto al número de línea, o pon el cursor en la línea y presiona F9.", { tipo: "info" }); } },
   { etiqueta: "Terminal: nueva app React (npm create vite)", accion: () => { panel.abrir(); panel.correr("npm create vite@latest mi-app -- --template react"); } },
   { etiqueta: "Git: inicializar repositorio", accion: () => panel.correr("git init") },
   { etiqueta: "Git: estado", accion: () => panel.correr("git status") },
@@ -2420,13 +2380,13 @@ async function abrirConector() {
     const vivos = equipos.filter((e) => e.en_linea);
     const so = /Android/i.test(navigator.userAgent) ? "android" : /Win/i.test(navigator.platform) ? "windows" : "unix";
     d.innerHTML = `<form method="dialog">
-      <h3>🖥 Tu computador o celular en Trabajo</h3>
+      <h3>Tu computador o celular en Trabajo</h3>
       <p class="con-intro">Abre una carpeta de tu computador o celular y trabaja en ella como en un editor de escritorio: los archivos, la terminal, Git, Python, Node, Java, Flutter, Docker… son <b>los de tu equipo, de verdad</b>. Solo funciona mientras <b>tú</b> tengas abierto el Conector en ese equipo y después de confirmar tu <b>PIN, huella o contraseña</b> de ese equipo.</p>
       <p class="con-aviso">⚠️ Los comandos corren con <b>tus permisos</b> en ese equipo (empiezan en la carpeta elegida, pero pueden llegar a otras). Ciérralo con Ctrl+C cuando termines; si no lo usas por 30 minutos se cierra solo.</p>
       ${equipos.length ? `<div class="con-equipos">${equipos.map((e) => `<div class="con-eq ${e.en_linea ? "vivo" : ""}" data-id="${e.id}">
           <span class="con-punto" title="${e.en_linea ? "Conectado" : "Desconectado"}"></span>
           <div class="con-info"><b>${escH(e.equipo)}</b><small>${escH(e.sistema)} · ${escH(e.carpeta || "")}</small>${e.en_linea && e.antivirus ? `<small class="con-av ${e.antivirus.activo === false ? "apagado" : ""}">🛡️ ${escH(e.antivirus.nombre || "Antivirus")}${e.antivirus.activo === false ? " — enciéndelo para estar protegido" : " · protege tu equipo en tiempo real"}</small>` : ""}</div>
-          <div class="con-acc">${e.en_linea ? `<button type="button" class="ide-boton primario" data-a="carpeta" title="Elige una carpeta de ese equipo y trabaja en ella como en un editor de escritorio">📂 Abrir carpeta</button>
+          <div class="con-acc">${e.en_linea ? `<button type="button" class="ide-boton primario" data-a="carpeta" title="Elige una carpeta de ese equipo y trabaja en ella como en un editor de escritorio">Abrir carpeta</button>
             <button type="button" class="ide-boton" data-a="terminal">Solo terminal</button>` : `<small class="con-off">Abre el Conector en ese equipo para usarlo</small>`}
             <button type="button" class="ide-boton peligro" data-a="olvidar" title="Desconectar y olvidar este equipo">✕</button></div></div>`).join("")}</div>` : ""}
       <details class="con-nuevo" ${vivos.length ? "" : "open"}><summary>Conectar ${equipos.length ? "otro" : "un"} equipo</summary>
@@ -2729,7 +2689,7 @@ function pintarRutaEquipo() {
     <div class="exp-ruta-migas">${migas.length > 3 ? '<button type="button" data-a="mas" title="Ver más carpetas">…</button><span>›</span>' : ""}${visibles.map((m, i) => i === visibles.length - 1
       ? `<button type="button" class="actual" data-a="elegir" title="Elegir otra carpeta de ${escH(equipoAbierto.equipo)}">${escH(m.nombre)} ▾</button>`
       : `<button type="button" data-ir="${escH(m.ruta)}" title="Ir a ${escH(m.ruta)}">${escH(m.nombre)}</button><span>›</span>`).join("")}</div>
-    ${/android/i.test(equipoAbierto.sistema || "") ? "" : `<button type="button" class="exp-ruta-files" data-a="files" title="Files: abrir carpetas o archivos con el explorador de archivos de ${escH(equipoAbierto.equipo)}" aria-label="Files: explorador de archivos">🗂️ Files</button>`}`;
+    ${/android/i.test(equipoAbierto.sistema || "") ? "" : `<button type="button" class="exp-ruta-files" data-a="files" title="Files: abrir carpetas o archivos con el explorador de archivos de ${escH(equipoAbierto.equipo)}" aria-label="Files: explorador de archivos">Files</button>`}`;
   nav.querySelector(".exp-ruta-migas").scrollLeft = 1e6;
 }
 /** Carpetas de tu equipo (para la ruta de arriba del explorador): se recorren y se abre la que quieras. */
@@ -2875,7 +2835,7 @@ async function elegirOrigenCarpeta() {
   const d = document.createElement("dialog");
   d.className = "ide-dialogo ancho dialogo-origen";
   const icono = (so) => (/android/i.test(so) ? "📱" : "🖥");
-  d.innerHTML = `<form method="dialog"><h3>📂 Abrir una carpeta</h3>
+  d.innerHTML = `<form method="dialog"><h3>Abrir una carpeta</h3>
     <p class="con-intro">Elige dónde está. Con tu <b>computador o celular conectado</b> trabajas como en un editor de escritorio: la terminal, Git, Python, Node… son los de tu equipo y todo se guarda en su carpeta.</p>
     <div class="origenes">
       ${vivos.map((e) => `<button type="button" class="origen" data-eq="${e.id}"><span class="origen-ico">${icono(e.sistema)}</span><span><b>${escH(e.equipo)}</b><small>${escH(e.sistema)} · conectado${e.antivirus?.nombre ? ` · 🛡️ ${escH(e.antivirus.nombre)}` : ""}</small></span><i>›</i></button>`).join("")}

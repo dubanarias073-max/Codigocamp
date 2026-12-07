@@ -221,6 +221,14 @@ function detallesEtapa(e, id) {
   return { atras, pecho, pies, cabeza };
 }
 
+/** El accesorio que lleva puesto tu mascota (o el de la temporada). Lo usan también Bit, Byte, Chip… */
+export const accesorioActual = () => accesorioPuesto || accesorioTemporada || null;
+/** Etapa de evolución actual (la decide tu nivel). La usan también las demás mascotas. */
+export const etapaActual = () => etapaPuesta;
+const alRedibujar = [];
+/** Otras mascotas se registran aquí para redibujarse cuando cambias el accesorio. */
+export function registrarRedibujo(fn) { alRedibujar.push(fn); }
+
 export function ponerAccesorioCodi(clave) {
   const nuevo = ACCESORIOS_CODI[clave] ? clave : null;
   if (nuevo === accesorioPuesto) return;
@@ -229,6 +237,7 @@ export function ponerAccesorioCodi(clave) {
 }
 export function redibujarCodis() {
   if (typeof document === "undefined") return;
+  for (const fn of alRedibujar) { try { fn(); } catch { /* nada */ } }
   for (const svg of document.querySelectorAll("svg.codi:not([data-fijo])")) {
     const animo = [...svg.classList].find((c) => c.startsWith("codi-") && c !== "codi-animado")?.slice(5) || "feliz";
     const tam = Number(svg.getAttribute("width")) || null;

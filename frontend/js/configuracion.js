@@ -126,7 +126,7 @@ $("movimiento").onchange = () => {
   document.documentElement.classList.toggle("cc-menos-mov", $("movimiento").checked);
   aplicarCosmeticos(user.cosmeticos || {});
 };
-const TIPOS = { fondo: "Fondo", cursor: "Puntero", tema: "Tema de color", marco: "Marco", efecto: "Efecto", dedo: "Rastro", codi: "Accesorio de Codi" };
+const TIPOS = { fondo: "Fondo", cursor: "Puntero", tema: "Tema de color", marco: "Marco", efecto: "Efecto", dedo: "Rastro", codi: "Accesorio de mascota" };
 async function pintarPuestos() {
   const c = await api("/api/cosmeticos/");
   user.cosmeticos = c.equipados;

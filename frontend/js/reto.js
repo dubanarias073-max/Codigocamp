@@ -273,7 +273,7 @@ async function main() {
   if (!SALTO && !REPASO && !/^\d+$/.test(idNivel || "")) { location.replace("aprende.html"); return; }
   try { datos = await api(SALTO ? `/api/salto/${SALTO[1]}/${SALTO[2]}/` : REPASO ? "/api/repaso/" : "/api/nivel/" + idNivel + "/"); examen = datos.examen || null; }
   catch (e) {
-    if (!navigator.onLine) { $("cuerpo").innerHTML = `<div class="fin"><h1>📡 Sin internet</h1><p>CódigoCamp necesita internet. Revisa tu conexión y vuelve a intentarlo.</p><button class="bj" type="button" onclick="location.reload()">Reintentar</button></div>`; return; }
+    if (!navigator.onLine) { $("cuerpo").innerHTML = `<div class="fin"><h1>Sin internet</h1><p>CódigoCamp necesita internet. Revisa tu conexión y vuelve a intentarlo.</p><button class="bj" type="button" onclick="location.reload()">Reintentar</button></div>`; return; }
     $("cuerpo").innerHTML = ""; $("cuerpo").append(el("p", e.message, "vacio")); return;
   }
   if (REPASO) {
@@ -319,7 +319,7 @@ function mostrar() {
   enunciado.className = "r-enunciado";
   const pj = presentador(q);
   estilosMascota();
-  enunciado.innerHTML = `<span class="r-codi-preg pet r-pj-${pj}" title="${pj === "codi" ? "Codi" : pj}">${pj === "codi" ? codiSVG(hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando", { tam: 84 }) : mascotaSVG(pj, 84)}</span>`;
+  enunciado.innerHTML = `<span class="r-codi-preg pet r-pj-${pj}" title="${pj === "codi" ? "Codi" : pj}">${pj === "codi" ? codiSVG(hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando", { tam: 84 }) : mascotaSVG(pj, 84, hechas === 0 ? "saludo" : fallos > 2 ? "preocupado" : "pensando")}</span>`;
   enunciado.append(el("h1", q.enunciado));
   const tipo = el("p", TIPOS[q.tipo], "r-tipo");
   if (item.fallada) tipo.prepend(el("span", "↺ Error anterior", "r-repaso"));   // la que fallaste vuelve
@@ -339,7 +339,7 @@ function feedback(ok, r, extra) {
   if (compa === "codi") codi.innerHTML = codiSVG(ok ? "celebra" : (vidas <= 1 ? "alarma" : "triste"), { tam: 72 });
   else {   // 🤖 tu compañero de estudio reacciona a su manera
     estilosMascota();
-    codi.innerHTML = `<span class="pet ${ok ? "salta" : "tiembla"}">${mascotaSVG(compa, 72)}</span>`;
+    codi.innerHTML = `<span class="pet ${ok ? "salta" : "tiembla"}">${mascotaSVG(compa, 72, ok ? "celebra" : (vidas <= 1 ? "alarma" : "triste"))}</span>`;
     codi.title = fraseMascota(compa, ok ? "bien" : "mal");
   }
   m.append(codi);
@@ -423,7 +423,7 @@ async function continuar() {
     const r = REPASO ? await api("/api/repaso/terminar/", { aciertos: total, fallos }) : await api(`/api/nivel/${datos.nivel.id}/completar/`, { fallos });
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     sonar("leccion"); vibrar([30, 60, 30]);
-    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${companero() === "codi" ? codiSVG("celebra", { tam: 150 }) : `<span class="pet salta">${mascotaSVG(companero(), 150)}</span>`}</div><div class="grande fin-estrellas">${"⭐".repeat(r.estrellas).split("").filter((c) => c.trim()).map((s, i) => `<span style="--i:${i}">${s}</span>`).join("")}</div><h1>${REPASO ? "¡Repaso completado!" : "¡Nivel completado!"}</h1>${REPASO && r.pendientes ? `<p>Te quedan ${r.pendientes} para hoy. <a href="/pages/reto.html?repaso=1">Seguir repasando</a></p>` : ""}
+    $("cuerpo").innerHTML = `<div class="fin"><div class="fin-codi">${companero() === "codi" ? codiSVG("celebra", { tam: 150 }) : `<span class="pet salta">${mascotaSVG(companero(), 150, "celebra")}</span>`}</div><div class="grande fin-estrellas">${"⭐".repeat(r.estrellas).split("").filter((c) => c.trim()).map((s, i) => `<span style="--i:${i}">${s}</span>`).join("")}</div><h1>${REPASO ? "¡Repaso completado!" : "¡Nivel completado!"}</h1>${REPASO && r.pendientes ? `<p>Te quedan ${r.pendientes} para hoy. <a href="/pages/reto.html?repaso=1">Seguir repasando</a></p>` : ""}
       ${resumenLeccion(r)}
       ${r.carta_nueva?.nueva ? `<a class="tarjeta" href="/pages/album.html#lenguajes" style="display:block;margin-bottom:12px;text-decoration:none;color:inherit">🃏 <b>¡Nueva carta para tu álbum!</b> Ganaste la carta de este lenguaje.</a>` : ""}
       ${r.desafios_completados.map((d) => `<div class="tarjeta" style="margin-bottom:12px">🎁 <b>${esc(d.encabezado || "¡Desafío superado!")}</b> ${esc(d.titulo)}<br><small>Premio: ${esc(d.premio)}</small></div>`).join("")}

@@ -130,3 +130,23 @@ body{font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:v
 .wg-vacio p{margin:0;color:var(--sub);font-size:12.5px;max-width:260px}
 .wg-vacio .codi{width:58px}
 @media (max-height:200px){.wg-med-dib .cc-ins,.wg-med-dib .cc-ins-esp{--t:52px!important}.wg-exps{display:none}}
+
+/* ===== Animaciones y vista grande (si abres el widget en el navegador del computador) ===== */
+.wg-cuerpo>*{animation:wgEntra .45s cubic-bezier(.3,1.4,.5,1) both}
+.wg-cuerpo>*:nth-child(2){animation-delay:.08s}.wg-cuerpo>*:nth-child(3){animation-delay:.16s}.wg-cuerpo>*:nth-child(4){animation-delay:.24s}
+@keyframes wgEntra{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.wg-semana span{animation:wgPop .4s cubic-bezier(.3,1.7,.5,1) both}
+.wg-semana span:nth-child(2){animation-delay:.04s}.wg-semana span:nth-child(3){animation-delay:.08s}.wg-semana span:nth-child(4){animation-delay:.12s}.wg-semana span:nth-child(5){animation-delay:.16s}.wg-semana span:nth-child(6){animation-delay:.2s}.wg-semana span:nth-child(7){animation-delay:.24s}
+@keyframes wgPop{from{opacity:0;transform:scale(.5)}}
+.wg-semana .hoy i{display:inline-block;animation:wgLlama 1.2s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes wgLlama{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.15) rotate(3deg)}}
+.wg-num{animation:wgNum .7s cubic-bezier(.3,1.7,.5,1) both .15s}@keyframes wgNum{from{transform:scale(.4);opacity:0}}
+.wg-btn{transition:transform .12s,filter .12s}.wg-btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.wg-barra i{background-size:200% 100%;animation:wgBrillo 2.4s linear infinite;background-image:linear-gradient(90deg,#39e7ff,var(--verde),#39e7ff)}
+@keyframes wgBrillo{to{background-position:-200% 0}}
+@media (min-width:700px) and (min-height:480px){
+  body{display:grid;place-items:center;min-height:100vh;overflow:auto}
+  .wg{width:min(560px,92vw);height:auto;min-height:300px;border-radius:28px;border:1px solid var(--borde);background:linear-gradient(145deg,var(--bg1),var(--bg2));box-shadow:0 24px 60px rgba(15,23,42,.22);padding:16px 18px}
+  .wg-cuerpo{justify-content:flex-start;padding:10px 0}
+}
+@media (prefers-reduced-motion:reduce){.wg *{animation:none!important}}

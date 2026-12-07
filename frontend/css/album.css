@@ -119,3 +119,17 @@
 .carta.grande .cc-poder{position:static;background:rgba(0,0,0,.25);display:block;margin:6px auto 0;width:max-content;max-width:100%;white-space:normal;text-align:center}
 .cc-mazo{position:absolute;right:8px;top:22px;font-size:12px;background:#f5b301;color:#3b2a00;border-radius:999px;padding:1px 6px;font-weight:800;z-index:1}
 @media (max-width:600px){.al-slot{width:96px}}
+
+/* Ilustraciones originales y proyectos de las leyendas */
+.cc-arte-ic{display:grid;place-items:center;filter:drop-shadow(0 4px 10px rgba(0,0,0,.25))}
+.al-proy{margin:12px 0 4px;text-align:left}.al-proy h3{margin:0 0 8px;font-size:16px}
+.al-proy ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.al-proy li{display:grid;grid-template-columns:auto 1fr;column-gap:10px;padding:10px 12px;border-radius:14px;border:2px solid var(--borde);background:var(--panel)}
+.al-proy-anio{grid-row:span 2;align-self:start;font-weight:900;font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(245,179,1,.16);color:#b7791f;white-space:nowrap}
+.al-proy li b{font-size:14px}.al-proy li small{opacity:.8;font-size:13px;line-height:1.35}
+
+/* Al abrir un sobre, el nombre de la carta se veía blanco sobre blanco */
+.al-abrir .carta{color:var(--txt,#0f172a)}
+.al-abrir .carta .cc-texto{color:var(--sub,#475569)}
+/* La cinta «¡Nueva!» no tapa la rareza */
+.carta .cc-nueva{top:30px;right:-30px}

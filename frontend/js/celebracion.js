@@ -223,17 +223,18 @@ export function celebrarRacha(perfil, { antes } = {}) {
 /** 🥚→🏆 Codi evolucionó: se ve el Codi de antes, un destello, y el nuevo Codi con su nombre de etapa. */
 export function celebrarEvolucion(antes, ahora) {
   ponerEstilos();
-  return import("/js/codi.js").then(({ ETAPAS_CODI }) => new Promise((listo) => {
+  return Promise.all([import("/js/codi.js"), import("/js/mascotas.js")]).then(([{ ETAPAS_CODI }, M]) => new Promise((listo) => {
     const e = ETAPAS_CODI[ahora];
+    const nom = M.nombreMascota();
     const capa = document.createElement("div");
     capa.className = "cel-fondo cel-evo";
     capa.setAttribute("role", "dialog");
     capa.setAttribute("aria-modal", "true");
     capa.innerHTML = `<div class="cel-caja"><div class="cel-rayos"></div>
-      <p class="cel-sub" style="margin:0 0 4px">¡Algo le está pasando a Codi!</p>
-      <div class="evo-escena"><div class="evo-antes">${codiSVG("asombro", { tam: 150, etapa: antes })}</div><div class="evo-flash"></div>
-        <div class="evo-despues">${codiSVG("celebra", { tam: 150, etapa: ahora })}</div></div>
-      <h2 class="cel-tit">¡Codi evolucionó a ${e.nombre}!</h2><p class="cel-sub">${e.desc}</p>
+      <p class="cel-sub" style="margin:0 0 4px">Algo le está pasando a ${nom}…</p>
+      <div class="evo-escena"><div class="evo-antes">${M.mascotaEnEtapa(antes, { animo: "asombro", tam: 150 })}</div><div class="evo-flash"></div>
+        <div class="evo-despues">${M.mascotaEnEtapa(ahora, { animo: "celebra", tam: 150 })}</div></div>
+      <h2 class="cel-tit">${nom} evolucionó a ${e.nombre}</h2><p class="cel-sub">${e.desc}</p>
       <p class="cel-meta">Sigue subiendo de nivel para ver su siguiente forma.</p>
       <button type="button" class="cel-boton">¡Genial!</button></div>`;
     document.body.append(capa);

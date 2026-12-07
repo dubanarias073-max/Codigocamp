@@ -42,17 +42,11 @@ import { corredorSVG, POR_ID as PERSONAJES } from "/js/corredores.js";
 let compaWidget = (() => { try { return localStorage.getItem("cc_companero") || "codi"; } catch { return "codi"; } })();
 const codi = (animo) => {
   if (!PERSONAJES[compaWidget] || compaWidget === "codi") return codiSVG(animo, { tam: 92 });
-  const v = ["triste", "preocupado"].includes(animo) ? "triste" : animo === "dormido" ? "dormido" : animo === "alarma" ? "alarma" : "feliz";
-  const marca = { triste: '<i class="wg-pet-x">💧</i>', dormido: '<i class="wg-pet-x">Zz</i>', alarma: '<i class="wg-pet-x wg-pet-alerta">!</i>' }[v] || "";
-  return `<span class="wg-pet wg-pet-${v}">${corredorSVG(compaWidget, 92)}${marca}</span>`;
+  return `<span class="wg-pet wg-pet-${animo}">${corredorSVG(compaWidget, 92, { animo, accesorio: true, mio: true })}</span>`;
 };
 if (!document.getElementById("css-wg-pet")) {
   const st = document.createElement("style"); st.id = "css-wg-pet";
-  st.textContent = `.wg-pet{position:relative;display:inline-grid;place-items:center}.wg-pet-triste svg{transform:rotate(-8deg);filter:saturate(.55)}
-    .wg-pet-dormido svg{filter:saturate(.4) brightness(.8)}.wg-pet-alarma svg{animation:wgPetAlerta .4s ease-in-out infinite}
-    .wg-pet-x{position:absolute;top:-4px;right:-6px;font-style:normal;font-weight:900;font-size:20px;color:#93c5fd}
-    .wg-pet-alerta{background:#ef4444;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:16px}
-    @keyframes wgPetAlerta{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}`;
+  st.textContent = `.wg-pet{position:relative;display:inline-grid;place-items:center}`;
   document.head.append(st);
 }
 const frase = (animo) => fraseDe(animo);

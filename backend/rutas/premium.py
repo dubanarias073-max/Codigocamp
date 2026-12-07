@@ -158,6 +158,49 @@ def ver_comprobante(pid):
     return resp
 
 
+def _cofre_estado(uid, p):
+    """¿Ya abriste el cofre de hoy? ¿Te tocan los sobres de esta semana?"""
+    from servicios import album as A
+    from servicios.zona import hoy_de
+    hoy = hoy_de(p)
+    sem = f"{hoy.isocalendar()[0]}-{hoy.isocalendar()[1]}"
+    u = A.leer(uid, "cofre_premium", {}) or {}
+    v = P.cofre_valores()
+    return {"hoy": u.get("dia") != hoy.isoformat(), "sobres": u.get("semana") != sem and v["sobres"] > 0, "dia": hoy.isoformat(), "semana": sem,
+            "diamantes": v["diamantes"], "polvo": v["polvo"], "n_sobres": v["sobres"]}
+
+
+@bp.get("/api/premium/cofre")
+@login_required
+def ver_cofre():
+    p = Profile.query.filter_by(usuario_id=current_user.id).first()
+    return jsonify(es_premium=P.premium_real(current_user.id), **_cofre_estado(current_user.id, p))
+
+
+@bp.post("/api/premium/cofre")
+@login_required
+def abrir_cofre():
+    """🎁 Cofre Premium: una vez al día (+diamantes y polvo) y, una vez por semana, sobres de cartas."""
+    from servicios import album as A
+    if not P.premium_real(current_user.id):
+        return api_error("El cofre diario es un beneficio Premium.", 403)
+    p = Profile.query.filter_by(usuario_id=current_user.id).with_for_update().first()
+    e = _cofre_estado(current_user.id, p)
+    if not e["hoy"] and not e["sobres"]:
+        return api_error("Ya abriste el cofre de hoy. ¡Vuelve mañana!")
+    premio = {"diamantes": 0, "polvo": 0, "sobres": 0}
+    if e["hoy"]:
+        p.diamante += e["diamantes"]
+        A.sumar(current_user.id, "polvo", e["polvo"])
+        premio.update(diamantes=e["diamantes"], polvo=e["polvo"])
+    if e["sobres"]:
+        A.dar_sobres(current_user.id, e["n_sobres"])
+        premio["sobres"] = e["n_sobres"]
+    A.guardar(current_user.id, "cofre_premium", {"dia": e["dia"], "semana": e["semana"]})
+    db.session.commit()
+    return jsonify(ok=True, premio=premio, diamante=p.diamante)
+
+
 @bp.get("/api/premium/cupo-ia")
 @login_required
 def cupo_ia():

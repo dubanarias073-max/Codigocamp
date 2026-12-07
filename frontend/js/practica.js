@@ -25,7 +25,7 @@ addEventListener("hashchange", () => mostrar(location.hash.slice(1)));
 async function cargarProyectos() {
   const d = await api("/api/proyectos-guiados/");
   const ICONO_LENG = { html: "🌐 HTML y CSS", javascript: "🟨 JavaScript", python: "🐍 Python", sql: "🗄️ SQL" };
-  $("pProyectos").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">🛠️ Proyectos guiados</h1><p class="sub">Construye un proyecto real en <b>Trabajo</b>, paso a paso. Codi revisa cada paso y, al terminar, ganas <b>💎 ${d.premio}</b>.</p></header>
+  $("pProyectos").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">Proyectos guiados</h1><p class="sub">Construye un proyecto real en <b>Trabajo</b>, paso a paso. Codi revisa cada paso y, al terminar, ganas <b>💎 ${d.premio}</b>.</p></header>
     <div class="pg-grid">${d.proyectos.map((p) => {
       const pct = Math.round((p.paso / p.pasos.length) * 100);
       return `<article class="pg-card${p.terminado ? " hecho" : ""}"><div class="pg-ic">${p.icono}</div><div class="pg-cuerpo"><h2>${esc(p.titulo)}</h2>
@@ -61,10 +61,14 @@ let KATAS = [];
 async function cargarRetos() {
   const d = await api("/api/katas/");
   KATAS = d.katas;
-  const grupo = (dif) => KATAS.filter((k) => k.dificultad === dif).map((k) => `<button type="button" class="pr-kata${k.resuelta.length ? " hecha" : ""}" data-kata="${esc(k.clave)}">
-      <span class="pr-dif">${DIF[k.dificultad][0]}</span><b>${esc(k.titulo)}</b><small>${k.resuelta.length ? `✅ ${k.resuelta.map((l) => LENG[l].split(" ")[0]).join(" ")}` : `+${k.premio.xp} XP · 💎 ${k.premio.diamantes}`}</small></button>`).join("");
-  $("pRetos").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">🧩 Retos de código</h1><p class="sub">Escribe una función y el servidor la prueba con <b>pruebas ocultas</b>, como en las entrevistas de trabajo. Puedes resolver cada reto en Python y en JavaScript. Llevas <b>${d.resueltas}/${KATAS.length}</b>.</p></header>
-    ${["facil", "media", "dificil"].map((x) => `<h2 class="pr-h2">${DIF[x][0]} ${DIF[x][1]}</h2><div class="pr-grid">${grupo(x)}</div>`).join("")}`;
+  let num = 0;
+  const grupo = (dif) => KATAS.filter((k) => k.dificultad === dif).map((k) => { num++; return `<button type="button" class="pr-kata d-${k.dificultad}${k.resuelta.length ? " hecha" : ""}" data-kata="${esc(k.clave)}" style="animation-delay:${Math.min(num, 20) * 25}ms">
+      <span class="pr-kata-n">${String(num).padStart(2, "0")}</span>${k.resuelta.length ? '<span class="pr-kata-ok" title="Resuelto">✓</span>' : ""}<b>${esc(k.titulo)}</b>
+      <small>${k.resuelta.length ? `✅ ${k.resuelta.map((l) => LENG[l].split(" ")[0]).join(" · ")}` : `<span class="pr-kata-p">+${k.premio.xp} XP</span><span class="pr-kata-p">💎 ${k.premio.diamantes}</span>`}</small></button>`; }).join("");
+  const por = (dif) => { const t = KATAS.filter((k) => k.dificultad === dif); return [t.filter((k) => k.resuelta.length).length, t.length]; };
+  $("pRetos").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">Retos de código</h1><p class="sub">Escribe una función y el servidor la prueba con <b>pruebas ocultas</b>, como en las entrevistas de trabajo. Puedes resolver cada reto en Python y en JavaScript. Llevas <b>${d.resueltas}/${KATAS.length}</b>.</p></header>
+    <div class="pr-avance"><div class="pr-avance-barra"><i style="width:${Math.round((100 * d.resueltas) / Math.max(1, KATAS.length))}%"></i></div><span>${d.resueltas} de ${KATAS.length} retos resueltos</span></div>
+    ${["facil", "media", "dificil"].map((x) => { const [h, t] = por(x); return `<h2 class="pr-h2 d-${x}"><i class="pr-punto"></i>${DIF[x][1]} <small>${h}/${t}</small></h2><div class="pr-grid">${grupo(x)}</div>`; }).join("")}`;
 }
 $("pRetos").addEventListener("click", (e) => { const b = e.target.closest("[data-kata]"); if (b) abrirKata(KATAS.find((k) => k.clave === b.dataset.kata)); });
 
@@ -81,7 +85,7 @@ function abrirKata(k) {
       <p class="pr-firma">Tu función: <code data-firma></code></p><h4>Ejemplos</h4><ul>${k.ejemplos.map((e) => `<li><code data-ej='${esc(JSON.stringify(e.args))}'></code> → <code>${valor(e.esperado)}</code></li>`).join("")}</ul>
       <p class="pr-sub">🔒 Además hay <b>${k.ocultas}</b> pruebas ocultas.</p>${k.pista ? `<details><summary>💡 Pista</summary><p>${esc(k.pista)}</p></details>` : ""}</div>
       <div class="pr-codigo"><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Tu código"></textarea>
-        <div class="pr-botones"><button type="button" class="bj sec" data-probar>▶ Probar ejemplos</button><button type="button" class="bj" data-enviar>🚀 Enviar</button></div><div data-res></div></div></div></div>`;
+        <div class="pr-botones"><button type="button" class="bj sec" data-probar>▶ Probar ejemplos</button><button type="button" class="bj" data-enviar>Enviar</button></div><div data-res></div></div></div></div>`;
   const ta = capa.querySelector("textarea");
   editorDeCodigo(ta);
   const pintarLeng = () => {
@@ -117,7 +121,7 @@ function abrirKata(k) {
 // ------------------------------------------------------------------------------------------------ rutas ----
 async function cargarRutas() {
   const d = await api("/api/rutas-carrera/");
-  $("pRutas").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">🧭 ¿Qué quieres ser?</h1><p class="sub">Elige una meta y te decimos en qué orden aprender. Tu curso actual cambia al siguiente que te falte.</p></header>
+  $("pRutas").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">¿Qué quieres ser?</h1><p class="sub">Elige una meta y te decimos en qué orden aprender. Tu curso actual cambia al siguiente que te falte.</p></header>
     <div class="pr-rutas">${d.rutas.map((r) => `<article class="pr-ruta${r.elegida ? " elegida" : ""}"><header><span class="pr-emoji">${r.emoji}</span><div><h3>${esc(r.titulo)}</h3><small>${esc(r.descripcion)}</small></div><b class="pr-pct">${r.pct}%</b></header>
       <ol class="pr-camino">${r.pasos.map((s, i) => `<li class="${s.pct >= 100 ? "ok" : i === r.actual ? "ya" : ""}" style="--c:${esc(s.color || "#58cc02")}"><span>${s.pct >= 100 ? "✓" : i + 1}</span><b>${esc(s.nombre)}</b><small>${s.pct}%</small></li>`).join("")}</ol>
       <button type="button" class="bj ${r.elegida ? "sec" : ""}" data-ruta="${r.elegida ? "" : esc(r.clave)}">${r.elegida ? "✅ Es tu ruta · dejar de seguirla" : "Elegir esta ruta"}</button></article>`).join("")}</div>`;
@@ -136,10 +140,10 @@ $("pRutas").addEventListener("click", async (e) => {
 async function cargarCertificados() {
   const d = await api("/api/certificados/");
   const fecha = (iso) => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
-  $("pCertificados").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">📜 Certificados</h1><p class="sub">Al completar todas las lecciones de una etapa (o de un curso entero) puedes pedir tu certificado en PDF, con un código para que cualquiera compruebe que es real.</p></header>
-    ${d.disponibles.length ? `<h2 class="pr-h2">✨ Listos para pedir</h2><div class="pr-certs">${d.disponibles.map((c) => `<article class="pr-cert nuevo"><b>${esc(c.titulo)}</b><small>${esc(c.curso)}</small><button type="button" class="bj" data-pedir='${esc(JSON.stringify({ curso_id: c.curso_id, etapa_id: c.etapa_id }))}'>📜 Obtener certificado</button></article>`).join("")}</div>` : ""}
+  $("pCertificados").innerHTML = `<header class="pr-cab"><h1 class="titulo-pag">Certificados</h1><p class="sub">Al completar todas las lecciones de una etapa (o de un curso entero) puedes pedir tu certificado en PDF, con un código para que cualquiera compruebe que es real.</p></header>
+    ${d.disponibles.length ? `<h2 class="pr-h2">Listos para pedir</h2><div class="pr-certs">${d.disponibles.map((c) => `<article class="pr-cert nuevo"><b>${esc(c.titulo)}</b><small>${esc(c.curso)}</small><button type="button" class="bj" data-pedir='${esc(JSON.stringify({ curso_id: c.curso_id, etapa_id: c.etapa_id }))}'>Obtener certificado</button></article>`).join("")}</div>` : ""}
     <h2 class="pr-h2">Tus certificados</h2>${d.certificados.length ? `<div class="pr-certs">${d.certificados.map((c) => `<article class="pr-cert" style="--c:${esc(c.color)}"><span class="pr-sello">${c.tipo === "curso" ? "🏆" : "📜"}</span><b>${esc(c.titulo)}</b><small>${esc(c.curso)} · ${fecha(c.emitido)} · código ${esc(c.codigo)}</small>
-      <div class="pr-botones"><a class="bj" href="${c.pdf}" target="_blank" rel="noopener">Ver PDF</a><a class="bj sec" href="${c.pdf}?descargar=1">⬇ Descargar</a><button type="button" class="bj sec" data-compartir="${esc(location.origin + c.verificar)}">🔗 Compartir</button></div></article>`).join("")}</div>`
+      <div class="pr-botones"><a class="bj" href="${c.pdf}" target="_blank" rel="noopener">Ver PDF</a><a class="bj sec" href="${c.pdf}?descargar=1">⬇ Descargar</a><button type="button" class="bj sec" data-compartir="${esc(location.origin + c.verificar)}">Compartir</button></div></article>`).join("")}</div>`
       : '<p class="pr-vacio">Aún no tienes certificados. Completa una etapa entera de un curso para ganar el primero. 💪</p>'}`;
 }
 $("pCertificados").addEventListener("click", async (e) => {

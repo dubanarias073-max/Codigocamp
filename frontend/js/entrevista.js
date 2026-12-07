@@ -24,7 +24,7 @@ const quien = () => e?.entrevistador?.nombre || "Codi";   // en la entrevista Co
 const codiSVG = (animo, o = {}) => {
   const p = e?.entrevistador?.personaje;
   if (!p || p === "codi") return codiBase(animo, o);
-  return `<span class="ev-pj ev-pj-${animo}">${corredorSVG(p, o.tam ?? 44)}</span>`;
+  return `<span class="ev-pj ev-pj-${animo}">${corredorSVG(p, o.tam ?? 44, { animo, accesorio: TRAJE })}</span>`;
 };
 const avatar = (animo) => { $("codiAv").innerHTML = codiSVG(animo, { tam: 44, accesorio: TRAJE }); };
 avatar("saludo");
@@ -503,14 +503,14 @@ function pintarInforme() {
     </header>
     <section class="ev-comp-g">${Object.entries(inf.competencias || {}).filter(([, v]) => v != null).map(([k, v]) => `<div class="ev-bt"><span>${COMP[k] || k}</span><div class="ev-c-b"><i style="width:${v}%;background:${color(v)}"></i></div><b>${v}</b></div>`).join("")}</section>
     ${inf.comunicacion ? comunicacionHTML(inf.comunicacion) : ""}
-    <section class="ev-dos"><div class="ev-caja ok"><h2>💪 Lo que hiciste bien</h2><ul>${(inf.fortalezas || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-      <div class="ev-caja mej"><h2>🎯 Qué mejorar</h2><ul>${(inf.mejoras || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>
+    <section class="ev-dos"><div class="ev-caja ok"><h2>Lo que hiciste bien</h2><ul>${(inf.fortalezas || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="ev-caja mej"><h2>Qué mejorar</h2><ul>${(inf.mejoras || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>
     <section><h2 class="ev-h2">Pregunta por pregunta</h2>
       ${inf.preguntas.map((x, i) => `<details class="ev-pq" ${i === 0 ? "open" : ""}><summary><span class="ev-pq-n" style="--c:${color(x.puntaje)}">${x.puntaje}</span><span><small>${x.depurar ? "Prueba de software" : TIPOS[x.tipo] || x.tipo}</small>${esc(x.pregunta)}</span></summary>
         <div class="ev-pq-c"><h3>Tu respuesta</h3>${x.tipo === "codigo" ? `<pre>${esc(x.respuesta || "(no entregaste código)")}</pre>` : `<p class="ev-tuya" style="white-space:pre-line">${esc(x.respuesta) || "<i>(sin respuesta)</i>"}</p>`}${x.respuesta_empresa ? `<h3>Lo que te respondió ${esc(e.entrevistador?.nombre || "la empresa")}</h3><p class="ev-tuya" style="white-space:pre-line">${esc(x.respuesta_empresa)}</p>` : ""}
           <h3>Comentario de ${esc(e.entrevistador?.nombre || "Codi")}</h3><p>${esc(x.comentario)}</p>
           ${x.faltan?.length ? `<p class="ev-faltan">Te faltó mencionar: ${x.faltan.map((f) => `<span>${esc(f)}</span>`).join("")}</p>` : ""}
-          ${x.modelo ? `<h3>✅ Así la respondería un gran candidato</h3><p class="ev-modelo">${esc(x.modelo)}</p>` : ""}
+          ${x.modelo ? `<h3>Así la respondería un gran candidato</h3><p class="ev-modelo">${esc(x.modelo)}</p>` : ""}
           ${x.consejo ? `<p class="ev-consejo">💡 ${esc(x.consejo)}</p>` : ""}</div></details>`).join("")}
     </section>
     <div class="ev-fin"><a class="bj" href="/pages/practica.html#entrevistas">🎤 Hacer otra entrevista</a>
@@ -530,7 +530,7 @@ function pintarInforme() {
 function comunicacionHTML(c) {
   const mul = Object.entries(c.muletillas || {});
   const tarjeta = (ic, titulo, valor, nota, bien) => `<div class="ev-cm ${bien ? "bien" : "ojo"}"><span>${ic}</span><b>${valor}</b><small>${titulo}</small><p>${nota}</p></div>`;
-  return `<section><h2 class="ev-h2">🗣️ Cómo te comunicaste</h2><div class="ev-cms">
+  return `<section><h2 class="ev-h2">Cómo te comunicaste</h2><div class="ev-cms">
     ${tarjeta("📝", "palabras por respuesta", c.palabras_promedio, c.palabras_promedio < 30 ? "Respuestas cortas: desarrolla más con ejemplos." : c.palabras_promedio > 220 ? "Muy largas: ve más al grano." : "Buen largo: ni muy cortas ni muy largas.", c.palabras_promedio >= 30 && c.palabras_promedio <= 220)}
     ${tarjeta("⏱", "por respuesta", c.segundos_promedio ? mmss(c.segundos_promedio) : "—", c.segundos_promedio > 240 ? "Te tomaste bastante: en voz alta apunta a 1–2 minutos." : "Buen ritmo.", !(c.segundos_promedio > 240))}
     ${tarjeta("📖", "respuestas con ejemplo real", `${c.ejemplos}/${c.preguntas_con_ejemplo || 0}`, c.ejemplos >= Math.max(1, Math.ceil((c.preguntas_con_ejemplo || 0) / 2)) ? "Usaste ejemplos concretos: eso convence." : "Cuenta situaciones reales (método STAR).", c.ejemplos >= Math.max(1, Math.ceil((c.preguntas_con_ejemplo || 0) / 2)))}

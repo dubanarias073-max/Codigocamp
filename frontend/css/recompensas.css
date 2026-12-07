@@ -191,3 +191,18 @@
 }
 @media (max-width:520px){ .md-hitos{grid-template-columns:repeat(2,1fr)} }
 .misiones-compa{display:grid;place-items:center;min-width:96px;padding-top:26px}
+
+/* Pestañas en una sola fila (se deslizan en pantallas pequeñas) */
+.rc-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.rc-tabs::-webkit-scrollbar{display:none}
+.rc-tab{white-space:nowrap;flex:0 0 auto}
+.rc-tab-ir{background:linear-gradient(135deg,rgba(245,179,1,.18),rgba(168,85,247,.14));border-radius:10px}
+@media (max-width:700px){.rc-tab{flex:0 0 auto}}
+
+@media (max-width:400px){.d-title-row{flex-wrap:wrap;gap:2px 8px}.d-title-row span{font-size:10px}}
+
+/* Celulares angostos: el premio va debajo y nunca se monta sobre el texto */
+@media (max-width:420px){
+  .d-item{grid-template-columns:30px 40px minmax(0,1fr)!important;gap:10px;padding:12px 10px}
+  .d-reward{grid-column:2/-1!important;grid-row:auto!important;display:flex!important;align-items:center;gap:8px;padding:8px 0 0!important;border:0!important;border-top:1px dashed var(--borde)!important;min-width:0;flex-wrap:wrap}
+  .d-reward .cofre-mini{width:34px;height:34px}.d-reward b{white-space:normal}
+}

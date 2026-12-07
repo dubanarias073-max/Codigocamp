@@ -950,7 +950,13 @@ export function vistaPrevia(el, clave, tipo) {
     el.onpointerdown = (e) => { const k = e.target.closest("i"); if (!k) return; k.style.transform = "scale(.85)"; setTimeout(() => { k.style.transform = ""; }, 140); import("/js/sonidos.js").then((m) => m.sonarTecla(k.classList.contains("esp") ? "espacio" : k.classList.contains("ent") ? "enter" : k.textContent === "⌫" ? "borrar" : "letra", clave)).catch(() => {}); };
   } else if (tipo === "codi" && ACCESORIOS_CODI[clave]) {
     el.classList.add("cc-prev-codi");
-    el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+    // Se prueba en TU mascota (la que elegiste en tu perfil), no solo en Codi
+    const pet = (() => { try { return localStorage.getItem("cc_companero") || "codi"; } catch { return "codi"; } })();
+    if (pet === "codi") el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+    else {
+      el.innerHTML = codiSVG("saludo", { tam: 118, accesorio: clave }).replace("<svg ", "<svg data-fijo ");
+      import("/js/corredores.js").then((m) => { if (el.isConnected) el.innerHTML = m.corredorSVG(pet, 118, { animo: "saludo", accesorio: clave }); }).catch(() => {});
+    }
   } else if (tipo === "efecto") {
     el.innerHTML = `${escenaArticulo(clave, "efecto") || ""}<span class="cc-prev-efecto">Haz clic aquí</span>`;
     el.classList.add("cc-prev-escena");

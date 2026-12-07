@@ -298,7 +298,7 @@ function dialogoEnviar(P, { c, b, rama, principal, protegida }) {
     d.className = "ide-dialogo comp-enviar";
     const filas = [...Object.keys(c).map((r) => [r, "M"]), ...b.map((r) => [r, "D"])].sort();
     const sugerida = `${(P.user.nombre || "yo").split(" ")[0].toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "")}/cambio`;
-    d.innerHTML = `<form method="dialog"><h3>⬆ Enviar al equipo</h3>
+    d.innerHTML = `<form method="dialog"><h3>Enviar al equipo</h3>
       <ul class="comp-lista">${filas.slice(0, 40).map(([r, t]) => `<li><em class="${t === "D" ? "del" : "mod"}">${t === "D" ? "Borrado" : "Cambio"}</em><code>${esc(r)}</code></li>`).join("")}${filas.length > 40 ? `<li>… y ${filas.length - 40} más</li>` : ""}</ul>
       <label>¿Qué cambiaste? <input name="mensaje" maxlength="300" required placeholder="Ej: arreglé el botón de iniciar sesión" autocomplete="off"></label>
       <fieldset class="comp-donde"><legend>¿A dónde?</legend>

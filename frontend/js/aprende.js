@@ -237,7 +237,7 @@ function retoVivo(x, L, leer = false) {
   const intro = /^(Cambia el código|Reto mental)/.test(x[5] || '') ? (leer ? 'Piénsalo y completa:' : 'Cambia el código de abajo y mira qué pasa. Luego completa:') : esc(x[5]);
   return `<form class="nota-r reto-vivo" data-reto autocomplete="off"><b>🎯 Ahora tú</b><p>${intro}</p>` +
     `<p class="reto-frase">${esc(partes[0])}${partes.length > 1 ? `<input class="reto-in" aria-label="Tu respuesta" style="--ch:${ancho}ch" spellcheck="false" autocapitalize="off">${pista}` : `</p><p><input class="reto-in" aria-label="Tu respuesta" style="--ch:${ancho}ch" spellcheck="false" autocapitalize="off">`}</p>` +
-    `<div class="reto-acc"><button class="btn pri sm" type="submit">Comprobar</button><button class="btn ghost sm reto-pista" type="button" hidden>💡 Pista</button><span class="reto-res" aria-live="polite"></span></div></form>`;
+    `<div class="reto-acc"><button class="btn pri sm" type="submit">Comprobar</button><button class="btn ghost sm reto-pista" type="button" hidden>Pista</button><span class="reto-res" aria-live="polite"></span></div></form>`;
 }
 
 function activarInteractivos(t, x) {

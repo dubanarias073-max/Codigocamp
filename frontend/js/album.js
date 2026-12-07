@@ -1,6 +1,7 @@
 // 🃏 Álbum de cartas: páginas, sobres (con animación de apertura), repetidas → polvo de estrella, crear cartas y regalar.
 import { iniciar, api, esc, aviso, actualizarStats } from "/js/app.js";
 import { codiSVG } from "/js/codi.js";
+import { iconoCarta } from "/js/iconos-cartas.js";
 import { sonar, vibrar } from "/js/sonidos.js";
 
 await iniciar("album");
@@ -17,6 +18,7 @@ export function cartaHTML(c, { grande = false, oculta = false } = {}) {
   const tengo = c.tengo > 0 || c.mostrar;
   const arte = !tengo && !oculta ? '<span class="cc-arte-q">?</span>'
     : c.animo || c.etapa !== undefined ? `<span class="cc-arte-codi">${codiSVG(c.animo || "feliz", { tam: grande ? 150 : 84, animado: grande, etapa: c.etapa, accesorio: null })}</span>`
+      : iconoCarta(c.clave) ? `<span class="cc-arte-ic">${iconoCarta(c.clave, grande ? 140 : 76)}</span>`
       : c.sigla ? `<span class="cc-arte-sigla" style="--c:${esc(c.color || "#22d3ee")}">${esc(c.sigla)}</span>`
         : `<span class="cc-arte-emoji">${esc(c.emoji || "🃏")}</span>`;
   return `<div class="carta r-${c.rareza}${tengo ? "" : " falta"}${c.brillante ? " holo" : ""}${grande ? " grande" : ""}" data-carta="${esc(c.clave)}" tabindex="0" role="button" aria-label="${esc(c.nombre)}">
@@ -49,7 +51,7 @@ function pintar() {
   $("alPagina").innerHTML = `<div class="al-pag-cab"><div><h2>${esc(p.emoji)} ${esc(p.nombre)}</h2><p class="al-sub">${esc(p.texto || "")}</p></div>
       <div class="al-premio ${p.premiada ? "ok" : ""}">${p.premiada ? `✅ Completada · título «${esc(p.titulo)}»` : `🏆 Complétala: 💎 ${p.premio}${p.titulo ? ` y el título «${esc(p.titulo)}»` : ""}`}</div></div>
     <div class="al-barra"><i style="width:${(100 * p.tengo) / Math.max(1, p.total)}%"></i></div>
-    ${repetidas ? `<div class="al-rep">Tienes cartas repetidas en ${repetidas} carta${repetidas === 1 ? "" : "s"}. <button type="button" class="btn sm ghost" data-polvo-todas>✨ Convertir todas en polvo</button></div>` : ""}
+    ${repetidas ? `<div class="al-rep">Tienes cartas repetidas en ${repetidas} carta${repetidas === 1 ? "" : "s"}. <button type="button" class="btn sm ghost" data-polvo-todas>Convertir todas en polvo</button></div>` : ""}
     <div class="al-filtros" role="tablist">${Object.entries(FILTROS).map(([k, t]) => `<button type="button" role="tab" class="${k === filtro ? "on" : ""}" aria-selected="${k === filtro}" data-filtro="${k}">${t} <small>${todasPag.filter(PASA[k]).length}</small></button>`).join("")}</div>
     <div class="al-rejilla">${cartas.map((c) => cartaHTML(c)).join("") || `<p class="al-sub al-vacio">No hay cartas con este filtro en esta página.</p>`}</div>`;
   if (d.cartas.some((c) => c.nueva)) setTimeout(() => api("/api/album/vistas", {}).catch(() => {}), 4000);
@@ -66,12 +68,12 @@ function pintarMazo() {
   const slots = Array.from({ length: pw.tam });
   const puestas = pw.mazo.map((k) => datos.cartas.find((c) => c.clave === k)).filter(Boolean);
   const bonos = [efx.xp && `⚡ +${efx.xp} % XP`, efx.diamantes && `💎 +${efx.diamantes} % diamantes`, efx.vidas && `❤️ ${efx.vidas} vida${efx.vidas === 1 ? "" : "s"} al día`, efx.racha && `🧊 salvarrachas cada ${efx.racha} días`].filter(Boolean);
-  caja.innerHTML = `<div class="al-mazo-cab"><div><h2>⚡ Tu mazo de poderes</h2><p class="al-sub">Pon hasta ${pw.tam} cartas y te ayudan mientras aprendes. Toca una carta para ponerla o quitarla.</p></div>
+  caja.innerHTML = `<div class="al-mazo-cab"><div><h2>Tu mazo de poderes</h2><p class="al-sub">Pon hasta ${pw.tam} cartas y te ayudan mientras aprendes. Toca una carta para ponerla o quitarla.</p></div>
       <div class="al-bonos">${bonos.length ? bonos.map((b) => `<span>${b}</span>`).join("") : "<span>Aún sin poderes: pon cartas en tu mazo</span>"}</div></div>
     <div class="al-mazo-fila">${slots.map((_, i) => puestas[i] ? `<div class="al-slot lleno">${cartaHTML(puestas[i])}<button type="button" class="al-quitar" data-quitar="${esc(puestas[i].clave)}" aria-label="Quitar del mazo">✕</button></div>`
       : '<div class="al-slot vacio"><span>＋</span><small>Elige una carta que tengas</small></div>').join("")}
-      <div class="al-usos">${efx.vidas ? `<button type="button" class="bj" data-usar="vidas" ${u.vidas ? "" : "disabled"}>❤️ ${u.vidas ? `Recargar ${efx.vidas} vida${efx.vidas === 1 ? "" : "s"}` : "Recarga usada hoy"}</button>` : ""}
-        ${efx.racha ? `<button type="button" class="bj" data-usar="racha" ${u.racha_en === 0 ? "" : "disabled"}>🧊 ${u.racha_en === 0 ? "Reclamar salvarrachas" : `Salvarrachas en ${u.racha_en} día${u.racha_en === 1 ? "" : "s"}`}</button>` : ""}
+      <div class="al-usos">${efx.vidas ? `<button type="button" class="bj" data-usar="vidas" ${u.vidas ? "" : "disabled"}>${u.vidas ? `Recargar ${efx.vidas} vida${efx.vidas === 1 ? "" : "s"}` : "Recarga usada hoy"}</button>` : ""}
+        ${efx.racha ? `<button type="button" class="bj" data-usar="racha" ${u.racha_en === 0 ? "" : "disabled"}>${u.racha_en === 0 ? "Reclamar salvarrachas" : `Salvarrachas en ${u.racha_en} día${u.racha_en === 1 ? "" : "s"}`}</button>` : ""}
         <p class="al-sub al-guia">⚡ Conceptos: más XP · 💎 Lenguajes: más diamantes · ❤️ Leyendas: vidas · 🧊 Codi: salvarrachas</p></div></div>`;
 }
 
@@ -136,14 +138,15 @@ async function detalle(clave) {
   dlg.className = "al-detalle";
   const tengo = c.tengo > 0;
   dlg.innerHTML = `<form method="dialog">${cartaHTML(c, { grande: true })}
+    ${c.proyectos?.length ? `<div class="al-proy"><h3>Sus proyectos más importantes</h3><ol>${c.proyectos.map((p) => `<li><span class="al-proy-anio">${esc(p.anio)}</span><b>${esc(p.nombre)}</b><small>${esc(p.texto)}</small></li>`).join("")}</ol></div>` : ""}
     <div class="al-det-acc">
       ${tengo && datos.poderes?.activo ? `<p class="al-poder-txt">${esc(c.poder.emoji)} <b>Poder:</b> ${esc(c.poder.texto)}${c.brillante ? " (mejorado por ser holográfica)" : ""}</p>
         <button type="button" class="${c.en_mazo ? "btn" : "bj"}" data-acc="${c.en_mazo ? "quitar" : "poner"}">${c.en_mazo ? "Quitar de mi mazo" : "⚡ Poner en mi mazo"}</button>` : ""}
       ${!tengo && datos.poderes?.activo ? `<p class="al-poder-txt">${esc(c.poder.emoji)} Si la consigues: ${esc(c.poder.texto)}</p>` : ""}
       ${!tengo && c.en_sobres ? `<button type="button" class="bj" data-acc="crear" ${datos.polvo >= c.crear ? "" : "disabled"}>✨ Crear con ${c.crear} de polvo</button>` : ""}
       ${!tengo && !c.en_sobres ? '<p class="al-sub">Esta carta no sale en sobres: llega sola cuando Codi evoluciona.</p>' : ""}
-      ${c.tengo > 1 ? `<button type="button" class="btn" data-acc="polvo">✨ Convertir ${c.tengo - 1} repetida${c.tengo > 2 ? "s" : ""} (+${(c.tengo - 1) * c.polvo})</button>
-        <button type="button" class="btn" data-acc="regalar">🎁 Regalar una repetida</button>` : ""}
+      ${c.tengo > 1 ? `<button type="button" class="btn" data-acc="polvo">Convertir ${c.tengo - 1} repetida${c.tengo > 2 ? "s" : ""} (+${(c.tengo - 1) * c.polvo})</button>
+        <button type="button" class="btn" data-acc="regalar">Regalar una repetida</button>` : ""}
       <button class="btn ghost" value="cerrar">Cerrar</button></div><div data-amigos></div></form>`;
   document.body.append(dlg);
   dlg.showModal();

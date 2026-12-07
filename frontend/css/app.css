@@ -245,7 +245,7 @@ body{background-color:var(--bg);background-image:linear-gradient(rgba(38,126,134
   --acc:#c4ff3d;--acc2:#78a91c;--cy:#39e7ff;--oro:#ffc857;--rojo:#ff557a;
   --diamante:#54e7ff;color-scheme:dark
 }
-body{background-color:var(--bg);background-image:radial-gradient(ellipse at 12% 0,rgba(117,64,255,.13),transparent 36%),radial-gradient(ellipse at 92% 18%,rgba(0,224,255,.08),transparent 30%),linear-gradient(rgba(139,155,201,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(139,155,201,.025) 1px,transparent 1px);background-size:auto,auto,32px 32px,32px 32px}
+body{background-color:var(--bg);background-image:none}
 .app{grid-template-columns:252px minmax(0,1fr) 310px}
 .lado{background:rgba(10,12,25,.96);border-right:1px solid var(--borde)}
 .logo-app{color:var(--cy);font-family:ui-monospace,Consolas,monospace;letter-spacing:.04em}
@@ -583,3 +583,41 @@ svg.codi{cursor:pointer}
 @keyframes evBrillo{60%,100%{transform:translateX(100%)}}
 @keyframes evLatido{50%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.cc-evento::after,.cc-evento .ev-ic{animation:none}}
+
+/* Enlace para volver a la sección de la que hace parte la página (Minijuegos → Práctica, Álbum → Recompensas) */
+.volver-sec{display:inline-flex;align-items:center;gap:4px;margin:0 0 8px;font-weight:800;font-size:14px;color:var(--sub,#64748b);text-decoration:none;padding:4px 10px;border-radius:999px;border:2px solid var(--borde,#e2e8f0)}
+.volver-sec:hover{color:inherit;border-color:currentColor}
+.rc-tab-ir{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+
+/* Las filas de tarjetas que se deslizan muestran que hay más a la derecha */
+.eng-tira{-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent);padding-right:30px}
+.eng-t{animation:engEntra .45s cubic-bezier(.3,1.4,.5,1) both}.eng-t:nth-child(2){animation-delay:.07s}.eng-t:nth-child(3){animation-delay:.14s}.eng-t:nth-child(4){animation-delay:.21s}
+@keyframes engEntra{from{opacity:0;transform:translateX(12px)}}
+
+/* ===== Animaciones de vida (cortas y suaves; se apagan si el sistema pide menos movimiento) ===== */
+/* Las barras de progreso se llenan al aparecer */
+.pbar i,.pbar-g i,.et-barra i,.eng-barra i,.barra i,.md-hitos-barra i,.rc-ev-barra i,.pr-avance-barra i,.mj-progreso i,.wg-barra i,.al-progreso i,.nivel-barra i{animation:ccLlena .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ccLlena{from{width:0}}
+/* Íconos del menú: un saltito al pasar el mouse y el de la sección actual «respira» */
+.nav-i .ic{transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.nav-i:hover .ic{transform:translateY(-2px) rotate(-6deg) scale(1.08)}
+.nav-i.on .ic{animation:ccRespira 3.2s ease-in-out infinite}
+@keyframes ccRespira{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+/* Botones principales: brillo que pasa al pasar el mouse */
+.bj{position:relative;overflow:hidden}
+.bj::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none}
+.bj:hover::after{animation:ccBrilloBtn .7s ease-out}
+@keyframes ccBrilloBtn{to{transform:translateX(120%)}}
+/* Tarjetas: se levantan un poco al pasar el mouse (solo con mouse) */
+@media (hover:hover){.der>.tarjeta{transition:transform .18s,box-shadow .18s}.der>.tarjeta:hover{transform:translateY(-2px)}}
+/* La llama de la racha titila */
+[data-s="racha_actual"]{display:inline-block}
+.chip .stat-icon{transition:transform .2s}
+.chip:hover .stat-icon{animation:ccSalta .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ccSalta{40%{transform:translateY(-4px) scale(1.15)}}
+@media (prefers-reduced-motion:reduce){.pbar i,.pbar-g i,.et-barra i,.eng-barra i,.barra i,.md-hitos-barra i,.rc-ev-barra i,.pr-avance-barra i,.mj-progreso i,.wg-barra i,.nav-i.on .ic,.bj:hover::after,.chip:hover .stat-icon{animation:none!important}}
+/* página abierta dentro de otra (minijuegos en la Ciudad del Código): sin menús ni barras */
+.incrustado .lado,.incrustado .inf,.incrustado .der,.incrustado .widget-dock,.incrustado #cc-temporada{display:none!important}
+.incrustado .app,.incrustado .app.ancho{display:block}
+.incrustado .centro{padding:14px 14px 30px!important;max-width:none}
+.incrustado .volver-sec{display:none!important}

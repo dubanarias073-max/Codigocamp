@@ -20,7 +20,6 @@ const FRASES = {
   llaves: { hola: ["{ Un abrazo antes de empezar }", "Aquí estoy contigo."], bien: ["{ ¡Bravo! }", "Te abrazo de la emoción {♥}"], mal: ["{ Tranqui, aquí estoy }", "Te cubro: inténtalo otra vez."] },
   monitor: { hola: ["¡Mírame brillar mientras aprendes! ✨", "Pantalla encendida."], bien: ["¡Brillante! ✨", "Eso se ve en 4K."], mal: ["Uy, pantalla azul… ¡reinicia!", "Parpadeo, pero sigo."] },
   terminal: { hola: ["> estudiar --ahora", "$ listo"], bien: ["exit 0 ✅", "> correcto"], mal: ["error: inténtalo de nuevo", "> reintentar"] },
-  mouse: { hola: ["¡Clic, clic, a la lección!", "No me puedo quedar quieto."], bien: ["¡Doble clic de alegría!", "¡Clic perfecto!"], mal: ["Clic en el lugar equivocado…", "¡Ups! Otro clic."] },
   glitch: { hola: ["¿Me v-v-ves? ¡A estudiar!", "Aparezco… y desaparezco."], bien: ["¡C-c-correcto!", "¡Sin fallas!"], mal: ["Algo f-f-falló…", "Error de pantalla. Otra vez."] },
   dorado: { hola: ["Las leyendas también estudian.", "Brilla hoy."], bien: ["Digno de una leyenda 🏆", "¡Oro puro!"], mal: ["Hasta las leyendas fallan.", "Levántate, campeón."] },
 };
@@ -34,19 +33,28 @@ export function guardarCompanero(id) {
   try { localStorage.setItem("cc_companero", POR_ID[id] ? id : "codi"); } catch { /* nada */ }
 }
 
-/** Dibujo del compañero. Codi usa su ánimo (feliz, celebra, triste…); los demás, su propia animación. */
+/** Dibujo de una mascota con su ánimo (feliz, celebra, triste, alarma, dormido, pensando, saludo…), igual que Codi.
+    Si es TU mascota, lleva puesto el accesorio que compraste en la Tienda. */
 export function mascotaSVG(id = companero(), tam = 60, animo = "feliz") {
-  return id === "codi" ? codiSVG(animo, { tam }) : corredorSVG(id, tam);
+  if (id === "codi") return codiSVG(animo, { tam });
+  const mia = id === companero();
+  return corredorSVG(id, tam, { animo, accesorio: mia ? true : null, mio: mia });
 }
+
+/** Tu mascota en una etapa de evolución concreta (para el perfil y la celebración de evolucionar). */
+export function mascotaEnEtapa(etapa, { animo = "feliz", tam = 96, animado = true, accesorio = true } = {}) {
+  const id = companero();
+  if (id === "codi") return codiSVG(animo, { tam, etapa, animado, ...(accesorio ? {} : { accesorio: null }) });
+  return corredorSVG(id, tam, { animo: animado ? animo : null, etapa, accesorio: accesorio ? true : null });
+}
+export const nombreMascota = () => (POR_ID[companero()] || POR_ID.codi).nombre;
 
 /** 🤖 Donde antes salía Codi: sale tu mascota elegida (Codi conserva sus ánimos; las demás, alegre/triste/dormida/alarma). */
 export function mascotaPrincipal(animo = "feliz", { tam = 72 } = {}) {
   estilosMascota();
   const id = companero();
   if (id === "codi") return codiSVG(animo, { tam });
-  const v = ["triste", "preocupado"].includes(animo) ? "triste" : animo === "dormido" ? "dormido" : animo === "alarma" ? "alarma" : "feliz";
-  const marca = { triste: '<i class="pet-x">💧</i>', dormido: '<i class="pet-x">Zz</i>', alarma: '<i class="pet-x pet-alerta">!</i>' }[v] || "";
-  return `<span class="pet pet-${v} pet-${animo}">${mascotaSVG(id, tam)}${marca}</span>`;
+  return `<span class="pet pet-${animo}">${mascotaSVG(id, tam, animo)}</span>`;
 }
 
 const CSS = `
@@ -59,11 +67,7 @@ const CSS = `
   padding:6px 10px;border-radius:12px;background:var(--panel,#fff);border:2px solid var(--borde,#cbd5e1);font-size:12.5px;font-weight:800;color:inherit;
   box-shadow:0 4px 12px rgba(0,0,0,.12);opacity:0;transition:opacity .2s;pointer-events:none;z-index:3}
 .pet-globo.ve{opacity:1}
-.pet-triste>svg{transform:rotate(-8deg);filter:saturate(.6)}.pet-dormido>svg{filter:saturate(.45) brightness(.8)}
-.pet-alarma>svg{animation:petAl .35s ease-in-out infinite}.pet-celebra>svg,.pet-fuego>svg{animation:petSal .55s ease-in-out infinite}
-.pet-x{position:absolute;top:-2px;right:-4px;font-style:normal;font-weight:900;font-size:18px;color:#93c5fd}
-.pet-alerta{background:#ef4444;color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:14px}
-@keyframes petAl{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}@keyframes petSal{50%{transform:translateY(-6px)}}`;
+`;
 let css = false;
 export function estilosMascota() {
   if (css || typeof document === "undefined") return;
@@ -76,18 +80,26 @@ export function montarMascota(sitio, { id = companero(), tam = 60, saludo = true
   estilosMascota();
   const el = document.createElement("span");
   el.className = "pet";
-  el.innerHTML = `<span class="pet-globo"></span>${mascotaSVG(id, tam)}`;
+  el.innerHTML = `<span class="pet-globo"></span>${mascotaSVG(id, tam, "saludo")}`;
+  setTimeout(() => poner("feliz"), 2600);
   sitio.append(el);
   const globo = el.querySelector(".pet-globo");
-  let t = null;
+  let t = null, tv = null;
+  // Cambia el ánimo (como Codi): celebra al acertar, se pone triste al fallar y luego vuelve a estar feliz
+  function poner(animo) {
+    const svg = el.querySelector("svg");
+    const nuevo = Object.assign(document.createElement("span"), { innerHTML: mascotaSVG(id, tam, animo) }).firstElementChild;
+    if (svg && nuevo) svg.replaceWith(nuevo);
+  }
   const decir = (txt, ms = 2600) => { globo.textContent = txt; globo.classList.add("ve"); clearTimeout(t); t = setTimeout(() => globo.classList.remove("ve"), ms); };
   const reaccionar = (bien) => {
     el.classList.remove("salta", "tiembla"); void el.offsetWidth;
     el.classList.add(bien ? "salta" : "tiembla");
-    if (id === "codi") el.querySelector("svg")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: codiSVG(bien ? "celebra" : "triste", { tam }) }).firstElementChild);
+    poner(bien ? "celebra" : "triste");
+    clearTimeout(tv); tv = setTimeout(() => poner("feliz"), 2200);
     decir(frase(id, bien ? "bien" : "mal"));
   };
   el.addEventListener("click", () => { reaccionar(true); });
   if (saludo) setTimeout(() => decir(frase(id, "hola")), 700);
-  return { el, decir, reaccionar };
+  return { el, decir, reaccionar, poner };
 }

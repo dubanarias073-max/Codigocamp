@@ -154,8 +154,8 @@ export function aplicarTemporada() {
   const estilo = document.createElement("style");
   estilo.id = "cc-temp-estilo";
   estilo.textContent = `
-${cosm.tema ? "" : `:root,:root body,:root[data-tema] body{--acc:${c.acc}!important;--acc2:${c.acc2}!important;--cy:${c.cy}!important}`}
-${cosm.fondo ? "" : `html:not(.cc-con-fondo) body{background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,${c.acc} 30%,transparent) 1px,transparent 0),linear-gradient(180deg,color-mix(in srgb,${c.acc} 9%,transparent),transparent 360px)!important;background-size:22px 22px,100% 100%!important;background-attachment:fixed}`}
+${cosm.tema ? "" : `:root,:root body,:root[data-tema] body{--acc:${c.acc}!important;--acc2:${c.acc2}!important}`}
+${cosm.fondo ? "" : `html:not(.cc-con-fondo) body{background-image:linear-gradient(180deg,color-mix(in srgb,${c.acc} 7%,transparent),transparent 300px)!important;background-size:22px 22px,100% 100%!important;background-attachment:fixed}`}
 .logo-app+.cc-temp-chip{margin:-4px 0 12px 10px;align-self:flex-start}
 #cc-temporada{position:fixed;inset:0;z-index:9990;pointer-events:none;overflow:hidden}
 #cc-temporada .cc-guirnalda{position:absolute;left:0;right:0;top:0;height:12px;background:${bombillas};
@@ -196,11 +196,11 @@ ${reducido ? "#cc-temporada i{display:none}#cc-temporada .cc-colgante{animation:
   const capa = document.createElement("div");
   capa.id = "cc-temporada";
   capa.setAttribute("aria-hidden", "true");
-  const n = innerWidth < 700 ? 12 : 22;
+  const n = innerWidth < 700 ? 4 : 8;   // pocas: que adornen sin distraer
   let piezas = "";
   for (let i = 0; i < n; i++) {
     const ch = t.particulas[i % t.particulas.length], col = t.tonos[i % t.tonos.length];
-    const tam = 10 + Math.random() * 14, dur = 9 + Math.random() * 12, ret = -Math.random() * dur;
+    const tam = 8 + Math.random() * 8, dur = 9 + Math.random() * 12, ret = -Math.random() * dur;
     piezas += `<i class="${t.subir ? "sube" : ""}" style="left:${Math.random() * 100}%;color:${col};font-size:${tam}px;animation-duration:${dur}s;animation-delay:${ret}s;--dx:${(Math.random() - .5) * 120}px;--giro:${Math.round((Math.random() - .5) * 360)}deg">${ch}</i>`;
   }
   // adornos que cuelgan de la guirnalda (solo en pantallas anchas, para no tapar nada en el celular)
